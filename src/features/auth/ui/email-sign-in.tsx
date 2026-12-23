@@ -14,10 +14,10 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Notice } from "@/components/ui/notice"
+import { describeWalletError } from "@/helpers/wallet-error.helper"
 
 import { useEmailCode } from "../hooks/use-email-code"
 import { emailSchema, type EmailValues } from "../schemas/email-sign-in.schema"
-import { describeWalletError } from "../utils/wallet-error"
 import { EmailCodeForm } from "./email-code-form"
 
 interface EmailSignInProps {

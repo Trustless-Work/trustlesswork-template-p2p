@@ -3,12 +3,11 @@
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
+import { hasEnoughXlm } from "@/helpers/wallet-readiness.helper"
 import { useWallet, type StellarWallet } from "@/hooks/use-wallet"
-
-import { fundWithFriendbot } from "../services/stellar.service"
-import type { EscrowAsset, WalletReadiness } from "../types/wallet-readiness"
-import { hasEnoughXlm } from "../utils/wallet-readiness"
-import { walletReadinessOptions } from "./use-wallet-readiness"
+import { walletReadinessOptions } from "@/hooks/use-wallet-readiness"
+import { fundWithFriendbot } from "@/lib/stellar-network"
+import type { EscrowAsset, WalletReadiness } from "@/types"
 
 const CHECK_EVERY_MS = 1_500
 const MAX_CHECKS = 10

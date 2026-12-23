@@ -1,4 +1,4 @@
-import type { WalletReadiness } from "../types/wallet-readiness"
+import type { WalletReadiness } from "@/types"
 
 /** Enough for the reserves of the account and the fees of many escrow transactions. */
 export const MINIMUM_XLM = 5

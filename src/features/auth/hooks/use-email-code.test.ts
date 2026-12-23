@@ -2,9 +2,9 @@
 import { act, cleanup, renderHook } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { createWrapper, fakeCavos } from "@/hooks/testing/wallet"
 import { useWallet } from "@/hooks/use-wallet"
 
-import { createWrapper, fakeCavos } from "../testing/wallet"
 import { useEmailCode } from "./use-email-code"
 
 vi.mock("@/hooks/use-wallet", () => ({ useWallet: vi.fn() }))

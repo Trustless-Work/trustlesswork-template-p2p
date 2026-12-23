@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { http, HttpError } from "@/lib/http"
 
-import { hasEnoughXlm, isWalletReady } from "../utils/wallet-readiness"
-import { fundWithFriendbot, readWallet } from "./stellar.service"
+import { hasEnoughXlm, isWalletReady } from "@/helpers/wallet-readiness.helper"
+import { fundWithFriendbot, readWallet } from "./stellar-network"
 
 vi.mock("@/lib/http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/http")>()),
