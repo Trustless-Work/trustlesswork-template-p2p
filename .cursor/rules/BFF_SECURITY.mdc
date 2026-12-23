@@ -1,0 +1,94 @@
+---
+description: BFF security — sessions, actor permissions, same-origin, identity from session
+globs: "src/app/api/**/*.ts,src/lib/http.ts,src/lib/trustless-work/**/*.ts,src/features/auth/**/*.ts,src/middleware.ts,src/proxy.ts"
+alwaysApply: false
+---
+
+# BFF & auth security
+
+Identity: Cavos login plus an app session issued after a wallet signature (`OD-T01`,
+`docs/engineering/identity-and-wallet.md`). The Cavos `userId` and email are client claims: never
+authorize with them.
+
+## Route handlers (`src/app/api/**`)
+
+Every route that mutates state or reads private data **must**:
+
+1. Require a session, **or** be an explicitly documented public flow (sign-in, sign-up,
+   public offer listing, the Trustless Work webhook receiver).
+2. Validate same-origin on mutating methods (POST, PATCH, PUT, DELETE).
+3. Take the caller's identity **from the session**, never from the body or query.
+4. For order actions, check that the caller holds the role the transition requires
+   (full catalog: `docs/product/domain-model.md` §3–§4):
+
+| Action | Allowed actor | Wallet that signs |
+| --- | --- | --- |
+| Accept an offer | Any signed-in user except the offer's author | — |
+| Deposit (BR-01) | Seller of that order | Seller (`deploy`, `fund`) |
+| Mark paid (BR-05) | Buyer of that order | Buyer (`change-milestone-status`) |
+| Confirm payment (BR-04) | Seller of that order | Seller (`approve-and-release-milestones`) |
+| Cancel in `CREATED` before deposit (BR-10, BR-11) | Buyer (with no-payment declaration) or seller | — (platform returns a partial deposit) |
+| Cancel in `IN_CUSTODY` before payment notice (BR-10, BR-11) | Buyer only (with no-payment declaration) | Platform wallet + settlement resolver (server) |
+| Open dispute (BR-13) | Buyer or seller of that order | That party (`dispute`) |
+| Resolve dispute (BR-15) | Arbiter, never a party | Arbiter wallet (`resolve-dispute`) |
+| Timeout transitions (BR-09, BR-12) | Platform scheduler only | Platform wallet / settlement resolver (server) |
+
+## Escrow transaction relay
+
+- The server builds every escrow transaction and stores its `txHash`. The submit route
+  accepts a signed XDR only if its hash equals the stored `txHash` for **that order and
+  action** and the source is the expected signer. Never relay arbitrary XDR with the
+  platform's API key.
+- Server keys (platform wallet, settlement resolver) sign only payloads built by
+  `src/domain/` for that order; distributions only to the order's own buyer and seller.
+
+## Scheduler (`GET /api/cron/tick`)
+
+Requires `Authorization: Bearer <CRON_SECRET>`, compared in constant time. Missing or wrong → `401`.
+
+## Webhook receiver (`/api/webhooks/trustless-work`)
+
+The only public mutating route besides sign-in. No session and no same-origin check: the signature is
+the authentication.
+
+1. Verify the Standard Webhooks signature on the **raw body** before parsing, with a
+   constant-time comparison; reject timestamps more than 5 minutes off. Failure → `401`,
+   nothing stored.
+2. Dedupe on the envelope `id` (unique constraint); duplicates return `200`.
+3. Return `2xx` fast; processing is idempotent and goes through `src/domain/`.
+4. Never echo the payload or a verification detail in the response.
+
+```typescript
+// ❌ BAD — trusts the body for identity and skips the role check
+const { userId, orderId } = await request.json();
+await markOrderPaid(orderId, userId);
+
+// ✅ GOOD — identity from session, role and transition checked server-side
+const session = await requireSession(request);
+const order = await getOrder(orderId);
+assertActor(order, session.userId, "buyer");
+await markOrderPaid(order, { actorId: session.userId });
+```
+
+5. Validate the request body with Zod before using it.
+
+## Secrets
+
+- Server secrets (Trustless Work API key, webhook secret, platform wallet and settlement
+  resolver secret keys, database credentials) only via `serverEnv` (ENV.mdc).
+- Never return a secret, a raw upstream error or another user's private data in a response.
+  Map Trustless Work errors by `code`; log `traceId`, not payloads.
+
+## Logout vs session expired
+
+- Intentional logout must not show "Session expired" or redirect with `reason=session_expired`.
+- A 401 caused by an intentional logout must not trigger the expired-session flow.
+
+## Checklist when adding an API route
+
+- [ ] Who can call it? (public / session / specific order role / arbiter / scheduler / signed webhook)
+- [ ] Relays a signed XDR? Hash matches the stored build for this order and action?
+- [ ] Same-origin check on mutations?
+- [ ] Identity from session only?
+- [ ] Body validated with Zod?
+- [ ] Abuse case considered (another user's order, no cookie, replayed request)?

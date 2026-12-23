@@ -1,0 +1,50 @@
+---
+description: Feature boundaries — no cross-feature implementation imports
+alwaysApply: true
+---
+
+# Feature boundaries
+
+`features/A` does **not** import UI, hooks or services from `features/B`.
+Slices: `auth`, `offers`, `orders`, `custody`, `disputes` (`docs/engineering/architecture.md` §4).
+
+## Allowed
+
+- Shared types via `@/types`.
+- Pure business rules via `@/domain` (state machine, guards). Only `src/domain/` knows the §5 table.
+- Composition in **routes / layouts**: import **one** public view from each feature
+  (e.g. the order page composes `OrderDetailView` from `orders` and `CustodyPanelView` from `custody`).
+- Providers in `src/providers/` that orchestrate features.
+
+## Forbidden
+
+```typescript
+// ❌ BAD — orders reaches into custody internals
+import { useFundEscrow } from "@/features/custody/hooks/useFundEscrow";
+import { EscrowBalanceCard } from "@/features/custody/ui/EscrowBalanceCard";
+
+// ✅ GOOD — the route composes one public view per feature
+import { OrderDetailView } from "@/features/orders/views/OrderDetailView";
+import { CustodyPanelView } from "@/features/custody/views/CustodyPanelView";
+```
+
+```typescript
+// ❌ BAD — a feature re-implements the transition table
+const canCancel = order.state === "CREATED" || order.state === "IN_CUSTODY";
+
+// ✅ GOOD
+import { canTransition } from "@/domain/order-state-machine";
+```
+
+```typescript
+// ❌ BAD — shared UI or infra imports a feature
+import { useSignOut } from "@/features/auth/hooks/useSignOut"; // inside components/ui/*
+
+// Prefer callback props, or move the component into the feature / a layout shell
+```
+
+## Checklist
+
+- [ ] Does this import cross features? → extract to `@/types`, `@/domain`, or a public view
+- [ ] Does `components/` or `lib/` depend on `features/`? → invert the dependency
+- [ ] New type used by 2+ features? → `src/types/`

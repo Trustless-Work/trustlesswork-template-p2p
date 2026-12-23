@@ -1,0 +1,51 @@
+---
+description: TanStack Query, provider scope and Zod boundaries — no over-fetching, no corrupt caches
+globs: "src/features/**/hooks/**/*.ts,src/features/**/services/**/*.ts,src/providers/**/*.tsx,src/lib/**/*.ts,src/app/**/layout.tsx"
+alwaysApply: false
+---
+
+# Data fetching & cache
+
+TanStack Query and Zod are not installed yet (OD-T07, feature F-00). Follow these rules
+from the first query on.
+
+## Providers / bundle
+
+- The React SDK `@trustless-work/escrow` / `TrustlessWorkProvider` is **not used**
+  (`OD-T10`): it ships the API key to the browser. Escrow calls go through BFF routes to
+  the server-only adapter in `src/lib/trustless-work/` (`@trustless-work/escrow-js`).
+- `CavosProvider` (`OD-T12`) mounts **only** in the `(wallet)` layout, which holds sign-in,
+  sign-up and the app. Never in the root `app/layout.tsx` or on the landing page.
+
+## Queries
+
+| Pattern | Use |
+| --- | --- |
+| Paginated lists (offers, my orders) | `useInfiniteQuery` with a cursor and a fixed page size |
+| Order detail | One query per order; refetch after each transition instead of local state patching |
+| Session user | **One** BFF request; no `checkSession` → `getMe` waterfall |
+| On-chain escrow data | Read through the server; the chain is the source of truth for custody |
+| Order awaiting escrow confirmation | Short polling of the order query (fixed interval, stops on the new state or a failed transaction); never assume success from the submit response |
+
+Query keys are typed `as const` factories per feature (`orderKeys.detail(id)`).
+
+## Cache shapes
+
+- `useInfiniteQuery` → the cache is `InfiniteData<Page<T>>`.
+- `setQueryData` must respect that shape. **Never** write a flat `T[]` into an infinite query.
+- Order state is never set optimistically: a transition is confirmed by the server (and
+  the chain when it applies) before the UI shows the new state (`P2P_DOMAIN.mdc`).
+
+## Zod at the HTTP boundary
+
+Every service validates responses: `http.get<unknown>` → `schema.parse(data)`.
+
+```typescript
+// ❌ BAD — blind cast
+return (await http.get(`/orders/${id}`)) as Order;
+
+// ✅ GOOD
+return orderResponseSchema.parse(await http.get<unknown>(`/orders/${id}`));
+```
+
+Schemas live in the feature's `schemas/` folder; shared response schemas in `src/lib/schemas/`.

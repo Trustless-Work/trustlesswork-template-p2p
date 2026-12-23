@@ -1,0 +1,279 @@
+# UI Style & Type Guide
+
+This guide summarizes **how the interface looks and behaves**: visual style, typography, shapes, spacing, components and patterns. It does not include the color palette or brand identity (logo, seal, name, voice). It can be reused in another product by swapping only the color tokens and the brand.
+
+**Binding.** `DESIGN_SYSTEM.mdc` makes this guide and [`brandbook.md`](brandbook.md) mandatory for every agent and every UI surface. The brandbook owns **logo and color tokens**; this guide owns **everything else** (style, type, shape, components, patterns, states). Anything not defined in either document MUST NOT be invented in code. To add a token or pattern, add it to the owning document first.
+
+Tokens and components that this guide names but the code does not have yet are listed in [§11](#11-implementation-status).
+
+---
+
+## 1. Core idea
+
+> _"The aesthetic of someone who measures everything."_
+
+The UI is **sober, precise, with data as the protagonist**. It should feel like a result, not a promise.
+
+| Attribute | How it shows up in the interface |
+| --- | --- |
+| Direct | One message per screen or block, a single primary action |
+| Expert | Clear hierarchy, careful typography, nothing improvised |
+| Data-driven | Big figures, small labels, clean charts |
+| Premium without showing off | Lots of whitespace, thin lines, zero decorative effects |
+
+**Visual summary:** a calm, dominant background, lots of whitespace, large uppercase headlines, 1 px thin lines, **a single accent**, and data as the hero. Nothing decorative, nothing flashy.
+
+---
+
+## 2. Design principles
+
+1. **One accent per view.** If everything stands out, nothing does. The accent marks **one word or figure** per block and never exceeds ~10 % of the visible area.
+2. **Lots of air.** Generous padding, sections that breathe. On graphic pieces, margins of ~8 % of the canvas.
+3. **Thin lines.** Dividers and borders are **1 px**. No thick borders.
+4. **No effects.** Forbidden: gradients, glow, decorative blur and heavy shadows.
+5. **One idea per piece.** Headline of **at most 7–9 words**. The body explains, it doesn't repeat.
+6. **A single call to action** per screen or piece, with a direct verb.
+7. **Real data.** Don't invent figures. If there is no data, show a visible placeholder (`— —`, "Data pending").
+8. **Alternate so it can breathe.** Never two consecutive blocks with the same background when dealing with a sequence of pieces.
+
+The accent is the brandbook `primary` token.
+
+---
+
+## 3. Typography
+
+There are three typographic roles. Each has an exclusive job.
+
+| Role | Current family | Specification |
+| --- | --- | --- |
+| **Headlines** | Archivo Medium | Weight 500, width 108 % (`font-stretch`), tracking ≈ `0.04em`, **always UPPERCASE**, line-height `1.02` |
+| **Text** | Archivo Regular | Body, descriptions, long copy. Short sentences, comfortable mobile reading |
+| **Labels & data** | IBM Plex Mono | Only labels, metrics, dates and numeric tables. **Spaced uppercase** (`~0.18em`), small size (`~11 px`) |
+
+In code: fonts load through `next/font` in `app/layout.tsx` (Archivo with the `wdth` axis as `font-sans` and `font-heading`, IBM Plex Mono as `font-mono`). Use the `headline` utility for headlines and `label-mono` for labels and data; `Label` already applies `label-mono`.
+
+### How it's applied
+
+- **Headline:** uppercase, compact, with the last word or figure in the accent color. Pattern example: `LOS SISTEMAS CONVIERTEN.`
+- **Section label:** mono, tiny, spaced, in a secondary tone. Example: `01 · ESENCIA DE MARCA`.
+- **KPI:** large figure in the headline font; label and data source in small mono.
+- **Secondary text:** muted tone; hints are even fainter.
+
+### Rules
+
+- Only two families: the sans for headlines/text and the mono for data.
+- Never lowercase headlines or headlines over 9 words.
+- Numbers in tables and metrics go in mono.
+- Stellar addresses, contract ids and transaction hashes go in mono and are truncated in the middle in compact views.
+
+---
+
+## 4. Shape and surfaces
+
+### Surfaces (by role, not by color)
+
+| Role | Use |
+| --- | --- |
+| `background` | App base background |
+| `card` | Cards and panels |
+| `field` | Input background |
+| `raised` | Elevated state, e.g. a focused input |
+
+### Radii
+
+| Element | Radius |
+| --- | --- |
+| Cards | `rounded-card` (1.625 rem) |
+| Inputs and textareas | `rounded-control` (0.875 rem) |
+| Buttons | Pill (fully rounded) |
+| Dashboard cards (hard variant) | Small (4–8 px) or square |
+
+### Depth
+
+- **Light mode:** `shadow-card` (`0 1px 2px 0 oklch(0 0 0 / 4%), 0 8px 24px -12px oklch(0 0 0 / 8%)`), a soft, subtle shadow on cards only. Cards use `shadow-card dark:shadow-none`.
+- **Dark mode:** no shadow; separation is achieved with a 1 px border.
+- Never dramatic shadows, gradients or glows.
+
+### Borders
+
+- Always **1 px** and low luminosity.
+- Dividers: 1 px `border-t`.
+
+---
+
+## 5. Base components
+
+All components come from shadcn/ui (Base UI) in `components/ui/`, restyled to this guide. Icons are **Hugeicons** only.
+
+### 5.1 Buttons (pill)
+
+| Variant | Use |
+| --- | --- |
+| `default` | Primary action. **The only dominant accent element** in the view |
+| `secondary` | Dark fill, secondary action |
+| `outline` | Thin border only, no fill |
+| `dashed` | "Add" action |
+| `link` | Text-style action |
+
+Rule: **one single primary button per view.**
+
+### 5.2 Inputs and textareas
+
+- `rounded-control` radius.
+- Comfortable minimum height: **3.375 rem**.
+- `field` background; on focus it becomes `raised`.
+- Visible focus with a soft accent ring (`ring-primary/30`) or a 1 px accent outline.
+
+### 5.3 Choice options
+
+- `choiceOptionVariants` in `components/ui/choice-option.tsx`:
+  - `list`: options stacked in a list.
+  - `segment`: options in horizontal segments.
+- Checkbox and radio: `control` border; `foreground` fill when checked.
+
+### 5.4 Cards
+
+- `card` surface, 1 px border, `rounded-card`.
+- Content with generous padding.
+- Header: mono label on top and headline below.
+
+### 5.5 KPI card
+
+1. Small mono label on top.
+2. Large figure (in the accent only if it is _the_ key data point).
+3. Small mono data source.
+4. Optional trend indicator (▲ / ▼), small and functional.
+
+### 5.6 Section header
+
+- A label like `05 · SECTION` on the left and the page number on the right.
+- A 1 px line below.
+
+### 5.7 Chips
+
+- Small, in mono or sans, thin border and no loud fill. They serve for categories, not actions.
+- **Order status chips** (`OD-T09`) are neutral: 1 px `border`, `foreground` text with the state name, and a small dot. Only the dot changes, always with an existing token. The text carries the meaning, never the color alone.
+
+| State | Label | Dot |
+| --- | --- | --- |
+| `CREATED` | Awaiting deposit | `muted-foreground`, outlined |
+| `IN_CUSTODY` | In custody | `primary`, outlined |
+| `PAYMENT_MARKED` | Payment marked | `primary`, filled |
+| `IN_DISPUTE` | In dispute | `destructive`, filled |
+| `COMPLETED` | Completed | `foreground`, filled |
+| `CANCELLED` | Cancelled | `muted-foreground`, filled |
+
+---
+
+## 6. Content patterns
+
+### 6.1 Piece types (structure, no colors)
+
+| Type | Structure |
+| --- | --- |
+| **Method** | Positioning phrase with a closing highlighted in the accent |
+| **Real case** | Big figure in the accent, label and source, optional thin-line mini-chart |
+| **Educational** | Save-worthy list, one key word highlighted |
+| **Relatable** | Chats, translations or comparisons |
+| **Call** | CTA or uncomfortable truth, full accent background as the only exception |
+
+All of them carry: **mono label on top, uppercase headline, brand signature at the bottom left**.
+
+These piece types apply to graphic and marketing pieces. Product screens inside the app stay calm and functional: no marketing hero styles.
+
+### 6.2 Dashboards and charts
+
+- Cards on the base background, 1 px borders.
+- Figures in the headline font; labels and numeric tables in mono.
+- **Thin-line charts (1–1.5 px)**, with the last point or the key figure in the accent.
+- No gradient-filled areas and no shadows.
+- Small, functional ▲ / ▼ indicators, **never as a background, button or decorative accent**.
+
+### 6.3 Responsive tables and lists
+
+- **Mobile (up to `md`):** card list. Title on top, secondary fields in a **2-column grid** with labels.
+- **Tablet and desktop (`md` and up):** table, with `overflow-x-auto` on the wrapper if needed.
+- Two sibling blocks (`md:hidden` and `hidden md:block`) fed from the same data.
+- Extract shared content (actions, status badge) into small reusable components.
+
+---
+
+## 7. States and interaction
+
+| State | Behavior |
+| --- | --- |
+| **Hover** | Border luminosity goes up; no glow or shadow |
+| **Focus** | 1 px accent ring or outline, always visible |
+| **Disabled** | Reduced opacity and no interaction |
+| **Loading** | Skeleton that mirrors the final structure 1:1 (same regions, sizes and breakpoints) — `SKELETONS.mdc` |
+| **Empty** | `NoData` component with a title, optional description and optional action — `DAPP.mdc` |
+| **Error** | Error notice with a retry option; does not use `NoData` |
+
+---
+
+## 8. Layout and responsiveness
+
+- **100 % responsive** using all Tailwind breakpoints.
+- **Light and dark mode** supported on every component.
+- Wide margins and paddings; sections breathe.
+- Text must not take up more than half of a graphic piece visually.
+- Keep a consistent grid across screens.
+
+---
+
+## 9. What to never do
+
+- Heavy shadows, gradients, glow, decorative blur or thick borders.
+- More than one accent color per view or block.
+- More than one highlighted word or figure per block.
+- Lowercase headlines or headlines over 9 words.
+- Typefaces other than the headline/text sans and the data mono.
+- Invented figures.
+- More than one CTA per screen.
+- Ad hoc empty states (always use `NoData`).
+- Generic skeletons that don't resemble the loaded UI.
+- Raw color values, arbitrary radii or arbitrary shadows in code instead of tokens.
+
+---
+
+## 10. Quick checklist
+
+- [ ] Calm base background, cards with a 1 px border.
+- [ ] No heavy shadows, gradients or glow.
+- [ ] A single accent per block, ~10 % of the area at most.
+- [ ] Uppercase headline, 9 words max.
+- [ ] Data, KPIs, labels and tables in mono.
+- [ ] One primary button per view.
+- [ ] Correct radii: cards `rounded-card`, controls `rounded-control`, buttons pill.
+- [ ] Visible focus and hover without effects.
+- [ ] Responsive at every breakpoint, cards on mobile and table on desktop.
+- [ ] Compatible with light and dark mode.
+- [ ] Skeleton faithful to the structure and `NoData` for empty states.
+
+---
+
+## 11. Implementation status
+
+### Implemented
+
+| Item | Where |
+| --- | --- |
+| Fonts: Archivo (`wdth` axis) and IBM Plex Mono | `app/layout.tsx`; `font-sans`, `font-heading`, `font-mono` in `app/globals.css` |
+| `headline` and `label-mono` utilities | `app/globals.css` (`@utility`) |
+| `rounded-card` (1.625 rem), `rounded-control` (0.875 rem), `shadow-card` | `app/globals.css` (`@theme inline`) |
+| `field` / `raised` surfaces (`bg-field`, `bg-raised`) | `app/globals.css`; values in `brandbook.md` §2 |
+| Pill buttons: `default`, `secondary`, `outline`, `dashed`, `link` (+ `destructive`) | `components/ui/button.tsx` |
+| Inputs: `rounded-control`, `h-13.5` (3.375 rem), `field` → `raised` on focus, soft `ring-primary/30` | `components/ui/input.tsx` |
+| Labels in mono | `components/ui/label.tsx`, `FieldSeparator` in `components/ui/field.tsx` |
+
+### Pending
+
+Whoever first needs one adds it **as specified in this guide** (components in `components/ui/`) in the same change, then moves it to the table above — never an approximation with arbitrary values.
+
+| Item | Guide says |
+| --- | --- |
+| `Card` | `card` surface, 1 px border, `rounded-card`, `shadow-card dark:shadow-none`, mono label + headline header |
+| `choice-option.tsx` | `list` and `segment` variants (§5.3) |
+| Checkbox / radio | `control` border, `foreground` fill when checked |
+| `NoData`, `Skeleton` | Required for empty and loading states (created with the first list) |
+| Order status chip | §5.7 (`OD-T09`), created in F-03 |

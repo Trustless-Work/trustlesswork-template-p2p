@@ -1,0 +1,48 @@
+---
+description: Shared types live in src/types — features never act as a type hub
+alwaysApply: true
+---
+
+# Shared types hub
+
+Primitives and entities used by two or more features live in `src/types/`, imported
+from `@/types` (barrel `src/types/index.ts`). Created in feature F-00.
+
+## Where each type goes
+
+| Type | Location |
+| --- | --- |
+| `EntityId`, `IsoDateTimeString`, `StellarAddress`, `AssetAmount` | `src/types/primitives.ts` |
+| `OrderState` (the §5 union), `OrderRole` (`buyer` \| `seller`), `Actor` (`buyer` \| `seller` \| `arbiter` \| `platform`) | `src/types/order.entity.ts` |
+| `Order`, `OrderStateChange` (state, actor, timestamp — BR-16) | `src/types/order.entity.ts` |
+| `Offer` summary used outside the offers feature | `src/types/offer.entity.ts` |
+| `UserResponse`, public profile fields | `src/types/user.entity.ts` |
+| Feature-only types (form values, view models) | `src/features/[feature]/types/` |
+
+State and role unions are derived from a single `as const` array so the domain module and
+the UI cannot drift:
+
+```typescript
+export const ORDER_STATES = [
+  "CREATED",
+  "IN_CUSTODY",
+  "PAYMENT_MARKED",
+  "IN_DISPUTE",
+  "COMPLETED",
+  "CANCELLED",
+] as const;
+export type OrderState = (typeof ORDER_STATES)[number];
+```
+
+## Forbidden
+
+```typescript
+// ❌ BAD — another feature used as a type hub
+import type { Order } from "@/features/orders/types/order.types";
+
+// ✅ GOOD
+import type { Order } from "@/types";
+```
+
+- Do not redefine a state string literal anywhere outside `ORDER_STATES`.
+- Before creating a type, search `src/types/` and `src/features/*/types/`.

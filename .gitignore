@@ -30,6 +30,35 @@ pnpm-debug.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# secrets (never commit — see AGENTS.md §6)
+*.key
+*.p12
+*.pfx
+*.keystore
+id_rsa*
+credentials.json
+service-account*.json
+secrets.*
+.netrc
+.npmrc
+
+# AI agent local state
+# Committed: .claude/skills, .claude/commands, .cursor/rules, .cursor/skills, .clinerules
+.claude/settings.local.json
+.claude/.credentials.json
+.claude/todos/
+.claude/shell-snapshots/
+.claude/statsig/
+.claude/projects/
+.claude/history.jsonl
+.cursor/mcp.json
+.specify/cache/
+.specify/integrations/.cache/
+.rtk/
+.rtk-cache/
+*.agent.local.md
 
 # vercel
 .vercel

@@ -1,0 +1,107 @@
+# App Flow
+
+What the user sees, screen by screen. Rules come from
+[`business-context.md`](business-context.md); actions (`B-*`, `S-*`, `A-*`) from
+[`domain-model.md`](domain-model.md); visual rules from [`ui-style-guide.md`](../design/ui-style-guide.md).
+
+## 1. Journey
+
+```mermaid
+flowchart LR
+  L["Landing /"] --> A["/login · /signup"]
+  A --> O["/onboarding"]
+  O --> M["/market"]
+  M -->|accept an offer| D["/orders/:id"]
+  M -->|publish an offer| N["/offers/new"]
+  N -->|someone accepts| D
+  D --> H["/dashboard"]
+```
+
+After sign-in the user lands on **`/market`**, or on `/onboarding` when the wallet is not
+ready.
+
+## 2. Routes
+
+| Route | Access | Purpose | Feature |
+| --- | --- | --- | --- |
+| `/` | Public | Landing and Get Started | F-08 |
+| `/login`, `/signup` | Public | Cavos sign-in | F-01 |
+| `/onboarding` | Session | Prepare the wallet | F-01 |
+| `/market` | Session | Browse offers: **Buy** and **Sell** tabs | F-02 |
+| `/offers/new`, `/offers` | Session | Publish; my offers | F-02 |
+| `/orders`, `/orders/[id]` | Session, party of the order | My orders; the order room | F-03 – F-07 |
+| `/dashboard` | Session | Summary of my activity | F-10 |
+| `/profile` | Session | Name, wallet, payment accounts | F-11 |
+| `/arbiter`, `/arbiter/[orderId]` | Arbiter | Dispute queue and decision | F-07 |
+
+App navigation: Market · My offers · Orders · Dashboard · Profile (plus Disputes for the arbiter).
+
+## 3. Landing (`/`)
+
+A Get Started page for developers, short enough to read in a minute:
+
+1. **Hero:** what it is in one sentence. Actions: *Launch app* and *View on GitHub*.
+2. **Why P2P with escrow:** three short points (no counterparty risk, direct payment, neutral
+   disputes).
+3. **How it works:** publish → deposit → pay → release.
+4. **Powered by Trustless Work:** the main section. What the escrow does here, with links to
+   the site, docs, Backoffice and escrow viewer.
+5. **Wallets by Cavos:** a smaller credit with links to the site and docs.
+6. **Get started:** the three commands to run it, and links to the README, setup guide,
+   documentation and repository.
+7. **Notice:** testnet only, not audited, no real money.
+
+It is a static page: no wallet provider and no session. Every link lives in one file so forks
+can change them.
+
+## 4. Market and offers
+
+- **Buy tab** lists sell offers; **Sell tab** lists buy offers. The tab names say what *the
+  user* wants to do.
+- Filters: fiat currency, payment method, amount.
+- Each offer shows price, limits, available amount, payment methods and payment window.
+- Accepting asks for the amount and shows the frozen conditions, both fees and the estimated
+  net before confirming (BR-07, `OD-B12`). When a seller accepts a buy offer, they choose
+  where to be paid.
+- Publishing a sell offer needs at least one payment account.
+
+## 5. Order room (`/orders/[id]`)
+
+One screen for the whole deal: status and countdown, **one primary action** for the current
+user, conditions, chat, escrow panel and history.
+
+| State | Buyer sees | Seller sees |
+| --- | --- | --- |
+| `CREATED` | Waiting for deposit · Cancel | **Deposit** (two signatures) · Cancel |
+| `IN_CUSTODY` | Payment details · **I have paid** (receipt optional) · Cancel · Open dispute | Waiting for payment · Open dispute |
+| `PAYMENT_MARKED` | Waiting for confirmation · Open dispute | **Confirm and release** · Open dispute |
+| `IN_DISPUTE` | **Add evidence** | **Add evidence** |
+| `COMPLETED` / `CANCELLED` | Result, amounts and transactions | Result, amounts and transactions |
+
+- Every signature shows its progress: preparing → sign in wallet → sending → confirming. The
+  state changes only when the server confirms it.
+- *Confirm and release* warns that it is irreversible (BR-06) and tells the seller to check
+  their own bank account, not the receipt (BR-05).
+- The **escrow panel** is fetched from Trustless Work and links to the escrow viewer and the
+  Stellar explorer. If Trustless Work does not answer, only the panel shows an error.
+- The history lists every transition with actor, time and transaction link.
+
+## 6. Dashboard (`/dashboard`)
+
+Data the user already owns, all from our database:
+
+- **Needs your action:** orders waiting for this user.
+- **Figures:** active orders, completed orders, USDC bought, USDC sold, fees paid.
+- **Recent activity:** latest transitions and money movements, with explorer links.
+
+No charts in v1.
+
+## 7. Profile (`/profile`)
+
+Display name · wallet address, XLM and USDC balance, trustline · passkey backup · payment
+accounts (add, edit, archive) · sign out.
+
+## 8. Every screen
+
+Works on mobile and desktop, in light and dark themes; has loading (`Skeleton`), empty
+(`NoData`) and error states; is usable by keyboard.

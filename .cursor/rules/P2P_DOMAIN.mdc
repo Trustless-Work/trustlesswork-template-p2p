@@ -1,0 +1,38 @@
+---
+description: P2P domain — business rules are canonical, closed state machine, custody integrity
+alwaysApply: true
+---
+
+# P2P domain
+
+[`docs/product/business-context.md`](../../docs/product/business-context.md) is canonical (Constitution VI, VII).
+Read it before touching offers, orders, custody, payment, cancellation or disputes.
+If code or a request contradicts a `BR-xx` rule, the code or request is wrong: stop and flag it.
+
+## Non-negotiable in code
+
+- States and transitions come **only** from §5, encoded once in `src/domain/`. No extra
+  states (not even "approved but not released"), no shortcut transitions, no client-side transitions.
+- Every transition runs on the server: session → actor role check → domain check →
+  on-chain verification when needed → persist state **and** history entry (actor, time) together.
+- The payment notice never releases the asset (BR-05). Release only from seller confirmation
+  or arbiter decision (BR-04).
+- Escrow principal goes only to the buyer or the seller; every settlement is net of the disclosed fees; a dispute decision sends the principal to one party only (BR-02, BR-15).
+- Order conditions are immutable after creation (BR-07): no update endpoint, no escrow `update` or `manage-milestones` call, admin key never used.
+- Deposits, releases and returns are proven by reading Stellar, never by a client claim (BR-01).
+- Actor permissions come from [`docs/product/domain-model.md`](../../docs/product/domain-model.md) §3–§4; escrow roles, signers and confirmation from [`docs/engineering/escrow-integration.md`](../../docs/engineering/escrow-integration.md).
+- Nothing personal goes on-chain (titles, evidence references and dispute reasons are public).
+
+## Before you build
+
+- Scope: [`docs/product/feature-map.md`](../../docs/product/feature-map.md). Open questions: [`docs/product/decisions.md`](../../docs/product/decisions.md).
+- Never guess an open `OD-*`. Write `[NEEDS CLARIFICATION: OD-xx]` and ask.
+- Trustless Work facts (`TW-*`): [`docs/platforms/trustless-work.md`](../../docs/platforms/trustless-work.md). Re-verify beta facts before planning.
+
+## Review checklist
+
+- [ ] Cites the `BR-xx` it implements; contradicts none
+- [ ] No state or transition outside §5
+- [ ] Actor permission checked server-side for every transition
+- [ ] History entry written in the same transaction as the state
+- [ ] Tests: every allowed transition + one forbidden per state

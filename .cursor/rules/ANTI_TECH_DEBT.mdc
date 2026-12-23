@@ -1,0 +1,37 @@
+---
+description: Anti tech-debt guardrails — checklist before merge
+alwaysApply: true
+---
+
+# Anti tech-debt guardrails
+
+Before merging changes to auth, API routes, orders, custody (escrows) or providers, verify:
+
+## Critical (block the merge)
+
+1. **Business rule violated**: a state or transition outside `docs/product/business-context.md` §5, or any `BR-xx` broken → see P2P_DOMAIN
+2. **Mutating API route** without session / actor role check / same-origin → see BFF_SECURITY
+3. **Order transition decided on the client** or without a history entry (BR-16) → see P2P_DOMAIN
+4. **Deposit or release trusted from a client claim** instead of reading Stellar (BR-01) → see P2P_DOMAIN
+5. **Secrets** or `process.env` outside `src/lib/env/` (Trustless Work API key in the browser) → see ENV
+6. **`any` / `@ts-ignore`** in `src/` → see TYPESCRIPT
+7. **Trustless Work in the browser**: React SDK / `TrustlessWorkProvider`, or `src/lib/trustless-work/` imported by client code → see DATA_FETCHING
+8. **Escrow relay or webhook unprotected**: signed XDR relayed without matching the stored build, or webhook processed without signature verification and `id` dedupe → see BFF_SECURITY
+9. **Infinite query cache written as `T[]`** → see DATA_FETCHING
+10. **"Session expired" toast or redirect on an intentional logout** → see BFF_SECURITY
+
+## High (do not reintroduce)
+
+- Shared types defined inside a feature instead of `@/types` → see SHARED_TYPES
+- A feature importing another feature's internal UI, hooks or services → see FEATURE_BOUNDARIES
+- Transition table duplicated outside `src/domain/`
+- Multi-field forms without Zod + hook → see FORMS
+- API list responses not validated with a Zod schema → see DATA_FETCHING
+- Changes in `src/domain/`, `src/lib/`, `src/helpers/` or `schemas/` **without** a co-located test → see TESTS
+- Navbar/wallet without a skeleton while session or wallet hydrate → see SKELETONS
+- Native `<a>` / `<img>` in TSX instead of `Link` / `Image` → see NEXT_JS
+- Product UI outside the design system (`docs/design/ui-style-guide.md` + `docs/design/brandbook.md`: raw colors, arbitrary radii or shadows, gradients/glow, more than one accent or primary button, lowercase headlines, data not in mono, custom empty states, marketing aesthetics in the app) → see DESIGN_SYSTEM
+
+## References
+
+P2P_DOMAIN · SHARED_TYPES · FEATURE_BOUNDARIES · BFF_SECURITY · DATA_FETCHING · TESTS · FORMS · ENV · TYPESCRIPT · NEXT_JS · DESIGN_SYSTEM · SKELETONS

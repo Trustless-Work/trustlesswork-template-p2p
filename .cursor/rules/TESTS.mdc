@@ -1,0 +1,69 @@
+---
+description: Testing with Vitest — required when touching domain/lib/helpers/schemas
+globs: "**/*.test.ts,**/*.test.tsx,src/domain/**/*.ts,src/lib/**/*.ts,src/helpers/**/*.ts,**/schemas/**/*.ts,src/features/**/hooks/**/*.ts,src/features/**/services/**/*.ts,src/app/api/**/*.ts"
+alwaysApply: false
+---
+
+# Testing — Vitest
+
+Stack: **Vitest** (`pnpm test`, `pnpm test:watch`). **Not installed yet** (OD-T06, feature F-00).
+Until it is, say explicitly that tests could not run (Constitution, gate 3). Once installed,
+CI runs `pnpm test` **before** the build.
+
+## Where tests live
+
+- **Co-located** with the code under test: `foo.ts` → `foo.test.ts` (`*.test.tsx` with JSX).
+- No `__tests__/` or `tests/` folders, except future e2e.
+
+```
+src/domain/order-state-machine.ts   → src/domain/order-state-machine.test.ts
+src/features/offers/schemas/offer.schema.ts → offer.schema.test.ts
+```
+
+## What to test (priority)
+
+| Layer | Cover | Avoid |
+| --- | --- | --- |
+| **`src/domain/`** | **Every** allowed §5 transition, at least one forbidden transition per state, each `BR-xx` guard | Testing through the UI |
+| **`src/app/api/`** | Actor permissions per transition, history entry written, Zod rejection | Real network calls |
+| **`src/lib/`, `src/helpers/`** | Parsers, formatters, guards | Re-testing the stdlib |
+| **`schemas/`** | Valid / invalid / normalization | One test per trivial field |
+| **`hooks/`, `services/`** | Payload mapping, cache updates (with mocks) | Full renders without need |
+| **`ui/`** | Critical interaction only | Fragile snapshots, "renders without crashing" |
+
+**Rule:** touching logic in `src/domain/`, `src/lib/`, `src/helpers/` or `schemas/` means
+adding or updating the co-located test in the same change.
+
+## Conventions
+
+- Explicit imports: `import { describe, expect, it, vi } from "vitest"`.
+- `describe` per function/module; `it` per observable behavior; name tests after the rule when one applies.
+- No `any` (TYPESCRIPT.mdc). No direct `process.env` — use Vitest `env` config.
+- `vi.useFakeTimers()` + `afterEach(() => vi.useRealTimers())` for time limits (BR-08, BR-09, BR-12).
+
+```typescript
+// ❌ BAD — trivial
+it("exports transition", () => {
+  expect(transition).toBeDefined();
+});
+
+// ✅ GOOD — rule-driven, with a forbidden case
+it("BR-05: payment notice never completes the order", () => {
+  expect(canTransition("PAYMENT_MARKED", "COMPLETED", { actor: "buyer" })).toBe(false);
+});
+it("§5: CREATED cannot jump to PAYMENT_MARKED", () => {
+  expect(canTransition("CREATED", "PAYMENT_MARKED", { actor: "buyer" })).toBe(false);
+});
+```
+
+## Mocks
+
+- `vi.fn()` for injected dependencies; `vi.mock("@/lib/http")` in service tests.
+- Mock **boundaries** (HTTP, database, Trustless Work, wallet, `next/headers`), never the module under test.
+
+## Checklist
+
+- [ ] Co-located `*.test.ts`
+- [ ] Happy path + at least one edge or forbidden case
+- [ ] Rule IDs in test names where a rule applies
+- [ ] `pnpm test` passes locally

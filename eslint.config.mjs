@@ -12,6 +12,11 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Agent skills, SDD tooling, and editor metadata:
+    ".agents/**",
+    ".claude/**",
+    ".cursor/**",
+    ".specify/**",
   ]),
 ]);
 

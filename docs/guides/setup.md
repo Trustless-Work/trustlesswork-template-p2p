@@ -1,0 +1,159 @@
+# Setup and Deployment
+
+How to run this template locally and deploy it.
+
+> **Status:** this is the target setup. Each part becomes usable when its feature ships; the
+> *Since* column says which one. Today only [§1](#1-run-the-ui-today) works. F-12 verifies
+> every step on a clean machine.
+
+## 1. Run the UI today
+
+Needs [Node.js](https://nodejs.org) 22.18 or newer and [pnpm](https://pnpm.io) 11.
+
+```bash
+git clone https://github.com/Trustless-Work/trustlesswork-template-p2p.git
+cd trustlesswork-template-p2p
+pnpm install
+pnpm dev        # http://localhost:3000
+```
+
+## 2. Accounts you need
+
+| Service | Why | Get |
+| --- | --- | --- |
+| [Cavos](https://cavos.xyz) | Login and wallets | An app and its `appId` |
+| [Trustless Work Backoffice](https://backoffice.trustlesswork.com) | Escrows and webhooks | An API key (testnet) |
+| [Docker](https://www.docker.com) | Local database and file storage | Installed and running |
+
+Everything runs on **Stellar Testnet**. No real money is needed.
+
+### Cavos dashboard
+
+1. Create an app and copy its **App ID**.
+2. **Settings → Callback URLs:** add `http://localhost:3000/login` and
+   `http://localhost:3000/signup`. URLs must match exactly, with no trailing slash.
+3. **Allowed web origins:** add `http://localhost:3000`.
+4. **Environments → Social recovery:** turn it on. It is off by default.
+5. **Approvals:** keep *Ask the user*.
+
+### Trustless Work Backoffice
+
+1. Connect a wallet, open **API Keys** and generate a key. It is shown once.
+2. Webhooks are optional locally (§5).
+
+## 3. Full local setup
+
+```bash
+cp .env.example .env        # then fill it in (§4)
+docker compose up -d        # PostgreSQL and S3-compatible storage
+pnpm install
+pnpm wallets:create         # creates and funds the platform wallets on testnet
+pnpm db:migrate             # applies the migrations
+pnpm dev
+pnpm jobs:dev               # in a second terminal: time limits and reconciliation
+```
+
+`pnpm wallets:create` prints the values for the wallet variables below. Store the admin
+secret offline: the app never needs it.
+
+**First trade.** Use two browsers (or one normal and one private window) with two different
+accounts:
+
+1. Sign in with both and finish the onboarding.
+2. Get testnet USDC for the seller from the [Circle faucet](https://faucet.circle.com/) (choose Stellar).
+3. Seller: add a payment account and publish a sell offer.
+4. Buyer: accept it. Seller: deposit. Buyer: mark it as paid. Seller: confirm and release.
+
+To try a dispute, sign in with a third account, copy its address from the profile into
+`ARBITER_WALLET_ADDRESS` and restart, **before** creating the order.
+
+## 4. Environment variables
+
+`.env` is never committed. The app refuses to start when a required value is missing or
+invalid, and names it.
+
+| Variable | Secret | Meaning | Since |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_APP_URL` | no | Public URL, e.g. `http://localhost:3000` | F-00 |
+| `NEXT_PUBLIC_STELLAR_NETWORK` | no | `testnet` | F-00 |
+| `DATABASE_URL` | **yes** | PostgreSQL connection string | F-09 |
+| `DATA_ENCRYPTION_KEY` | **yes** | 32 bytes in base64: `openssl rand -base64 32`. **Losing it makes payment details unreadable.** | F-09 |
+| `NEXT_PUBLIC_CAVOS_APP_ID` | no | Cavos App ID | F-01 |
+| `NEXT_PUBLIC_CAVOS_APP_SALT` | no | Any fixed text, e.g. `my-p2p`. **Never change it once users exist:** they would get empty wallets. | F-01 |
+| `NEXT_PUBLIC_CAVOS_ENVIRONMENT` | no | `development` or `production` | F-01 |
+| `TRUSTLESS_WORK_API_URL` | no | `https://beta.api.trustlesswork.com` | F-04 |
+| `TRUSTLESS_WORK_API_KEY` | **yes** | From the Backoffice, `<id>.<secret>` | F-04 |
+| `ESCROW_ASSET_CODE`, `ESCROW_ASSET_ISSUER` | no | Testnet USDC (issuer in `platforms/trustless-work.md`, TW-ENV-5) | F-01 |
+| `PLATFORM_FEE_PERCENT` | no | Your fee, e.g. `1` | F-03 |
+| `PLATFORM_WALLET_SECRET_KEY` | **yes** | Platform wallet | F-04 |
+| `SETTLEMENT_RESOLVER_SECRET_KEY` | **yes** | Returns funds on cancellations | F-04 |
+| `ESCROW_ADMIN_ADDRESS` | no | Admin public address | F-04 |
+| `ARBITER_WALLET_ADDRESS` | no | Address of the arbiter's account | F-04 |
+| `TRUSTLESS_WORK_WEBHOOK_SECRET` | **yes** | `whsec_…` | F-13 |
+| `CRON_SECRET` | **yes** | Protects the scheduler route: `openssl rand -hex 32` | F-13 |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | no | File storage | F-14 |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | **yes** | File storage credentials | F-14 |
+
+## 5. Webhooks locally
+
+Trustless Work needs a public HTTPS URL. Without one the app still works: polling and the
+reconciliation job confirm the same events, a little later. To receive real webhooks:
+
+1. Open a tunnel to port 3000, for example `cloudflared tunnel --url http://localhost:3000`.
+2. In the Backoffice: **Webhooks → Add webhook endpoint**, with
+   `https://<your-tunnel>/api/webhooks/trustless-work`, network testnet and all `escrow.*` events.
+3. Copy the secret (shown once) to `TRUSTLESS_WORK_WEBHOOK_SECRET` and restart.
+
+`pnpm webhooks:test` sends a signed test event without any tunnel or escrow.
+
+Keep using `http://localhost:3000` in the browser. Opening the app through the tunnel requires
+registering that URL in Cavos too.
+
+## 6. Commands
+
+| Command | Purpose | Since |
+| --- | --- | --- |
+| `pnpm dev`, `pnpm build`, `pnpm start` | Develop, build, serve | now |
+| `pnpm lint`, `pnpm typecheck`, `pnpm format` | Code quality | now |
+| `pnpm test`, `pnpm test:watch` | Tests | F-00 |
+| `pnpm db:migrate`, `pnpm db:deploy`, `pnpm db:studio` | Create/apply migrations, apply in production, browse data | F-09 |
+| `pnpm wallets:create` | Create and fund the platform wallets | F-04 |
+| `pnpm jobs:dev`, `pnpm webhooks:test` | Local scheduler; test webhook | F-13 |
+
+## 7. Deploy
+
+The app is a standard Next.js server plus PostgreSQL, S3-compatible storage and something that
+calls one URL every minute. No provider is mandatory.
+
+1. **Database:** create a PostgreSQL database. For serverless hosting use a pooled connection.
+2. **Storage:** create a **private** bucket and credentials limited to it.
+3. **Secrets:** set every variable from §4 in the host. Use new wallets and keys per
+   environment. Never reuse the local ones.
+4. **Migrations:** run `pnpm db:deploy` before each release.
+5. **Deploy** the app (Vercel, or any host that runs `pnpm build && pnpm start`).
+6. **Cavos:** register the production origin and callback URLs. Preview deployments with
+   changing domains cannot sign in unless each domain is registered.
+7. **Webhook:** register `https://<domain>/api/webhooks/trustless-work` in the Backoffice.
+8. **Scheduler:** call `GET /api/cron/tick` every minute with
+   `Authorization: Bearer <CRON_SECRET>`. Vercel Cron works if your plan allows
+   one-minute schedules; any external cron service works too.
+9. **Check:** sign in, run one full trade, and confirm the webhook shows as processed.
+
+**One database per environment and per network.** `NEXT_PUBLIC_*` values are fixed at build
+time: rebuild after changing them.
+
+**Mainnet is not supported.** Trustless Work v2 is testnet only and unaudited, and two
+decisions are open (`OD-T13` key custody, `OD-T17` network fees).
+
+## 8. Problems
+
+| Symptom | Cause |
+| --- | --- |
+| `redirect_uri is not registered for this app` | Callback URL missing in Cavos, or not identical |
+| `kit/vault: add <origin> to this app's allowed web origins` | Origin missing in Cavos |
+| `This email provider is not supported yet` | Email login only reaches Gmail, Outlook, Proton and similar; use Google or GitHub |
+| A user has a new, empty wallet | `appId`, `appSalt` or the GitHub OAuth app changed |
+| `STELLAR_TX_INSUFFICIENT_BALANCE` | The signer has no XLM: repeat the onboarding |
+| `STELLAR_TX_TOO_LATE` | The signature took too long: try again |
+| `ESCROW_RECEIVER_TRUSTLINE_MISSING` | The buyer has no USDC trustline |
+| Everything on-chain disappeared | Stellar Testnet was reset: create new wallets and a new database |

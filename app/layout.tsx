@@ -1,15 +1,24 @@
-import { Geist, Geist_Mono, Public_Sans, Space_Grotesk } from "next/font/google"
+import type { Metadata } from "next"
+import { Archivo, IBM_Plex_Mono } from "next/font/google"
 
 import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { cn } from "@/lib/utils";
 
-const spaceGroteskHeading = Space_Grotesk({subsets:['latin'],variable:'--font-heading'});
+export const metadata: Metadata = {
+  title: "Trustless Work",
+  icons: { icon: "/icon.png" },
+}
 
-const publicSans = Public_Sans({subsets:['latin'],variable:'--font-sans'})
-
-const fontMono = Geist_Mono({
+const fontSans = Archivo({
   subsets: ["latin"],
+  axes: ["wdth"],
+  variable: "--font-sans",
+})
+
+const fontMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
   variable: "--font-mono",
 })
 
@@ -22,7 +31,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={cn("antialiased", fontMono.variable, "font-sans", publicSans.variable, spaceGroteskHeading.variable)}
+      className={cn("antialiased", "font-sans", fontSans.variable, fontMono.variable)}
     >
       <body>
         <ThemeProvider>{children}</ThemeProvider>

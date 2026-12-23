@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "security-audit": {
+      "commit": "ff8913ca900023b4b50b7d0db54fb9c321d7d29f",
+      "computedHash": "df23e2827245d1e3128c698319ab88fbda0837053ba5d91ef08df8e4bb3211f7",
+      "skillPath": "skills/security-audit/SKILL.md",
+      "source": "cloudflare/security-audit-skill",
+      "sourceType": "github"
+    },
+    "trustless-work-dev": {
+      "commit": "4c9675c5b719391e65549eee64aba9f14a1ed244",
+      "computedHash": "5949392c27f34b0e57fd2b97da3b7791570d3cdea4f9bcc5cee372c76d8a1007",
+      "skillPath": "trustless-work-dev/SKILL.md",
+      "source": "Trustless-Work/trustlesswork-skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
