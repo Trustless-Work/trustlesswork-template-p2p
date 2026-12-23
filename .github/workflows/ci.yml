@@ -15,10 +15,26 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: p2p
+          POSTGRES_PASSWORD: p2p
+          POSTGRES_DB: p2p
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U p2p -d p2p"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     # Placeholders only. Add here what `next build` needs, never a real secret.
     env:
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       NEXT_PUBLIC_STELLAR_NETWORK: testnet
+      DATABASE_URL: postgresql://p2p:p2p@localhost:5432/p2p
+      DATA_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,4 +49,5 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm test:db
       - run: pnpm build
