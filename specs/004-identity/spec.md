@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Implemented; the escrow part of the trial (#21) is pending
+**Status**: Implemented. Not tried by hand, accepted by the owner: Safari, Firefox and email sign-in to the end
 
 **Input**: Epic #20 "[Epic F-01] Identity and wallet with Cavos" and its sub-issues #21–#27: "A new user goes from
 `/signup` to `/market` with a funded testnet wallet and a USDC trustline. Every private route and API rejects requests
