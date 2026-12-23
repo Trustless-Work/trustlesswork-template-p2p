@@ -27,7 +27,7 @@ export function SignupForm({
               href="/"
               className="flex flex-col items-center gap-2 font-medium"
             >
-              <Logo className="h-12" />
+              <Logo className="h-20" />
               <span className="sr-only">Trustless Work</span>
             </Link>
             <h1 className="text-xl font-bold">Welcome to Trustless Work</h1>
