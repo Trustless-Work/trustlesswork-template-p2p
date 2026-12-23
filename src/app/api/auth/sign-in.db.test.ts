@@ -88,6 +88,7 @@ describe("sign-in", () => {
       expect(body).toEqual({
         id: expect.any(String),
         walletAddress: wallet.publicKey(),
+        displayName: null,
         isArbiter: false,
       })
       const current = await readMe(tokenOf(response))

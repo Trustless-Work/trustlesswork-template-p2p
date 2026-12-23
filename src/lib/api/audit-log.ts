@@ -7,7 +7,8 @@ import { actorRoleOf } from "@/lib/db/actor-role"
 import { redactRecord } from "@/lib/redact"
 
 export interface AuditActor {
-  readonly role: Actor
+  /** Null outside an order, where nobody is buyer or seller. */
+  readonly role: Actor | null
   /** Null for the platform. */
   readonly id: string | null
 }
@@ -29,7 +30,7 @@ export async function writeAuditLog(entry: AuditEntry): Promise<void> {
   await db.auditLog.create({
     data: {
       ...columns,
-      actorRole: actor && actorRoleOf(actor.role),
+      actorRole: actor?.role && actorRoleOf(actor.role),
       actorId: actor?.id,
       metadata:
         Object.keys(metadata).length > 0 ? redactRecord(metadata) : undefined,

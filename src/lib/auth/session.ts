@@ -18,6 +18,7 @@ export interface AuthSession {
   readonly id: string
   readonly userId: string
   readonly walletAddress: string
+  readonly displayName: string | null
   readonly isArbiter: boolean
 }
 
@@ -27,14 +28,15 @@ function hashOf(token: string): string {
 
 function toAuthSession(session: {
   id: string
-  user: { id: string; walletAddress: string }
+  user: { id: string; walletAddress: string; displayName: string | null }
 }): AuthSession {
-  const { id: userId, walletAddress } = session.user
+  const { id: userId, walletAddress, displayName } = session.user
 
   return {
     id: session.id,
     userId,
     walletAddress,
+    displayName,
     // Never stored: changing the variable changes the arbiter (OD-B06).
     isArbiter: walletAddress === serverEnv.escrow.arbiterAddress,
   }

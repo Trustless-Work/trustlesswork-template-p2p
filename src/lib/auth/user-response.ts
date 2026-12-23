@@ -6,7 +6,8 @@ import type { AuthSession } from "./session"
 export function toUserResponse({
   userId,
   walletAddress,
+  displayName,
   isArbiter,
 }: AuthSession) {
-  return { id: userId, walletAddress, isArbiter }
+  return { id: userId, walletAddress, displayName, isArbiter }
 }
