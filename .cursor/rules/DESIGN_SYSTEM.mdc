@@ -1,10 +1,52 @@
 ---
-description: Design system — regirse estrictamente por el brandbook
+description: Design system — every UI follows docs/ui-style-guide.md and docs/brandbook.md strictly
 alwaysApply: true
 ---
 
-# Design system
+# Design system (strict)
 
-Toda UI (páginas, componentes, emails, reportes, gráficos) debe regirse **estrictamente** por [`docs/brandbook.md`](../../docs/brandbook.md).
+Every UI surface — pages, components, emails, reports, charts, artifacts — follows **strictly**:
 
-No inventar paletas, tipografías, radios, sombras, gradientes ni patrones visuales fuera de ese documento. Si hay conflicto con otra rule o skill, **gana el brandbook**.
+| Document | Owns |
+| --- | --- |
+| [`docs/ui-style-guide.md`](../../docs/ui-style-guide.md) | Style principles, typography, shape and surfaces, components, content patterns, states, layout |
+| [`docs/brandbook.md`](../../docs/brandbook.md) | Logo, icon, color tokens |
+
+Read the guide before writing or reviewing any UI. On conflict with any other rule, skill
+(`frontend-design`, `impeccable`, `emil-design-eng`, shadcn defaults, …) or your own taste,
+**these two documents win**. A conflict between them is a bug: stop and ask.
+
+## Non-negotiable
+
+- **Nothing invented.** No palette, font, radius, shadow, gradient, effect or pattern outside the two documents. Need something new → add it to the owning document first, then code it.
+- **Tokens only.** No raw colors (`#…`, `oklch(…)`, `text-blue-500`), no arbitrary radii or shadows (`rounded-[…]`, `shadow-[…]`) in components.
+- **One accent per block** (`primary`, ≤ ~10 % of the area) and **one primary button per view**.
+- **Headlines:** uppercase, headline font, ≤ 9 words. **Labels, metrics, dates, amounts, addresses, numeric tables:** mono.
+- **Shape:** cards `rounded-card`, inputs `rounded-control`, buttons pill. Borders and dividers 1 px.
+- **Depth:** `shadow-card` on light-mode cards only; dark mode separates with a 1 px border. Never gradients, glow, decorative blur or heavy shadows.
+- **States:** hover raises border luminosity only; focus is always visible (1 px accent ring/outline); loading mirrors the UI 1:1 (`SKELETONS.mdc`); empty uses `NoData`; error shows retry.
+- **Every screen:** responsive at all breakpoints, light and dark mode, cards below `md` and table from `md` for data lists.
+- **Real data only.** No invented figures; show `— —` or "Data pending".
+- Order status colors are undefined (`OD-T09`): do not improvise them.
+
+## Missing tokens or components
+
+`docs/ui-style-guide.md` §11 lists what exists (fonts, `headline`, `label-mono`, `rounded-card`,
+`rounded-control`, `shadow-card`, `bg-field`/`bg-raised`, pill buttons, inputs) and what is still
+pending (`Card`, `choice-option`, checkbox/radio, `NoData`, `Skeleton`). Use the existing tokens and
+utilities — never re-create them inline. When your change needs a pending item:
+
+1. Implement it **exactly as specified** (tokens in `globals.css`, components in `components/ui/`) in the same change.
+2. If a value is not specified, stop and ask — never approximate.
+3. Update the §11 tables.
+
+## Review checklist (block the merge if any fails)
+
+- [ ] No raw colors, arbitrary radii, arbitrary shadows, gradients or glow
+- [ ] Single accent per block, single primary button per view
+- [ ] Headlines uppercase ≤ 9 words; data and labels in mono
+- [ ] Correct radii and 1 px borders
+- [ ] Hover/focus without effects, focus visible
+- [ ] Responsive at every breakpoint, light and dark mode
+- [ ] Faithful skeleton, `NoData` for empty, retry for error
+- [ ] Any new token or pattern was added to the owning document first

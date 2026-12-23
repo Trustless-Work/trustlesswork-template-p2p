@@ -278,8 +278,14 @@ Defaults: amount 100 USDC, platform fee 1 %.
 - **Blocked-action toast/panel**: reason + rule id.
 - **Scenario runner**: list of §9 scenarios, "Run" / "Run all", per-assertion pass/fail,
   summary count.
-- Light and dark mode; clean, minimal, primary color `#006EE6`, neutral grays, rounded
-  `0.5rem` corners; no gradients.
+- **Visual style** (project design system, `docs/ui-style-guide.md`):
+  - Light and dark mode; calm neutral background, lots of whitespace.
+  - Single accent `#006EE6`: one highlighted word or figure per block, one primary button per view.
+  - Headlines in Archivo Medium, UPPERCASE, ≤ 9 words; labels, amounts, dates, addresses,
+    hashes and tables in IBM Plex Mono, uppercase with wide tracking (~0.18em, ~11 px).
+  - Cards with 1 px borders and 1.625rem radius; inputs 0.875rem radius; pill buttons.
+  - Soft card shadow in light mode only; no gradients, glow, blur or heavy shadows.
+  - Hover raises border luminosity; focus shows a visible 1 px accent ring.
 
 ## 11. Acceptance criteria
 

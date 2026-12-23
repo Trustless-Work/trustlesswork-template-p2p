@@ -30,7 +30,7 @@ Before merging changes to auth, API routes, orders, custody (escrows) or provide
 - Changes in `src/domain/`, `src/lib/`, `src/helpers/` or `schemas/` **without** a co-located test → see TESTS
 - Navbar/wallet without a skeleton while session or wallet hydrate → see SKELETONS
 - Native `<a>` / `<img>` in TSX instead of `Link` / `Image` → see NEXT_JS
-- Product UI outside the design system (raw colors, wrong radius, custom empty states, marketing aesthetics in the app) → see DESIGN_SYSTEM
+- Product UI outside the design system (`docs/ui-style-guide.md` + `docs/brandbook.md`: raw colors, arbitrary radii or shadows, gradients/glow, more than one accent or primary button, lowercase headlines, data not in mono, custom empty states, marketing aesthetics in the app) → see DESIGN_SYSTEM
 
 ## References
 

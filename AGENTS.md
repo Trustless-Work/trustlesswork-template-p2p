@@ -36,6 +36,9 @@ restate this file — they never contradict it. Keep this file ≤ ~120 lines; d
 - **Actions & custody:** who may do what — [`docs/domain-model.md`](docs/domain-model.md); escrow
   roles, signers, webhooks — [`docs/escrow-integration.md`](docs/escrow-integration.md); Trustless
   Work v2 facts — [`docs/trustless-work.md`](docs/trustless-work.md). TW API key is server-only.
+- **Design system (strict):** every UI follows [`docs/ui-style-guide.md`](docs/ui-style-guide.md)
+  (style, type, shape, components, states) and [`docs/brandbook.md`](docs/brandbook.md) (logo, color).
+  Nothing outside them is invented; they beat any skill or default. Rule: `.cursor/rules/DESIGN_SYSTEM.mdc`.
 
 ## 2. Workflow — Spec-Driven Development (non-negotiable)
 
@@ -92,7 +95,7 @@ Current code at root moves to `src/` in F-00 (RD-02; target layout in [`docs/arc
 ```
 app/ components/ lib/ hooks/  App Router, UI (components/ui = shadcn), utils, hooks → src/*
 public/                       Static assets (logos, icon)
-docs/                         Domain, architecture, decisions, brandbook (docs/README.md)
+docs/                         Domain, architecture, decisions, design system (docs/README.md)
 specs/ .specify/              Per-feature specs + Spec Kit constitution/templates/scripts
 .claude/ .cursor/ .agents/    Agent skills, commands, and project rules
 scripts/                      setup.sh / setup.ps1 — idempotent toolchain bootstrap

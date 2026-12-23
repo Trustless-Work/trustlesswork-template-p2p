@@ -1,7 +1,15 @@
 # Brandbook
 
-Visual rules for every UI surface. `DESIGN_SYSTEM.mdc` makes this file binding: anything
-not defined here MUST NOT be invented in code. To add a token or pattern, add it here first.
+Brand identity and color for every UI surface. `DESIGN_SYSTEM.mdc` makes this file and
+[`ui-style-guide.md`](ui-style-guide.md) binding: anything not defined in them MUST NOT be
+invented in code.
+
+| Document | Owns |
+| --- | --- |
+| `brandbook.md` (this file) | Logo, icon, color tokens |
+| [`ui-style-guide.md`](ui-style-guide.md) | Style principles, typography, shape and surfaces, components, content patterns, states, layout |
+
+To add a token or pattern, add it to the owning document first.
 
 Tokens live in `app/globals.css` (moves to `src/app/globals.css` in F-00). Code uses the
 Tailwind token classes (`bg-primary`, `text-muted-foreground`, `rounded-lg`), never raw
@@ -33,35 +41,18 @@ color values.
 | `destructive` | red | red | Irreversible or dangerous actions only. |
 | `border`, `input`, `ring` | neutral | translucent white | Lines, inputs, focus rings. |
 | `chart-1` … `chart-5` | blue scale, light to dark | same | Data visualization only. |
+| `field` | = `muted` | = `muted` | Input background. |
+| `raised` | = `card` | = `card` | Focused input (elevated state). |
 
-- One `primary` action per view. Everything else uses `outline`, `secondary` or `ghost`.
+- The "accent" in `ui-style-guide.md` is `primary`. The `accent` token above is only a hover and selected surface, never a highlight.
+- One `primary` action per view. Everything else uses `outline`, `secondary`, `dashed` or `link`.
+- The `secondary` button is the "dark fill" of the style guide: it uses `foreground` as fill and `background` as text (inverts in dark mode). The `secondary` token is a neutral surface, not a button fill.
 - No gradients, glows or decorative color outside these tokens.
 - Order status colors are **not defined yet** (OD-T09). Do not improvise them.
 
-## 3. Typography
+## 3. Everything else
 
-| Role | Font | Token |
-| --- | --- | --- |
-| Headings | Space Grotesk | `font-heading` (`--font-heading`) |
-| Body and UI | Public Sans | `font-sans` (`--font-sans`, default) |
-| Code, addresses, amounts in tables | Geist Mono | `font-mono` (`--font-mono`) |
-
-Fonts load through `next/font` in the root layout. Stellar addresses and transaction hashes
-use `font-mono` and are truncated in the middle in compact views.
-
-## 4. Shape and spacing
-
-- Base radius `--radius: 0.875rem`. Use the scale classes (`rounded-sm` … `rounded-4xl`), never arbitrary radii.
-- Spacing uses the Tailwind scale. Page padding `p-6`, `md:p-10` on auth and centered layouts.
-
-## 5. Components and icons
-
-- Components come from shadcn/ui (Base UI) in `components/ui/`. Add new ones with `npx shadcn@latest add <name>`; do not hand-roll an equivalent.
-- Icons: **Hugeicons** (`@hugeicons/react` + `@hugeicons/core-free-icons`). No other icon set.
-- Empty states use `NoData`, loading uses `Skeleton` (`DAPP.mdc`, `SKELETONS.mdc`).
-
-## 6. Themes and responsiveness
-
-- Every screen works in light and dark themes (`next-themes`, class strategy).
-- Every screen works from mobile up; data tables switch to cards below `md` (`DAPP.mdc`).
-- Product screens are calm and functional: no marketing hero styles inside the app.
+Typography, shape, surfaces, components, icons, content patterns, states, themes and
+responsiveness are defined in [`ui-style-guide.md`](ui-style-guide.md). Fonts load through
+`next/font` in the root layout; components come from shadcn/ui (Base UI) and are added with
+`npx shadcn@latest add <name>`; icons are Hugeicons only.

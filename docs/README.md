@@ -11,8 +11,9 @@ Read in this order before any non-trivial work.
 | 5 | [`escrow-integration.md`](escrow-integration.md) | How custody runs on Trustless Work: wallets, roles, escrow config, fees, transitions, transaction handling, verification, webhooks, risks. | A custody decision changes. |
 | 6 | [`trustless-work.md`](trustless-work.md) | Trustless Work v2 platform reference: roles, actions, reads, webhooks, JS SDK, fees, errors (`TW-*` facts). | Trustless Work changes (re-verify before each plan). |
 | 7 | [`architecture.md`](architecture.md) | System context, sources of truth, state-change path, `src/` layout. | A plan changes structure or boundaries. |
-| 8 | [`brandbook.md`](brandbook.md) | Logo, color, type, shape, components. | A token or pattern is added. |
-| 9 | [`TEMPLATE_USAGE.md`](TEMPLATE_USAGE.md) | How the SDD tooling (Spec Kit, RTK, Caveman) works. | Tooling changes. |
+| 8 | [`ui-style-guide.md`](ui-style-guide.md) | Design system: style principles, typography, shape, components, patterns, states. **Binding for all UI.** | A style rule, component or pattern is added. |
+| 9 | [`brandbook.md`](brandbook.md) | Logo, icon, color tokens. | A color token or brand asset is added. |
+| 10 | [`TEMPLATE_USAGE.md`](TEMPLATE_USAGE.md) | How the SDD tooling (Spec Kit, RTK, Caveman) works. | Tooling changes. |
 
 ## Precedence
 

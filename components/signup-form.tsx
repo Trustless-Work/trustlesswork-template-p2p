@@ -30,7 +30,7 @@ export function SignupForm({
               <Logo className="h-20" />
               <span className="sr-only">Trustless Work</span>
             </Link>
-            <h1 className="text-xl font-bold">Welcome to Trustless Work</h1>
+            <h1 className="headline text-2xl">Welcome to Trustless Work</h1>
             <FieldDescription>
               Already have an account? <Link href="/login">Sign in</Link>
             </FieldDescription>

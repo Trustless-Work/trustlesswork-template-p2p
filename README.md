@@ -51,7 +51,8 @@ Start at [`docs/README.md`](docs/README.md). Key documents:
 - [Escrow integration](docs/escrow-integration.md): how custody runs on Trustless Work
 - [Trustless Work v2 reference](docs/trustless-work.md): roles, actions, webhooks, JS SDK
 - [Architecture](docs/architecture.md): system context and `src/` layout
-- [Brandbook](docs/brandbook.md): visual rules
+- [UI style guide](docs/ui-style-guide.md): design system (style, type, shape, components, states)
+- [Brandbook](docs/brandbook.md): logo and color
 
 ## Spec-Driven Development
 
