@@ -29,7 +29,7 @@ restate this file — they never contradict it. Keep this file ≤ ~120 lines; d
 - **Stack:** TypeScript, Next.js 16 (App Router), React 19, Tailwind CSS v4, shadcn/ui (Base UI),
   next-themes, Hugeicons, `pnpm`. Planned: Vitest, TanStack Query, Zod, React Hook Form (F-00),
   PostgreSQL + Prisma 7 (F-09), Cavos embedded wallets (F-01), Trustless Work v2 (F-04).
-- **Commands:** `pnpm dev` · **Test:** none yet (OD-T06) · `pnpm lint` · `pnpm typecheck` · `pnpm build` · `pnpm format`
+- **Commands:** `docker compose up` (app, db, storage) or `pnpm dev` · **Test:** none yet (OD-T06) · `pnpm lint` · `pnpm typecheck` · `pnpm build` · `pnpm format`
 - **Domain (canonical):** [`docs/product/business-context.md`](docs/product/business-context.md) — contradicting any
   `BR-xx` rule is wrong; the §5 state table is closed. Scope & order: [`docs/product/feature-map.md`](docs/product/feature-map.md).
   Open questions: [`docs/product/decisions.md`](docs/product/decisions.md) — never guess an `OD-*`; mark
@@ -103,6 +103,7 @@ public/                       Static assets (logos, icon)
 docs/                         product/ engineering/ platforms/ design/ guides/ (index: docs/README.md)
 specs/ .specify/              Per-feature specs + Spec Kit constitution/templates/scripts
 .claude/ .cursor/ .agents/    Agent skills, commands, and project rules
+compose.yaml Dockerfile.dev   Local development with Docker (not for production)
 scripts/                      setup.sh / setup.ps1 — idempotent toolchain bootstrap
 AGENTS.md  CLAUDE.md          Canonical contract + Claude Code entry point
 ```
