@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "F-00 Foundation (`docs/product/feature-map.md`): align the codebase into the unified modular source structure, enable automated test verification, enforce fail-fast configuration separation between server secrets and public settings, and establish shared client data-state, input-validation, and canonical P2P vocabulary foundations without changing existing user-facing behavior."
 
@@ -96,4 +96,4 @@ Operators deploying or running the application get immediate, actionable validat
 
 - Per `docs/product/feature-map.md`, `F-00` owns zero `BR-xx` operational transitions; it establishes the structural, testing, configuration, and vocabulary foundation required before `F-01`–`F-07` implement `BR-01`–`BR-16`.
 - Database provisioning (`F-09`) and authentication (`F-01`) are intentionally excluded from `F-00`.
-- `.specify/feature.json` tracks `specs/001-project-foundation` as the active feature; git branch `001-project-foundation` will be cut from `main` once the foundational documentation commit lands.
+- `.specify/feature.json` tracks `specs/001-project-foundation` as the active feature; work happens on git branch `001-project-foundation`.

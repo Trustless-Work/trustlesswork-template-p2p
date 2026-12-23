@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 
-import { Logo } from "@/components/logo"
+import { Logo } from "@/components/shared/logo"
 import { Button } from "@/components/ui/button"
 import {
   Field,
@@ -14,7 +14,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 
-export function SignupForm({
+export function LoginForm({
   className,
   ...props
 }: React.ComponentProps<"div">) {
@@ -32,7 +32,7 @@ export function SignupForm({
             </Link>
             <h1 className="headline text-2xl">Welcome to Trustless Work</h1>
             <FieldDescription>
-              Already have an account? <Link href="/login">Sign in</Link>
+              Don&apos;t have an account? <Link href="/signup">Sign up</Link>
             </FieldDescription>
           </div>
           <Field>
@@ -45,7 +45,7 @@ export function SignupForm({
             />
           </Field>
           <Field>
-            <Button type="submit">Create Account</Button>
+            <Button type="submit">Login</Button>
           </Field>
           <FieldSeparator>Or</FieldSeparator>
           <Field className="grid gap-4 sm:grid-cols-2">
