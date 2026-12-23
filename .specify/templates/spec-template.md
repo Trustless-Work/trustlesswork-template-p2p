@@ -103,6 +103,20 @@
 - **[Entity 1]**: [What it represents, key attributes without implementation]
 - **[Entity 2]**: [What it represents, relationships to other entities]
 
+### Business Rules *(mandatory when the feature touches offers, orders, custody, payment, cancellation or disputes)*
+
+<!--
+  Cite docs/business-context.md (Constitution VI). Every rule this feature owns in
+  docs/feature-map.md MUST appear here. A requirement that contradicts a rule is wrong.
+  Unresolved questions reference docs/decisions.md, e.g. [NEEDS CLARIFICATION: OD-T03].
+-->
+
+| Rule | How this feature honors it | Requirements |
+| --- | --- | --- |
+| BR-xx | [one line] | FR-00x |
+
+**States and transitions touched** (from §5 only): [e.g., `CREATED` → `IN_CUSTODY`]
+
 ## Success Criteria *(mandatory)*
 
 <!--
