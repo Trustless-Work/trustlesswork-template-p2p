@@ -32,7 +32,7 @@ export function SignupForm({
             </Link>
             <h1 className="text-xl font-bold">Welcome to Trustless Work</h1>
             <FieldDescription>
-              Already have an account? <Link href="#">Sign in</Link>
+              Already have an account? <Link href="/login">Sign in</Link>
             </FieldDescription>
           </div>
           <Field>
