@@ -1,7 +1,7 @@
 # Cavos — Platform Reference
 
 What `@cavos/kit` is and how it behaves on Stellar. This file holds **platform facts
-only**; how this template uses them is in [`identity-and-wallet.md`](identity-and-wallet.md).
+only**; how this template uses them is in [`identity-and-wallet.md`](../engineering/identity-and-wallet.md).
 
 Verified on **2026-12-23** against <https://docs.cavos.xyz> and the published source of
 `@cavos/kit` 0.6.2 and 0.7.1. Facts are cited as `CV-*`. Re-verify before `/speckit.plan`.
@@ -34,4 +34,4 @@ Stellar methods above; F-01's plan decides whether to move.
 
 **Not used:** `deployEscrow` and `TrustlessWorkEscrow` from `@cavos/kit`. They call the
 contracts directly and bypass the server checks of
-[`escrow-integration.md`](escrow-integration.md) §6.
+[`escrow-integration.md`](../engineering/escrow-integration.md) §6.

@@ -1,12 +1,12 @@
 # Escrow Integration
 
-How the P2P custody of [`business-context.md`](business-context.md) is implemented on
+How the P2P custody of [`business-context.md`](../product/business-context.md) is implemented on
 Trustless Work v2 single-release escrows. Platform facts are cited as `TW-*` from
-[`trustless-work.md`](trustless-work.md); entities and actor actions are defined in
-[`domain-model.md`](domain-model.md).
+[`trustless-work.md`](../platforms/trustless-work.md); entities and actor actions are defined in
+[`domain-model.md`](../product/domain-model.md).
 
 **Status:** binding design. Every item here comes from a resolved decision in
-[`decisions.md`](decisions.md) (`OD-B12`, `OD-B13`, `OD-T03`, `OD-T04`, `OD-T08`,
+[`decisions.md`](../product/decisions.md) (`OD-B12`, `OD-B13`, `OD-T03`, `OD-T04`, `OD-T08`,
 `OD-T10`, `OD-T11`, `OD-T12`, `OD-T14`, `OD-T15`, `OD-T16`, `OD-T19`, `OD-T20`). Mainnet key
 custody (`OD-T13`) and mainnet network fees (`OD-T17`) remain open. A feature `plan.md` may refine the _how_, but it may not
 contradict this file without first updating it and the linked decision. If anything here
@@ -109,7 +109,7 @@ Rules that apply across rows:
 - **No intermediate business state.** While a multi-step on-chain sequence is in
   progress (deploy then fund, or dispute then resolve for a cancellation), the order keeps
   its current state; the pending work is tracked as escrow transactions
-  ([`domain-model.md`](domain-model.md) §2), never as a new state (§5 is closed).
+  ([`domain-model.md`](../product/domain-model.md) §2), never as a new state (§5 is closed).
 - **Accepted-but-pending actions lock the order.** Once a cancellation is accepted, the
   server refuses to build any other action for that order until it settles.
 - **Excess funds.** If the balance exceeds the order amount, a buyer-favoring settlement
@@ -146,7 +146,7 @@ Rules that apply across rows:
 
 Terminal transitions (`COMPLETED`, and `CANCELLED` after custody) and the
 `IN_CUSTODY` verification read the **chain-authoritative** endpoints (on-chain escrow and
-on-chain balances, see `trustless-work.md` §6), not only the read-model (`OD-T11`).
+on-chain balances, see `platforms/trustless-work.md` §6), not only the read-model (`OD-T11`).
 
 ## 7. Deposit verification (BR-01)
 
@@ -231,4 +231,4 @@ arrived in time, and after any webhook outage (TW-WH-7).
 | G-13 | Users have no XLM for network fees (TW-TX-6, CV-11). | Friendbot during onboarding on testnet; mainnet pending. | `OD-T16`, `OD-T17` |
 | G-14 | A user can sign and submit a role action directly on Stellar, outside the app (for example, a seller releasing before the payment notice). | Reconciliation compares chain and order. An effect the §5 table does not allow raises an integrity alert for the operator; the state is never forced. | F-13 |
 | G-15 | A buyer who accepts and cancels repeatedly makes the seller pay fees on each return (`OD-B12`). | Fees shown before the deposit. Review limits in the F-06 spec. | F-06 |
-| G-12 | v2 is beta: endpoints and fields may change. | Re-verify `trustless-work.md` before each plan; Zod-validate every response. | Every plan |
+| G-12 | v2 is beta: endpoints and fields may change. | Re-verify `platforms/trustless-work.md` before each plan; Zod-validate every response. | Every plan |

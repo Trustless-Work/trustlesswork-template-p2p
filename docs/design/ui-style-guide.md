@@ -2,7 +2,7 @@
 
 This guide summarizes **how the interface looks and behaves**: visual style, typography, shapes, spacing, components and patterns. It does not include the color palette or brand identity (logo, seal, name, voice). It can be reused in another product by swapping only the color tokens and the brand.
 
-**Binding.** `DESIGN_SYSTEM.mdc` makes this guide and [`brandbook.md`](./brandbook.md) mandatory for every agent and every UI surface. The brandbook owns **logo and color tokens**; this guide owns **everything else** (style, type, shape, components, patterns, states). Anything not defined in either document MUST NOT be invented in code. To add a token or pattern, add it to the owning document first.
+**Binding.** `DESIGN_SYSTEM.mdc` makes this guide and [`brandbook.md`](brandbook.md) mandatory for every agent and every UI surface. The brandbook owns **logo and color tokens**; this guide owns **everything else** (style, type, shape, components, patterns, states). Anything not defined in either document MUST NOT be invented in code. To add a token or pattern, add it to the owning document first.
 
 Tokens and components that this guide names but the code does not have yet are listed in [§11](#11-implementation-status).
 

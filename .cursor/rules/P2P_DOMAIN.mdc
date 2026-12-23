@@ -5,7 +5,7 @@ alwaysApply: true
 
 # P2P domain
 
-[`docs/business-context.md`](../../docs/business-context.md) is canonical (Constitution VI, VII).
+[`docs/product/business-context.md`](../../docs/product/business-context.md) is canonical (Constitution VI, VII).
 Read it before touching offers, orders, custody, payment, cancellation or disputes.
 If code or a request contradicts a `BR-xx` rule, the code or request is wrong: stop and flag it.
 
@@ -20,14 +20,14 @@ If code or a request contradicts a `BR-xx` rule, the code or request is wrong: s
 - Escrow principal goes only to the buyer or the seller; every settlement is net of the disclosed fees; a dispute decision sends the principal to one party only (BR-02, BR-15).
 - Order conditions are immutable after creation (BR-07): no update endpoint, no escrow `update` or `manage-milestones` call, admin key never used.
 - Deposits, releases and returns are proven by reading Stellar, never by a client claim (BR-01).
-- Actor permissions come from [`docs/domain-model.md`](../../docs/domain-model.md) §3–§4; escrow roles, signers and confirmation from [`docs/escrow-integration.md`](../../docs/escrow-integration.md).
+- Actor permissions come from [`docs/product/domain-model.md`](../../docs/product/domain-model.md) §3–§4; escrow roles, signers and confirmation from [`docs/engineering/escrow-integration.md`](../../docs/engineering/escrow-integration.md).
 - Nothing personal goes on-chain (titles, evidence references and dispute reasons are public).
 
 ## Before you build
 
-- Scope: [`docs/feature-map.md`](../../docs/feature-map.md). Open questions: [`docs/decisions.md`](../../docs/decisions.md).
+- Scope: [`docs/product/feature-map.md`](../../docs/product/feature-map.md). Open questions: [`docs/product/decisions.md`](../../docs/product/decisions.md).
 - Never guess an open `OD-*`. Write `[NEEDS CLARIFICATION: OD-xx]` and ask.
-- Trustless Work facts (`TW-*`): [`docs/trustless-work.md`](../../docs/trustless-work.md). Re-verify beta facts before planning.
+- Trustless Work facts (`TW-*`): [`docs/platforms/trustless-work.md`](../../docs/platforms/trustless-work.md). Re-verify beta facts before planning.
 
 ## Review checklist
 

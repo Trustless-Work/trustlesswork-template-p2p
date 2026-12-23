@@ -32,5 +32,5 @@
 ## Notes
 
 - All 16 validation items pass on iteration 1.
-- `RD-02`, `OD-T06`, and `OD-T07` are already resolved in `docs/decisions.md`, so zero `[NEEDS CLARIFICATION]` markers remain for `F-00`.
+- `RD-02`, `OD-T06`, and `OD-T07` are already resolved in `docs/product/decisions.md`, so zero `[NEEDS CLARIFICATION]` markers remain for `F-00`.
 - Ready for `/speckit.plan`.

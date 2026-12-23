@@ -1,6 +1,6 @@
 # Template Usage Guide
 
-Detailed companion to the [README](../README.md). Covers the first feature end to end,
+Detailed companion to the [README](../../README.md). Covers the first feature end to end,
 multi-agent setup, customization, and troubleshooting.
 
 ---
@@ -62,7 +62,7 @@ Caveman degrades cost, not correctness.
 
 ## 3. Configure the project (do this before your first prompt)
 
-Open [`AGENTS.md`](../AGENTS.md) and fill in **§1**:
+Open [`AGENTS.md`](../../AGENTS.md) and fill in **§1**:
 
 ```markdown
 - **Name:** invoice-api
@@ -75,7 +75,7 @@ Those four commands are what every agent uses to prove work is done, so they mus
 and runnable. Everything else in `AGENTS.md` works unchanged.
 
 Then run `/speckit.constitution` to adapt
-[`.specify/memory/constitution.md`](../.specify/memory/constitution.md). The shipped
+[`.specify/memory/constitution.md`](../../.specify/memory/constitution.md). The shipped
 version is deliberately light (5 principles + quality gates); add only principles you'd
 actually enforce in review — a constitution nobody follows is worse than none.
 

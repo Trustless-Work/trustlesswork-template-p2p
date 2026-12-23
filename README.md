@@ -22,7 +22,7 @@ People sign in with Google, GitHub or email, and get a self-custodial Stellar wa
 5. The seller checks their account and confirms. The escrow **releases** the USDC to the buyer.
 
 If they disagree, an arbiter reviews the evidence and decides. The complete rules are in
-[`docs/business-context.md`](docs/business-context.md).
+[`docs/product/business-context.md`](docs/product/business-context.md).
 
 ## Quick start
 
@@ -38,7 +38,7 @@ pnpm dev
 Open <http://localhost:3000>. This runs what exists today and needs no accounts or keys.
 
 The full setup (database, Cavos, Trustless Work, webhooks), every environment variable and
-the deployment steps are in **[`docs/setup.md`](docs/setup.md)**. It marks which feature
+the deployment steps are in **[`docs/guides/setup.md`](docs/guides/setup.md)**. It marks which feature
 enables each part.
 
 ## Built with
@@ -56,14 +56,14 @@ You can host it anywhere that runs Next.js. Only Trustless Work and Cavos are fi
 
 | To understand | Read |
 | --- | --- |
-| How to run and deploy it | [Setup](docs/setup.md) |
-| What the user sees | [App flow](docs/app-flow.md) |
-| The rules of a trade | [Business context](docs/business-context.md) |
-| How the escrow works | [Escrow integration](docs/escrow-integration.md) |
-| How sign-in works | [Identity and wallet](docs/identity-and-wallet.md) |
-| The database | [Data model](docs/data-model.md) |
-| Receipts and files | [Evidence](docs/evidence.md) |
-| What is built and in what order | [Feature map](docs/feature-map.md) |
+| How to run and deploy it | [Setup](docs/guides/setup.md) |
+| What the user sees | [App flow](docs/product/app-flow.md) |
+| The rules of a trade | [Business context](docs/product/business-context.md) |
+| How the escrow works | [Escrow integration](docs/engineering/escrow-integration.md) |
+| How sign-in works | [Identity and wallet](docs/engineering/identity-and-wallet.md) |
+| The database | [Data model](docs/engineering/data-model.md) |
+| Receipts and files | [Evidence](docs/engineering/evidence.md) |
+| What is built and in what order | [Feature map](docs/product/feature-map.md) |
 | Everything else | [Documentation index](docs/README.md) |
 
 ## Commands
@@ -81,7 +81,7 @@ Work is tracked in [GitHub issues](https://github.com/Trustless-Work/trustlesswo
 one epic per feature, with sub-issues. The project follows
 [Spec Kit](https://github.com/github/spec-kit): every feature is specified before it is coded.
 Start with [`AGENTS.md`](AGENTS.md), the contract for people and coding agents, and the
-[tooling guide](docs/TEMPLATE_USAGE.md).
+[tooling guide](docs/guides/sdd-tooling.md).
 
 ```bash
 ./scripts/setup.sh    # optional: installs the Spec Kit tooling

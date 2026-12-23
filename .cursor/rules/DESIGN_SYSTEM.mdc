@@ -1,5 +1,5 @@
 ---
-description: Design system — every UI follows docs/ui-style-guide.md and docs/brandbook.md strictly
+description: Design system — every UI follows docs/design/ui-style-guide.md and docs/design/brandbook.md strictly
 alwaysApply: true
 ---
 
@@ -9,8 +9,8 @@ Every UI surface — pages, components, emails, reports, charts, artifacts — f
 
 | Document | Owns |
 | --- | --- |
-| [`docs/ui-style-guide.md`](../../docs/ui-style-guide.md) | Style principles, typography, shape and surfaces, components, content patterns, states, layout |
-| [`docs/brandbook.md`](../../docs/brandbook.md) | Logo, icon, color tokens |
+| [`docs/design/ui-style-guide.md`](../../docs/design/ui-style-guide.md) | Style principles, typography, shape and surfaces, components, content patterns, states, layout |
+| [`docs/design/brandbook.md`](../../docs/design/brandbook.md) | Logo, icon, color tokens |
 
 Read the guide before writing or reviewing any UI. On conflict with any other rule, skill
 (`frontend-design`, `impeccable`, `emil-design-eng`, shadcn defaults, …) or your own taste,
@@ -31,7 +31,7 @@ Read the guide before writing or reviewing any UI. On conflict with any other ru
 
 ## Missing tokens or components
 
-`docs/ui-style-guide.md` §11 lists what exists (fonts, `headline`, `label-mono`, `rounded-card`,
+`docs/design/ui-style-guide.md` §11 lists what exists (fonts, `headline`, `label-mono`, `rounded-card`,
 `rounded-control`, `shadow-card`, `bg-field`/`bg-raised`, pill buttons, inputs) and what is still
 pending (`Card`, `choice-option`, checkbox/radio, `NoData`, `Skeleton`). Use the existing tokens and
 utilities — never re-create them inline. When your change needs a pending item:

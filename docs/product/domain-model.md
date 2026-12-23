@@ -2,8 +2,8 @@
 
 Entities, actors and the actions each actor may perform. Derived from
 [`business-context.md`](business-context.md) (canonical) and
-[`escrow-integration.md`](escrow-integration.md) (custody mechanics). The database schema
-lives in [`data-model.md`](data-model.md); this file fixes **meaning, ownership and
+[`escrow-integration.md`](../engineering/escrow-integration.md) (custody mechanics). The database schema
+lives in [`data-model.md`](../engineering/data-model.md); this file fixes **meaning, ownership and
 permissions**.
 
 ## 1. Actors
@@ -32,11 +32,11 @@ a party to any order.
 | **Escrow** | Reference to the order's Trustless Work escrow (`OD-T19`). Its details are fetched, never copied. | order, `contractId`, network, type, deploy `txHash` | F-04 |
 | **Money movement** | Confirmed movement of the asset: deposit, payout, return, excess or fee. Append-only. | order, kind, amount, from, to, `txHash`, ledger | F-13 |
 | **Audit log** | Every mutating request, including rejected ones. Append-only. | request id, actor, action, entity, outcome | F-09 |
-| **Escrow transaction** | One built escrow action and its fate (`escrow-integration.md` §6). | order, action, expected signer, `txHash`, `unsignedXdr`, status (`BUILT`, `SUBMITTED`, `CONFIRMED`, `FAILED`, `EXPIRED`), TW error `code`, ledger | F-04 |
-| **Escrow event** | Webhook inbox entry (`escrow-integration.md` §8). Envelope only (`OD-T20`). | envelope `id` (unique), type, `contractId`, `txHash`, `ledgerSeq`, `txIndex`, `eventIndex`, status, received and processed timestamps | F-13 |
+| **Escrow transaction** | One built escrow action and its fate (`engineering/escrow-integration.md` §6). | order, action, expected signer, `txHash`, `unsignedXdr`, status (`BUILT`, `SUBMITTED`, `CONFIRMED`, `FAILED`, `EXPIRED`), TW error `code`, ledger | F-04 |
+| **Escrow event** | Webhook inbox entry (`engineering/escrow-integration.md` §8). Envelope only (`OD-T20`). | envelope `id` (unique), type, `contractId`, `txHash`, `ledgerSeq`, `txIndex`, `eventIndex`, status, received and processed timestamps | F-13 |
 | **Cancellation declaration** | The buyer's explicit "I have not sent any money" (BR-10, `OD-B04`). | order, buyer, declaration text version, timestamp | F-06 |
 | **Dispute** | The dispute record of an order. | order, opened by (buyer, seller or `platform`), reason code, opened at, decision (`BUYER` or `SELLER`), decided by (arbiter), decided at, resolution `txHash` | F-07 |
-| **Evidence** | Payment receipt (`OD-B14`) or dispute material (`OD-B07`). Append-only; see [`evidence.md`](evidence.md). | order, dispute (if any), submitted by, context, kind (`FILE` image/PDF, `BANK_REFERENCE`, `NOTE`), content or storage key, SHA-256, timestamp | F-14 |
+| **Evidence** | Payment receipt (`OD-B14`) or dispute material (`OD-B07`). Append-only; see [`evidence.md`](../engineering/evidence.md). | order, dispute (if any), submitted by, context, kind (`FILE` image/PDF, `BANK_REFERENCE`, `NOTE`), content or storage key, SHA-256, timestamp | F-14 |
 | **Chat message** | In-order message between buyer and seller (`OD-B11`). | order, author, body, timestamp | F-05 |
 
 Offer lifecycle (business context §5 covers orders only; confirm in the F-02 spec):
@@ -48,7 +48,7 @@ Offer lifecycle (business context §5 covers orders only; confirm in the F-02 sp
   liquidity is below its minimum accepts no new orders.
 
 Privacy: seller payment details are shown to the buyer only from `IN_CUSTODY`
-(`OD-B09`). Nothing personal is written on-chain (`escrow-integration.md` §1).
+(`OD-B09`). Nothing personal is written on-chain (`engineering/escrow-integration.md` §1).
 
 ## 3. Actions
 
@@ -95,14 +95,14 @@ The seller can **never** cancel from `IN_CUSTODY` (BR-11) or release before
 | A-3 | Decide for the seller | `IN_DISPUTE` → `CANCELLED` | `resolve-dispute`: whole balance to seller (arbiter wallet) | BR-15 |
 
 The arbiter cannot split principal between the parties (BR-02, BR-15) and cannot act on
-an order where it is a party (never possible by §2 of `escrow-integration.md`).
+an order where it is a party (never possible by §2 of `engineering/escrow-integration.md`).
 
 ### Platform
 
 | # | Action | From → to | On-chain (signer) | Rules |
 | --- | --- | --- | --- | --- |
 | P-1 | Freeze conditions and fees into the order | at creation | — | BR-07, `OD-B13` |
-| P-2 | Build, verify and submit escrow transactions | — | relays user-signed XDR | `escrow-integration.md` §6 |
+| P-2 | Build, verify and submit escrow transactions | — | relays user-signed XDR | `engineering/escrow-integration.md` §6 |
 | P-3 | Verify deposit | `CREATED` → `IN_CUSTODY` | reads | BR-01 |
 | P-4 | Deposit timeout (15 min) | `CREATED` → `CANCELLED` | return partial deposit if any | BR-08, BR-09, `OD-B02` |
 | P-5 | Payment-window timeout (offer window) | `IN_CUSTODY` → `CANCELLED` | `dispute` (platform wallet) → `resolve-dispute` to seller (settlement resolver) | BR-09, `OD-T04` |

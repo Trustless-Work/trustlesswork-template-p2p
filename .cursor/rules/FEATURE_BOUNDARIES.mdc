@@ -6,7 +6,7 @@ alwaysApply: true
 # Feature boundaries
 
 `features/A` does **not** import UI, hooks or services from `features/B`.
-Slices: `auth`, `offers`, `orders`, `custody`, `disputes` (`docs/architecture.md` §4).
+Slices: `auth`, `offers`, `orders`, `custody`, `disputes` (`docs/engineering/architecture.md` §4).
 
 ## Allowed
 

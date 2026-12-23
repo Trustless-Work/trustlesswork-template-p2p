@@ -1,7 +1,7 @@
 # Data Model
 
 PostgreSQL schema, managed with **Prisma ORM 7** (`OD-T02`). Meaning and permissions of each
-entity live in [`domain-model.md`](domain-model.md); this file fixes how they are stored.
+entity live in [`domain-model.md`](../product/domain-model.md); this file fixes how they are stored.
 The schema in §5 was validated with Prisma 7.10.1 and the SQL in §6 was tested on
 PostgreSQL 17 (2026-12-23). F-09 turns both into `prisma/schema.prisma` and the first
 migration. From then on **the code is the source** and this file is updated with it.

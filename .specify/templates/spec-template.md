@@ -106,9 +106,9 @@
 ### Business Rules *(mandatory when the feature touches offers, orders, custody, payment, cancellation or disputes)*
 
 <!--
-  Cite docs/business-context.md (Constitution VI). Every rule this feature owns in
-  docs/feature-map.md MUST appear here. A requirement that contradicts a rule is wrong.
-  Unresolved questions reference docs/decisions.md, e.g. [NEEDS CLARIFICATION: OD-T03].
+  Cite docs/product/business-context.md (Constitution VI). Every rule this feature owns in
+  docs/product/feature-map.md MUST appear here. A requirement that contradicts a rule is wrong.
+  Unresolved questions reference docs/product/decisions.md, e.g. [NEEDS CLARIFICATION: OD-T03].
 -->
 
 | Rule | How this feature honors it | Requirements |

@@ -1,10 +1,10 @@
 # Architecture
 
 Target architecture for the P2P app. Business rules come from
-[`business-context.md`](business-context.md); entities and actor actions from
-[`domain-model.md`](domain-model.md); custody mechanics from
+[`business-context.md`](../product/business-context.md); entities and actor actions from
+[`domain-model.md`](../product/domain-model.md); custody mechanics from
 [`escrow-integration.md`](escrow-integration.md) and the platform reference
-[`trustless-work.md`](trustless-work.md). Items that depend on an open decision name it.
+[`trustless-work.md`](../platforms/trustless-work.md). Items that depend on an open decision name it.
 
 > **Current state (2026-12-23):** code still lives at the repo root (`app/`, `components/`,
 > `lib/`). It moves to `src/` in feature F-00 (RD-02). New code goes to `src/` from then on.
@@ -33,7 +33,7 @@ Target architecture for the P2P app. Business rules come from
 | Order state and history | Platform database | Every state change writes the new state and a history entry (actor, time) together (BR-16). |
 | Payment between people | Nobody (off-chain) | The platform records notices and confirmations; it never verifies or carries fiat. |
 | Who the user is | The wallet signature behind the session | Cavos `userId` and email are client claims; not used for authorization. |
-| Business rules | `docs/business-context.md` | Code encodes them once, in `src/domain/`. |
+| Business rules | `docs/product/business-context.md` | Code encodes them once, in `src/domain/`. |
 
 ## 3. State changes
 
@@ -42,7 +42,7 @@ Every transition follows the same path, so no code path can skip a rule:
 1. **UI** calls a feature hook; the hook calls a feature service.
 2. **Service** calls a route handler under `src/app/api/`.
 3. **Route handler** checks the session, same-origin and that the caller holds the role
-   allowed for this transition (`domain-model.md` §4).
+   allowed for this transition (`product/domain-model.md` §4).
 4. **Domain** (`src/domain/`) checks the transition against the §5 table and the rule
    guards. Rejections are typed errors, never silent no-ops.
 5. **Escrow step** (when the transition needs one): the server builds the transaction,

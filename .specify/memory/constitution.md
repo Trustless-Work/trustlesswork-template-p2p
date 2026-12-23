@@ -1,6 +1,7 @@
 <!--
 Sync Impact Report
-- Version: 1.1.1 → 1.2.0 (MINOR: Principle VII expanded for platform-held signing keys and fees on every settlement)
+- Version: 1.2.0 → 1.2.1 (PATCH: document paths follow the new docs/ folders; no principle changed)
+- Previous: 1.1.1 → 1.2.0 (MINOR: Principle VII expanded for platform-held signing keys and fees on every settlement)
 - Modified principles: VII. Custody Integrity (BR-02 v1.2.0 fees on any settlement; limits on platform keys;
   relay only server-built transactions)
 - Added sections: none (Project Context gains domain-model.md and escrow-integration.md)
@@ -20,13 +21,13 @@ custody (Trustless Work escrow) while the buyer pays the seller directly.
 
 | Source | Role |
 | --- | --- |
-| `docs/business-context.md` | Canonical P2P domain: roles, flow, states, rules `BR-01`–`BR-16`. |
-| `docs/domain-model.md` | Actors, entities, actions per actor, permission matrix. |
-| `docs/feature-map.md` | Feature order and rule ownership. |
-| `docs/decisions.md` | Open (`OD-*`) and resolved (`RD-*`) decisions. |
-| `docs/escrow-integration.md` | Binding custody design on Trustless Work (wallets, roles, transitions, webhooks). |
-| `docs/trustless-work.md` | Trustless Work v2 platform facts (`TW-*`). |
-| `docs/architecture.md` | Target structure and the single state-change path. |
+| `docs/product/business-context.md` | Canonical P2P domain: roles, flow, states, rules `BR-01`–`BR-16`. |
+| `docs/product/domain-model.md` | Actors, entities, actions per actor, permission matrix. |
+| `docs/product/feature-map.md` | Feature order and rule ownership. |
+| `docs/product/decisions.md` | Open (`OD-*`) and resolved (`RD-*`) decisions. |
+| `docs/engineering/escrow-integration.md` | Binding custody design on Trustless Work (wallets, roles, transitions, webhooks). |
+| `docs/platforms/trustless-work.md` | Trustless Work v2 platform facts (`TW-*`). |
+| `docs/engineering/architecture.md` | Target structure and the single state-change path. |
 
 ## Core Principles
 
@@ -75,7 +76,7 @@ on a clean machine.
 
 ### VI. Business Rules Are Law (NON-NEGOTIABLE)
 
-`docs/business-context.md` defines the domain. A spec, plan, task or line of code that
+`docs/product/business-context.md` defines the domain. A spec, plan, task or line of code that
 contradicts it is wrong, whatever its other merits. Every requirement touching offers,
 orders, custody, payment, cancellation or disputes cites the rules it implements
 (`BR-xx`, `§n`). The state table in §5 is closed: no state and no transition outside it,
@@ -125,8 +126,8 @@ runs before planning whenever the spec contains `[NEEDS CLARIFICATION]`;
 `/speckit.analyze` runs before implementing. Both are cheap next to reworking a
 misunderstood feature.
 
-Feature scope comes from `docs/feature-map.md`. Each `[NEEDS CLARIFICATION]` marker names
-the `OD-*` entry it depends on; closing it updates `docs/decisions.md` in the same change.
+Feature scope comes from `docs/product/feature-map.md`. Each `[NEEDS CLARIFICATION]` marker names
+the `OD-*` entry it depends on; closing it updates `docs/product/decisions.md` in the same change.
 
 ## Governance
 
@@ -137,4 +138,4 @@ under Complexity Tracking with its justification and the simpler alternative rej
 Agents load this file through `AGENTS.md` and must flag — not silently work around — a
 requested change that violates it.
 
-**Version**: 1.2.0 | **Ratified**: 2026-08-04 | **Last Amended**: 2026-12-23
+**Version**: 1.2.1 | **Ratified**: 2026-08-04 | **Last Amended**: 2026-12-23

@@ -2,7 +2,7 @@
 
 What the user sees, screen by screen. Rules come from
 [`business-context.md`](business-context.md); actions (`B-*`, `S-*`, `A-*`) from
-[`domain-model.md`](domain-model.md); visual rules from [`ui-style-guide.md`](ui-style-guide.md).
+[`domain-model.md`](domain-model.md); visual rules from [`ui-style-guide.md`](../design/ui-style-guide.md).
 
 ## 1. Journey
 

@@ -18,8 +18,8 @@ In Cursor these are installed as skills named `speckit-<name>` under `.cursor/sk
 
 - One feature = one branch = one `specs/<n>-<slug>/` directory.
 - `spec.md` = what & why. `plan.md` = how. Don't mix them.
-- Scope comes from `docs/feature-map.md`; requirements cite `BR-xx` from `docs/business-context.md`.
-- `[NEEDS CLARIFICATION: OD-xx]` blocks planning — resolve first and update `docs/decisions.md`.
+- Scope comes from `docs/product/feature-map.md`; requirements cite `BR-xx` from `docs/product/business-context.md`.
+- `[NEEDS CLARIFICATION: OD-xx]` blocks planning — resolve first and update `docs/product/decisions.md`.
 - No implementation code before `tasks.md` exists.
 - `/speckit.converge` adopts existing code into the flow.
 

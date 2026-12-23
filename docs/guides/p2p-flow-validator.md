@@ -4,8 +4,8 @@ Self-contained brief for generating an interactive artifact (e.g. a Claude artif
 simulates the P2P order flow on Trustless Work v2 and validates that the designed rules
 hold. Paste this whole file as the prompt. It needs no access to the repository.
 
-Source documents (for humans): `docs/business-context.md` v1.2.0,
-`docs/domain-model.md`, `docs/escrow-integration.md`, `docs/trustless-work.md`.
+Source documents (for humans): `docs/product/business-context.md` v1.2.0,
+`docs/product/domain-model.md`, `docs/engineering/escrow-integration.md`, `docs/platforms/trustless-work.md`.
 
 ---
 
@@ -278,7 +278,7 @@ Defaults: amount 100 USDC, platform fee 1 %.
 - **Blocked-action toast/panel**: reason + rule id.
 - **Scenario runner**: list of §9 scenarios, "Run" / "Run all", per-assertion pass/fail,
   summary count.
-- **Visual style** (project design system, `docs/ui-style-guide.md`):
+- **Visual style** (project design system, `docs/design/ui-style-guide.md`):
   - Light and dark mode; calm neutral background, lots of whitespace.
   - Single accent `#006EE6`: one highlighted word or figure per block, one primary button per view.
   - Headlines in Archivo Medium, UPPERCASE, ≤ 9 words; labels, amounts, dates, addresses,

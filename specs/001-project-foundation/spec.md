@@ -6,13 +6,13 @@
 
 **Status**: Draft
 
-**Input**: User description: "F-00 Foundation (`docs/feature-map.md`): align the codebase into the unified modular source structure, enable automated test verification, enforce fail-fast configuration separation between server secrets and public settings, and establish shared client data-state, input-validation, and canonical P2P vocabulary foundations without changing existing user-facing behavior."
+**Input**: User description: "F-00 Foundation (`docs/product/feature-map.md`): align the codebase into the unified modular source structure, enable automated test verification, enforce fail-fast configuration separation between server secrets and public settings, and establish shared client data-state, input-validation, and canonical P2P vocabulary foundations without changing existing user-facing behavior."
 
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Preserve Existing User-Facing Experience Under Modular Layout (Priority: P1)
 
-Visitors opening the landing page, sign-in page, and sign-up page continue to see the exact same branding, theme-aware logo, colors, typography, and navigation links after the project files are reorganized into the target modular layout (`docs/feature-map.md` F-00, `RD-02`).
+Visitors opening the landing page, sign-in page, and sign-up page continue to see the exact same branding, theme-aware logo, colors, typography, and navigation links after the project files are reorganized into the target modular layout (`docs/product/feature-map.md` F-00, `RD-02`).
 
 **Why this priority**: Existing public and entry screens are the baseline of the template; reorganizing project structure must introduce zero visual or navigation regressions before domain features (`F-01`–`F-07`) build on top of it.
 
@@ -48,13 +48,13 @@ Operators deploying or running the application get immediate, actionable validat
 
 **Why this priority**: Misconfigured secrets or duplicated order-state definitions cause security leaks and state-machine drift; establishing validated configuration and canonical shared primitives once prevents divergence across upcoming features.
 
-**Independent Test**: Start or build the app with an invalid configuration value and verify startup fails immediately with a descriptive message; validate that canonical P2P states match `docs/business-context.md` §5 1:1 through automated checks.
+**Independent Test**: Start or build the app with an invalid configuration value and verify startup fails immediately with a descriptive message; validate that canonical P2P states match `docs/product/business-context.md` §5 1:1 through automated checks.
 
 **Acceptance Scenarios**:
 
 1. **Given** a missing or malformed required configuration variable, **When** the application builds or starts, **Then** validation fails immediately with a human-readable error naming the invalid variable rather than failing later at runtime.
 2. **Given** server-only secret configuration values, **When** client-side code attempts to access configuration, **Then** only explicitly public settings are exposed and server secrets remain inaccessible to browser bundles.
-3. **Given** the canonical shared domain primitives, **When** automated checks inspect the allowed order states and actor roles, **Then** the states match `CREATED`, `IN_CUSTODY`, `PAYMENT_MARKED`, `IN_DISPUTE`, `COMPLETED`, and `CANCELLED` from `docs/business-context.md` §5 with no extra or missing states.
+3. **Given** the canonical shared domain primitives, **When** automated checks inspect the allowed order states and actor roles, **Then** the states match `CREATED`, `IN_CUSTODY`, `PAYMENT_MARKED`, `IN_DISPUTE`, `COMPLETED`, and `CANCELLED` from `docs/product/business-context.md` §5 with no extra or missing states.
 
 ---
 
@@ -73,9 +73,9 @@ Operators deploying or running the application get immediate, actionable validat
 - **FR-003**: The project MUST provide a single-run automated test command and an interactive watch command (`OD-T06`) that discover and execute co-located behavior tests across source modules.
 - **FR-004**: The project MUST centralize all runtime and build-time configuration access into a single validated registry (`OD-T07`) that strictly separates server-only secrets from browser-visible settings, fails fast on invalid values, and documents every key with safe dummy values in `.env.example`.
 - **FR-005**: The project MUST provide application-wide client query management and schema-driven input/response validation capabilities (`OD-T07`) ready for consumption by feature slices without mounting custody/escrow providers on public or auth routes.
-- **FR-006**: The project MUST define canonical shared domain primitives for identifiers, timestamps, wallet addresses, actor roles (`buyer`, `seller`, `arbiter`, `platform`), and the closed six-state order lifecycle (`docs/business-context.md` §5), verified by co-located automated tests.
+- **FR-006**: The project MUST define canonical shared domain primitives for identifiers, timestamps, wallet addresses, actor roles (`buyer`, `seller`, `arbiter`, `platform`), and the closed six-state order lifecycle (`docs/product/business-context.md` §5), verified by co-located automated tests.
 - **FR-007**: The project MUST include an automated continuous integration workflow that executes static lint analysis, type verification, automated tests, and production build verification on pushes and pull requests, failing the pipeline if any step fails.
-- **FR-008**: This feature MUST NOT introduce any new end-user P2P trading screens, persistence tables, authentication backends, or escrow operations (deferred to later features per `docs/feature-map.md`).
+- **FR-008**: This feature MUST NOT introduce any new end-user P2P trading screens, persistence tables, authentication backends, or escrow operations (deferred to later features per `docs/product/feature-map.md`).
 
 ### Key Entities
 
@@ -94,6 +94,6 @@ Operators deploying or running the application get immediate, actionable validat
 
 ## Assumptions
 
-- Per `docs/feature-map.md`, `F-00` owns zero `BR-xx` operational transitions; it establishes the structural, testing, configuration, and vocabulary foundation required before `F-01`–`F-07` implement `BR-01`–`BR-16`.
+- Per `docs/product/feature-map.md`, `F-00` owns zero `BR-xx` operational transitions; it establishes the structural, testing, configuration, and vocabulary foundation required before `F-01`–`F-07` implement `BR-01`–`BR-16`.
 - Database provisioning (`F-09`) and authentication (`F-01`) are intentionally excluded from `F-00`.
 - `.specify/feature.json` tracks `specs/001-project-foundation` as the active feature; git branch `001-project-foundation` will be cut from `main` once the foundational documentation commit lands.

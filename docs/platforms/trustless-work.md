@@ -2,7 +2,7 @@
 
 What Trustless Work (TW) Core API **v2** is and how it behaves: roles, actions, reads,
 webhooks, JS SDK, fees and errors. This file holds **platform facts only**. How this
-P2P app uses them lives in [`escrow-integration.md`](escrow-integration.md).
+P2P app uses them lives in [`escrow-integration.md`](../engineering/escrow-integration.md).
 
 Verified against the official docs through the Trustless Work docs MCP on **2026-12-23**.
 v2 is **beta**: re-verify any fact you depend on before `/speckit.plan`, and record

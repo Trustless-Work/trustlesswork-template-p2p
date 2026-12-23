@@ -21,7 +21,7 @@ _None currently open (all v1 business decisions `OD-B01`–`OD-B15` resolved on 
 | ID | Question | Related | Options | Blocks |
 | --- | --- | --- | --- | --- |
 | OD-T13 | **Mainnet key custody** for the server hot keys (platform wallet, settlement resolver). Testnet uses `serverEnv` secrets. | G-09 | a) Cloud KMS / HSM signing · b) Dedicated signing service | Mainnet launch |
-| OD-T17 | **Mainnet network fees**: Cavos accounts hold 0 XLM and Trustless Work rejects fee-bump envelopes (TW-TX-6), so each user needs XLM to sign escrow actions. | `identity-and-wallet.md` §4 | a) Platform tops up a small XLM amount · b) User funds it · c) Trustless Work or Cavos supports sponsorship | Mainnet launch |
+| OD-T17 | **Mainnet network fees**: Cavos accounts hold 0 XLM and Trustless Work rejects fee-bump envelopes (TW-TX-6), so each user needs XLM to sign escrow actions. | `engineering/identity-and-wallet.md` §4 | a) Platform tops up a small XLM amount · b) User funds it · c) Trustless Work or Cavos supports sponsorship | Mainnet launch |
 
 ## Resolved
 
@@ -61,10 +61,10 @@ _None currently open (all v1 business decisions `OD-B01`–`OD-B15` resolved on 
 | OD-T01 | **Identity:** Cavos hosted login (Google, GitHub, email code) creates the Stellar wallet; the app session is issued after verifying a challenge signed by that wallet. The user's identity is the wallet address. Own-identity providers (Supabase, Clerk…) are discarded: they tie the template to a vendor and break Cavos social recovery. | 2026-12-23 |
 | OD-T02 | **Persistence:** PostgreSQL through `DATABASE_URL`, with **Prisma ORM 7**. Prisma 8 was released the same week as a full rewrite; moving to it is a later decision. | 2026-12-23 |
 | OD-T05 | **Time limits and reconciliation:** one idempotent route, `GET /api/cron/tick`, protected by `CRON_SECRET` and called every minute by any scheduler. The server also checks deadlines on every action, so a late tick never allows a late action. | 2026-12-23 |
-| OD-T09 | **Order status style:** a neutral chip with the state name and a dot in an existing token. No new colors (`ui-style-guide.md` §5.7). | 2026-12-23 |
+| OD-T09 | **Order status style:** a neutral chip with the state name and a dot in an existing token. No new colors (`design/ui-style-guide.md` §5.7). | 2026-12-23 |
 | OD-T12 | **Wallet kit:** `@cavos/kit@^0.6.1` with embedded Stellar wallets. Replaces the external wallet options (Stellar Wallets Kit, Freighter). | 2026-12-23 |
 | OD-T16 | **Network fees on testnet:** friendbot gives each user XLM during onboarding. See `OD-T17` for mainnet. | 2026-12-23 |
-| OD-T18 | **File storage:** any S3-compatible private bucket. Files pass through the server, which checks type, size and hash (`evidence.md`). | 2026-12-23 |
+| OD-T18 | **File storage:** any S3-compatible private bucket. Files pass through the server, which checks type, size and hash (`engineering/evidence.md`). | 2026-12-23 |
 | OD-T19 | **Escrow data:** the database keeps only a reference (`contractId`, network, type, deploy hash). Details are always fetched from Trustless Work, the source of truth. | 2026-12-23 |
 | OD-T20 | **Webhooks store the envelope only.** Processing fetches the current state by `contractId` instead of trusting `data.escrow`, which describes delivery time (TW-WH-10). | 2026-12-23 |
-| OD-T21 | **Traceability:** order history, money movements, evidence and audit log are append-only, enforced by database triggers, and linked by `requestId` and `txHash` (`data-model.md` §3). | 2026-12-23 |
+| OD-T21 | **Traceability:** order history, money movements, evidence and audit log are append-only, enforced by database triggers, and linked by `requestId` and `txHash` (`engineering/data-model.md` §3). | 2026-12-23 |

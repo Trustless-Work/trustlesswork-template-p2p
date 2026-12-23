@@ -1,7 +1,7 @@
 # Identity and Wallet
 
 How a person signs in, gets a Stellar wallet and becomes able to trade. Platform facts
-are cited as `CV-*` ([`cavos.md`](cavos.md)) and `TW-*` ([`trustless-work.md`](trustless-work.md)).
+are cited as `CV-*` ([`cavos.md`](../platforms/cavos.md)) and `TW-*` ([`trustless-work.md`](../platforms/trustless-work.md)).
 Decisions: `OD-T01`, `OD-T12`, `OD-T16`.
 
 ## 1. Two layers

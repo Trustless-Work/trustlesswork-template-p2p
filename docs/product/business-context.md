@@ -9,7 +9,7 @@
 > **Citation convention:** strict rules in §6 are cited as `BR-<nn>` (e.g. `BR-05` is rule 5),
 > sections as `§<n>`, states by their code (e.g. `IN_CUSTODY`). Entities and actions live in
 > [`domain-model.md`](domain-model.md), the custody mapping in
-> [`escrow-integration.md`](escrow-integration.md); open questions live in [`decisions.md`](decisions.md).
+> [`escrow-integration.md`](../engineering/escrow-integration.md); open questions live in [`decisions.md`](decisions.md).
 
 This document defines what a P2P is and what its main flow is. **MUST** and **MUST NOT** mark mandatory rules. If a proposal contradicts a rule, the proposal is wrong.
 

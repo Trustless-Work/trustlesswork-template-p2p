@@ -7,7 +7,7 @@ alwaysApply: false
 # BFF & auth security
 
 Identity: Cavos login plus an app session issued after a wallet signature (`OD-T01`,
-`docs/identity-and-wallet.md`). The Cavos `userId` and email are client claims: never
+`docs/engineering/identity-and-wallet.md`). The Cavos `userId` and email are client claims: never
 authorize with them.
 
 ## Route handlers (`src/app/api/**`)
@@ -19,7 +19,7 @@ Every route that mutates state or reads private data **must**:
 2. Validate same-origin on mutating methods (POST, PATCH, PUT, DELETE).
 3. Take the caller's identity **from the session**, never from the body or query.
 4. For order actions, check that the caller holds the role the transition requires
-   (full catalog: `docs/domain-model.md` §3–§4):
+   (full catalog: `docs/product/domain-model.md` §3–§4):
 
 | Action | Allowed actor | Wallet that signs |
 | --- | --- | --- |

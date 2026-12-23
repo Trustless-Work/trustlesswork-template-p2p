@@ -83,7 +83,7 @@ invalid, and names it.
 | `NEXT_PUBLIC_CAVOS_ENVIRONMENT` | no | `development` or `production` | F-01 |
 | `TRUSTLESS_WORK_API_URL` | no | `https://beta.api.trustlesswork.com` | F-04 |
 | `TRUSTLESS_WORK_API_KEY` | **yes** | From the Backoffice, `<id>.<secret>` | F-04 |
-| `ESCROW_ASSET_CODE`, `ESCROW_ASSET_ISSUER` | no | Testnet USDC (issuer in `trustless-work.md`, TW-ENV-5) | F-01 |
+| `ESCROW_ASSET_CODE`, `ESCROW_ASSET_ISSUER` | no | Testnet USDC (issuer in `platforms/trustless-work.md`, TW-ENV-5) | F-01 |
 | `PLATFORM_FEE_PERCENT` | no | Your fee, e.g. `1` | F-03 |
 | `PLATFORM_WALLET_SECRET_KEY` | **yes** | Platform wallet | F-04 |
 | `SETTLEMENT_RESOLVER_SECRET_KEY` | **yes** | Returns funds on cancellations | F-04 |
