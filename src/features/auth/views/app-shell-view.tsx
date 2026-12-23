@@ -4,9 +4,10 @@ import Link from "next/link"
 
 import { Logo } from "@/components/shared/logo"
 import { cn } from "@/lib/utils"
+import type { EscrowAsset } from "@/types"
 
 import { useAppSession } from "../hooks/use-app-session"
-import type { EscrowAsset } from "../types/wallet-readiness"
+import { SignOutContext } from "../hooks/use-sign-out"
 import { AccountMenu } from "../ui/account-menu"
 import { AppNavigation } from "../ui/app-navigation"
 import { WalletGate } from "../ui/wallet-gate"
@@ -63,7 +64,9 @@ export const AppShellView = ({
         <WalletNotice onSignInAgain={signOut} />
         {sections ? (
           <WalletGate address={address} asset={sections.asset}>
-            {children}
+            <SignOutContext value={{ signOut, isSigningOut }}>
+              {children}
+            </SignOutContext>
           </WalletGate>
         ) : (
           children

@@ -2,10 +2,6 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { useWallet } from "@/hooks/use-wallet"
-
-import { openSession } from "../services/session.service"
-import { readWallet } from "../services/stellar.service"
 import {
   ADDRESS,
   ASSET,
@@ -13,14 +9,18 @@ import {
   fakeCavos,
   fakeWallet,
   status,
-} from "../testing/wallet"
+} from "@/hooks/testing/wallet"
+import { useWallet } from "@/hooks/use-wallet"
+import { readWallet } from "@/lib/stellar-network"
+
+import { openSession } from "../services/session.service"
 import { useSignIn } from "./use-sign-in"
 
 const replace = vi.hoisted(() => vi.fn())
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }))
 vi.mock("@/hooks/use-wallet", () => ({ useWallet: vi.fn() }))
 vi.mock("../services/session.service", () => ({ openSession: vi.fn() }))
-vi.mock("../services/stellar.service", () => ({ readWallet: vi.fn() }))
+vi.mock("@/lib/stellar-network", () => ({ readWallet: vi.fn() }))
 
 const READY = {
   exists: true,

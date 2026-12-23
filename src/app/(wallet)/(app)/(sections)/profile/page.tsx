@@ -1,13 +1,17 @@
-import { UserIcon } from "@hugeicons/core-free-icons"
+import { SignOutView } from "@/features/auth/views/sign-out-view"
+import { ProfileView } from "@/features/profile/views/profile-view"
+import { requirePageSession } from "@/lib/auth/require-page-session"
+import { serverEnv } from "@/lib/env/server"
 
-import { PendingSection } from "@/components/shared/pending-section"
+export default async function ProfilePage() {
+  const { walletAddress, displayName } = await requirePageSession()
 
-export default function ProfilePage() {
   return (
-    <PendingSection
-      title="Profile"
-      icon={UserIcon}
-      description="Your name and the accounts where you are paid. Feature F-11 builds it."
+    <ProfileView
+      address={walletAddress}
+      displayName={displayName}
+      asset={serverEnv.escrow.asset}
+      signOut={<SignOutView />}
     />
   )
 }

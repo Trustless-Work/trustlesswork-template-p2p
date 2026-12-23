@@ -2,14 +2,14 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { readWallet } from "../services/stellar.service"
-import { ADDRESS, ASSET, createWrapper } from "../testing/wallet"
+import { readWallet } from "@/lib/stellar-network"
+import { ADDRESS, ASSET, createWrapper } from "@/hooks/testing/wallet"
 import { WalletGate } from "./wallet-gate"
 
 const replace = vi.hoisted(() => vi.fn())
 const router = { replace }
 vi.mock("next/navigation", () => ({ useRouter: () => router }))
-vi.mock("../services/stellar.service", () => ({ readWallet: vi.fn() }))
+vi.mock("@/lib/stellar-network", () => ({ readWallet: vi.fn() }))
 
 function show() {
   render(

@@ -90,6 +90,10 @@ Route handlers get all this from `withRequest` (`src/lib/api/with-request.ts`).
 - `ActorRole` is uppercase here and `Actor` lowercase in `src/domain/`: `actorRoleOf()` translates (`RD-08`).
 - Nothing is deleted: relations use `onDelete: Restrict`. Users archive payment accounts and
   withdraw offers.
+- An account of an active offer cannot be archived: one `UPDATE` checks both things. Publishing an offer must lock its
+  accounts first, in the same transaction (`SELECT … FOR UPDATE` where `archivedAt` is null). Without it, an archive at
+  the same moment would not see the new offer (F-02).
+- In `AuditLog`, `actorRole` is null when a user acts outside an order: there is no buyer or seller yet.
 - One database per Stellar network.
 
 ## 5. Prisma schema

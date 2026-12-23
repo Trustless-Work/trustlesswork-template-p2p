@@ -33,7 +33,7 @@ Read the guide before writing or reviewing any UI. On conflict with any other ru
 
 `docs/design/ui-style-guide.md` §11 lists what exists (fonts, `headline`, `label-mono`, `rounded-card`,
 `rounded-control`, `shadow-card`, `bg-field`/`bg-raised`, pill buttons, inputs) and what is still
-pending (`Card`, `choice-option`, checkbox/radio, `NoData`, `Skeleton`). Use the existing tokens and
+pending (checkbox, order status chip). Use the existing tokens and
 utilities — never re-create them inline. When your change needs a pending item:
 
 1. Implement it **exactly as specified** (tokens in `globals.css`, components in `components/ui/`) in the same change.

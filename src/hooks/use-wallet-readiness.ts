@@ -2,8 +2,8 @@
 
 import { queryOptions, useQuery } from "@tanstack/react-query"
 
-import { readWallet } from "../services/stellar.service"
-import type { EscrowAsset } from "../types/wallet-readiness"
+import { readWallet } from "@/lib/stellar-network"
+import type { EscrowAsset } from "@/types"
 
 const STALE_MS = 5_000
 

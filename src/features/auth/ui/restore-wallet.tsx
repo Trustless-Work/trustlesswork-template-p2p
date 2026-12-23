@@ -4,9 +4,8 @@ import { useMutation } from "@tanstack/react-query"
 
 import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
+import { describeWalletError } from "@/helpers/wallet-error.helper"
 import { useWallet } from "@/hooks/use-wallet"
-
-import { describeWalletError } from "../utils/wallet-error"
 
 interface RestoreWalletProps {
   /** Called when the person chooses to sign in again. */

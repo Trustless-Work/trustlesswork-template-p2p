@@ -4,10 +4,9 @@ import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 
 import { withReturnPath } from "@/helpers/return-path.helper"
-
-import { useWalletReadiness } from "../hooks/use-wallet-readiness"
-import type { EscrowAsset } from "../types/wallet-readiness"
-import { isWalletReady } from "../utils/wallet-readiness"
+import { isWalletReady } from "@/helpers/wallet-readiness.helper"
+import { useWalletReadiness } from "@/hooks/use-wallet-readiness"
+import type { EscrowAsset } from "@/types"
 
 interface WalletGateProps {
   address: string
