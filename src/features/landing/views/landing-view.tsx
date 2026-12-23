@@ -2,7 +2,9 @@ import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 
+import { ExternalLink } from "@/components/shared/external-link"
 import { Logo } from "@/components/shared/logo"
+import { TextLink } from "@/components/shared/text-link"
 import { buttonVariants } from "@/components/ui/button"
 import {
   Card,
@@ -21,9 +23,7 @@ import {
 } from "../content"
 import { cavosLinks, internalLinks, repositoryLinks } from "../links"
 import { CommandList } from "../ui/command-list"
-import { ExternalLink } from "../ui/external-link"
 import { LandingSection } from "../ui/landing-section"
-import { TextLink } from "../ui/text-link"
 
 export const LandingView = () => (
   <>
@@ -69,8 +69,8 @@ export const LandingView = () => (
           </div>
           <div className="max-w-2xl text-sm text-muted-foreground">
             <p>
-              Work in progress. The local environment, the database and a
-              preview of the sign-in screens are ready. {NOT_BUILT_YET}
+              Work in progress. The local environment, sign-in and the test
+              wallet are ready. {NOT_BUILT_YET}
             </p>
             <TextLink href={repositoryLinks.status}>
               See what works today
@@ -183,7 +183,7 @@ export const LandingView = () => (
           <p className="text-muted-foreground">
             Cavos gives each person a self-custodial Stellar wallet when they
             sign in with Google, GitHub or email. There is no seed phrase to
-            write down. It is not connected yet.
+            write down. To try it, create a free Cavos app and add its App ID.
           </p>
           <div className="flex flex-wrap gap-x-6">
             <TextLink href={cavosLinks.site}>Cavos website</TextLink>

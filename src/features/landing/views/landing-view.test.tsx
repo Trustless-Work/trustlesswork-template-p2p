@@ -83,9 +83,7 @@ describe("LandingView", () => {
       .getByRole("region", { name: /real money/i })
       .textContent!.toLowerCase()
 
-    expect(hero).toContain(
-      "Sign-in, offers, orders and the escrow are not built yet"
-    )
+    expect(hero).toContain("Offers, orders and the escrow are not built yet")
     expect(notice).toContain("test network")
     expect(notice).toContain("not been audited")
   })

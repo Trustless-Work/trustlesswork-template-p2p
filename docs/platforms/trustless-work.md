@@ -25,7 +25,7 @@ Primary sources: [Developer guide](https://docs.trustlesswork.com/trustless-work
 | TW-ENV-3 | Escrow families: **single-release** (one payout of the whole amount) and **multi-release** (per-milestone payouts). Each has a v1 and v2 contract flavor; new integrations use **v2**. |
 | TW-ENV-4 | Escrows are Soroban smart contracts on Stellar, identified by their contract address `contractId` (`C…`). |
 | TW-ENV-5 | Testnet USDC issuer: `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`. USDC comes from Circle's testnet faucet after the trustline exists. |
-| TW-ENV-6 | Every account that **sends or receives** the escrow asset needs a **trustline** for it. A missing receiver trustline fails at build time (`ESCROW_RECEIVER_TRUSTLINE_MISSING`). A funder without a trustline or balance fails **on-chain**, not at build time. |
+| TW-ENV-6 | Every account that **sends or receives** the escrow asset needs a **trustline** for it. A missing receiver trustline fails at build time (`ESCROW_RECEIVER_TRUSTLINE_MISSING`). A funder without balance fails at build time too: `409 ESCROW_INSUFFICIENT_FUNDS_FOR_FUNDING` (checked 2026-12-23). |
 
 ## 2. Authentication and conventions
 

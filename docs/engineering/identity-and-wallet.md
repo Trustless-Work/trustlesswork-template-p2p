@@ -18,7 +18,8 @@ No auth provider (Clerk, Supabase, …) is involved.
 ## 2. Sign-in
 
 `/login` and `/signup` keep their own screens and call `useCavos()` without the Cavos
-modal (CV-10). Both run the same flow (CV-3); only the copy differs.
+modal (CV-10). Both run the same flow (CV-3); only the copy differs. The endpoints and the message are in
+[`auth-api.md`](../../specs/004-identity/contracts/auth-api.md).
 
 ```mermaid
 sequenceDiagram
@@ -42,6 +43,8 @@ sequenceDiagram
 Rules:
 
 - The message contains the app domain, address, network, nonce, issue and expiry times.
+- An address has at most 5 open challenges; a new one removes the oldest. Rejecting instead would let anyone lock
+  its owner out.
 - A challenge is single use: it is consumed atomically before the session is created.
 - The signature is verified against the address **stored with the challenge**, never one
   sent with the signature.
@@ -49,6 +52,9 @@ Rules:
   is `HttpOnly`, `Secure` (except on `localhost`), `SameSite=Lax`, 7 days.
 - Logout revokes the session row and calls Cavos `logout()`.
 - If the Cavos wallet address differs from the session address, the app ends the session.
+- A valid session without a connected wallet can look around; a notice offers to connect it.
+- The page to return to travels in `next` and only accepts pages of the app. The callback URL has no query, so it
+  waits in `sessionStorage` while the person is at Google or GitHub.
 
 This is the SEP-10 idea (prove control of an account by signing a challenge) using a signed
 message instead of a Stellar transaction.
@@ -56,7 +62,8 @@ message instead of a Stellar transaction.
 ## 3. Wallet onboarding
 
 A signed-in user cannot trade until the wallet is ready. `/onboarding` runs each missing
-step and can be resumed; every step is checked on-chain, not stored.
+step and can be resumed; every step is checked on-chain, not stored. Ready means steps 1 and 2: at least 5 XLM and
+the trustline. If the network does not answer, nobody is sent here by mistake.
 
 | Step | How | Why |
 | --- | --- | --- |
@@ -77,23 +84,29 @@ with 0 XLM (CV-11). The two do not combine: **each user needs a little XLM of th
 - **Testnet (v1):** friendbot provides it for free during onboarding (`OD-T16`).
 - **Mainnet:** open (`OD-T17`). Likely a small XLM top-up from a platform wallet.
 
-F-01 starts with a spike that proves this on testnet with a real Cavos wallet and escrow.
+**Proved on testnet (2026-12-23)** with a real Cavos wallet: friendbot gave it 10,000 XLM, then the sponsored account
+registration and trustline succeeded, and it paid for its own escrow `deploy` and `fund` (§5).
 
 ## 5. Signing an escrow action
 
 The client calls `wallet.signXdr(unsignedXdr)` (CV-13) and posts the result to the submit
 route. The hash check of [`escrow-integration.md`](escrow-integration.md) §6 holds because
-Trustless Work builds with source-account authorization; the spike confirms it. Each
+Trustless Work builds with source-account authorization. Proved on testnet with a real Cavos wallet (2026-12-23):
+the signed hash equals `txHash` in the deploy
+`6d3d4f1c4924f9a75cf0b4d0fa39ebdd2332c229f59ed22b5877816d7e44e209` and in the fund
+`eae414267930610867fbd75f5a73d46b12993a2080be4841d1d944c4ae167c49`. An unsigned transaction is valid for 300 s; signing,
+approval included, took 9 s and 4 s. Each
 signature opens the vault's approval modal (CV-16), so a deposit (deploy, then fund) asks
 twice. The Cavos dashboard rule stays **Ask the user**.
 
 ## 6. Arbiter
 
-The arbiter signs in like any user. A session is the arbiter's when its address equals
+The arbiter signs in like any user. For everyone else `/arbiter` answers 404. A session is the arbiter's when its address equals
 `ARBITER_WALLET_ADDRESS`. The permission is not stored in the database. The arbiter cannot
 publish offers or accept orders (§2, `OD-B06`).
 
 ## 7. Where the provider mounts
 
 `CavosProvider` mounts once in the `(wallet)` layout, which contains the auth screens and
-the app. The landing page never loads it.
+the app. The landing page never loads it (`src/app/landing-isolation.test.ts`). Any feature reaches the wallet with
+`useWallet` (`src/hooks/use-wallet.ts`). Without an App ID the app starts and only sign-in is disabled.

@@ -20,6 +20,12 @@ export default defineConfig({
       DATA_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
       NEXT_PUBLIC_APP_URL: "http://localhost:3000",
       NEXT_PUBLIC_STELLAR_NETWORK: "testnet",
+      NEXT_PUBLIC_CAVOS_APP_ID: "unit-test-app",
+      NEXT_PUBLIC_CAVOS_APP_SALT: "unit-test-salt",
+      NEXT_PUBLIC_CAVOS_ENVIRONMENT: "development",
+      ESCROW_ASSET_CODE: "USDC",
+      ESCROW_ASSET_ISSUER:
+        "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
     },
   },
 })

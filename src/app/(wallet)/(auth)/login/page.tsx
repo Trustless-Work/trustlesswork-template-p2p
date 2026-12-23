@@ -1,11 +1,14 @@
-import { LoginForm } from "@/features/auth/ui/login-form"
+import { SignInView } from "@/features/auth/views/sign-in-view"
+import { serverEnv } from "@/lib/env/server"
 
-export default function LoginPage() {
+import { readArrival } from "../read-arrival"
+
+export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
-    <div className="flex min-h-svh flex-col items-center justify-center gap-6 bg-background p-6 md:p-10">
-      <div className="w-full max-w-sm">
-        <LoginForm />
-      </div>
-    </div>
+    <SignInView
+      mode="login"
+      asset={serverEnv.escrow.asset}
+      {...readArrival(await searchParams)}
+    />
   )
 }

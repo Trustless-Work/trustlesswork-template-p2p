@@ -101,15 +101,17 @@ src/
 │   ├── evidence/         # F-14
 │   ├── disputes/         # F-07
 │   └── dashboard/        # F-10
+├── proxy.ts              # Tells the layouts the requested path
 ├── components/
 │   ├── ui/               # shadcn/ui primitives (generated)
-│   └── shared/           # App-wide components (Logo, NoData)
-├── providers/            # Cross-feature providers (theme, query client)
-├── hooks/                # Cross-feature hooks only
+│   └── shared/           # App-wide components (Logo, NoData, links)
+├── providers/            # Cross-feature providers (theme, query client, wallet)
+├── hooks/                # Cross-feature hooks only (useWallet)
 ├── helpers/              # Pure shared helpers (*.helper.ts)
 ├── server/               # Server-only use cases shared by routes, webhooks and scheduler (transitions, confirmation)
 ├── lib/                  # Infrastructure: env, http client, logger, encryption, utils
-│   ├── api/              # Route handler wrapper: request id, logs, errors, audit log
+│   ├── api/              # Route handler wrapper: request id, logs, errors, audit log, same origin, body
+│   ├── auth/             # Challenge, wallet signature, session (server-only)
 │   ├── db/               # Prisma client (schema and migrations in prisma/)
 │   ├── storage/          # S3-compatible client (OD-T18)
 │   └── trustless-work/   # Server-only escrow adapter and platform signer (OD-T10)
@@ -145,4 +147,9 @@ Each feature follows `FOLDER_LAYOUT.mdc` (`ui/`, `views/`, `hooks/`, `services/`
   distributions to the order's own buyer and seller addresses.
 - The admin key is cold and never used by the app (BR-07).
 - Every mutating route writes an audit entry with its `requestId`, also when it rejects.
-- The CSP allows only the origins Cavos and Stellar need (CV-18).
+- The CSP (`src/lib/csp.ts`) allows only the origins Cavos and Stellar need (CV-18), for every page. It accepts
+  inline scripts: nonces would make the static landing dynamic. React escapes the output, and no page renders HTML
+  written by users. Keep it that way, or move to nonces.
+- `src/proxy.ts` only passes the requested path. Access is decided by `requirePageSession` in the `(app)` layout and
+  in each page that reads private data, and by `requireSession` or `requireArbiter` in each endpoint.
+  `src/app/api/access.test.ts` fails when a new endpoint is open and not in its public list.
