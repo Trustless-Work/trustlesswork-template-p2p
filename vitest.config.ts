@@ -13,7 +13,7 @@ export default defineConfig({
   },
   test: {
     include: ["src/**/*.test.{ts,tsx}", "*.test.ts"],
-    exclude: ["**/node_modules/**", "**/*.db.test.ts"],
+    exclude: ["**/node_modules/**", "**/*.db.test.ts", "**/*.external.test.ts"],
     env: {
       // Never reached: tests that need a database are *.db.test.ts.
       DATABASE_URL: "postgresql://unit:unit@localhost:1/unit",
