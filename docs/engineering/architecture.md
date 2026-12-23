@@ -6,7 +6,7 @@ Target architecture for the P2P app. Business rules come from
 [`escrow-integration.md`](escrow-integration.md) and the platform reference
 [`trustless-work.md`](../platforms/trustless-work.md). Items that depend on an open decision name it.
 
-> **Current state (2026-12-23):** code lives in `src/` since F-00 (RD-02). §4 is the target: a
+> **Current state (2026-12-23):** code lives in `src/` since F-00 (RD-02), and the database since F-09. §4 is the target: a
 > folder is created with its first file, never empty.
 
 ## 1. System context
@@ -108,8 +108,9 @@ src/
 ├── hooks/                # Cross-feature hooks only
 ├── helpers/              # Pure shared helpers (*.helper.ts)
 ├── server/               # Server-only use cases shared by routes, webhooks and scheduler (transitions, confirmation)
-├── lib/                  # Infrastructure: env, http client, utils
-│   ├── db/               # Prisma client
+├── lib/                  # Infrastructure: env, http client, logger, encryption, utils
+│   ├── api/              # Route handler wrapper: request id, logs, errors, audit log
+│   ├── db/               # Prisma client (schema and migrations in prisma/)
 │   ├── storage/          # S3-compatible client (OD-T18)
 │   └── trustless-work/   # Server-only escrow adapter and platform signer (OD-T10)
 └── types/                # Shared types (@/types)

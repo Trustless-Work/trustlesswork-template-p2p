@@ -2,9 +2,8 @@
 
 PostgreSQL schema, managed with **Prisma ORM 7** (`OD-T02`). Meaning and permissions of each
 entity live in [`domain-model.md`](../product/domain-model.md); this file fixes how they are stored.
-The schema in §5 was validated with Prisma 7.10.1 and the SQL in §6 was tested on
-PostgreSQL 17 (2026-12-23). F-09 turns both into `prisma/schema.prisma` and the first
-migration. From then on **the code is the source** and this file is updated with it.
+Implemented in F-09: `prisma/schema.prisma` and `prisma/migrations/` **are the source**, and this
+file is updated with them in the same change. `pnpm test:db` proves §6.
 
 ## 1. What is stored, and what is not
 
@@ -64,7 +63,10 @@ Every question about an order must be answerable from the database plus a `txHas
 
 **Log rules.** Server logs are structured JSON with `requestId`, `orderId`, `contractId` and
 `txHash`. Never log secrets, cookies, signed or unsigned XDR, payment details, chat text or
-evidence content. `AuditLog.metadata` follows the same rule.
+evidence content. `AuditLog.metadata` follows the same rule. `src/lib/redact.ts` enforces it, and
+errors are logged without their message, which can repeat the data of the call.
+
+Route handlers get all this from `withRequest` (`src/lib/api/with-request.ts`).
 
 ## 4. Conventions
 
@@ -80,7 +82,10 @@ evidence content. `AuditLog.metadata` follows the same rule.
 - `settlementIntent` marks an accepted cancellation or timeout whose on-chain steps are
   unfinished. It locks the order and lets the scheduler resume. **It is not a state** (§5
   of the business context stays closed).
-- Bank details, bank references and notes are encrypted (AES-256-GCM, `DATA_ENCRYPTION_KEY`).
+- Bank details, bank references and notes are encrypted (AES-256-GCM, `DATA_ENCRYPTION_KEY`) with
+  `src/lib/encryption.ts`. Each value is bound to its table, field and owner: copying one to another
+  row means decrypting it and encrypting it again.
+- `ActorRole` is uppercase here and `Actor` lowercase in `src/domain/`: `actorRoleOf()` translates (`RD-08`).
 - Nothing is deleted: relations use `onDelete: Restrict`. Users archive payment accounts and
   withdraw offers.
 - One database per Stellar network.
@@ -637,7 +642,7 @@ ALTER TABLE "OrderTransition"
 -- Evidence shape
 ALTER TABLE "Evidence"
   ADD CONSTRAINT evidence_shape_valid CHECK (
-    ("kind" = 'FILE' AND "storageKey" IS NOT NULL AND "sha256" IS NOT NULL AND "mimeType" IS NOT NULL AND "sizeBytes" > 0 AND "textCiphertext" IS NULL)
+    ("kind" = 'FILE' AND "storageKey" IS NOT NULL AND "sha256" IS NOT NULL AND "mimeType" IS NOT NULL AND "sizeBytes" IS NOT NULL AND "sizeBytes" > 0 AND "textCiphertext" IS NULL)
     OR ("kind" <> 'FILE' AND "textCiphertext" IS NOT NULL AND "storageKey" IS NULL)),
   ADD CONSTRAINT evidence_context_valid CHECK (("context" = 'DISPUTE') = ("disputeId" IS NOT NULL));
 
@@ -653,6 +658,12 @@ CREATE TRIGGER order_transition_append_only BEFORE UPDATE OR DELETE ON "OrderTra
 CREATE TRIGGER money_movement_append_only BEFORE UPDATE OR DELETE ON "MoneyMovement" FOR EACH ROW EXECUTE FUNCTION forbid_mutation();
 CREATE TRIGGER evidence_append_only BEFORE UPDATE OR DELETE ON "Evidence" FOR EACH ROW EXECUTE FUNCTION forbid_mutation();
 CREATE TRIGGER audit_log_append_only BEFORE UPDATE OR DELETE ON "AuditLog" FOR EACH ROW EXECUTE FUNCTION forbid_mutation();
+
+-- Row triggers do not run on TRUNCATE
+CREATE TRIGGER order_transition_no_truncate BEFORE TRUNCATE ON "OrderTransition" FOR EACH STATEMENT EXECUTE FUNCTION forbid_mutation();
+CREATE TRIGGER money_movement_no_truncate BEFORE TRUNCATE ON "MoneyMovement" FOR EACH STATEMENT EXECUTE FUNCTION forbid_mutation();
+CREATE TRIGGER evidence_no_truncate BEFORE TRUNCATE ON "Evidence" FOR EACH STATEMENT EXECUTE FUNCTION forbid_mutation();
+CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON "AuditLog" FOR EACH STATEMENT EXECUTE FUNCTION forbid_mutation();
 
 -- Frozen order conditions (BR-07)
 CREATE FUNCTION forbid_condition_change() RETURNS trigger LANGUAGE plpgsql AS $$

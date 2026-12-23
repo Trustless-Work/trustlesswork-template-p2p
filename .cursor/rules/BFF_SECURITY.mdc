@@ -12,6 +12,11 @@ authorize with them.
 
 ## Route handlers (`src/app/api/**`)
 
+Wrap **every** handler with `withRequest` (`src/lib/api/with-request.ts`): it creates the `requestId`,
+logs, returns stable errors and writes the audit entry, also for rejections. Reject with
+`throw new ApiError(status, code, message)`, store `requestId` in the records you write, and never put
+private data in a URL. It does **not** check who is calling.
+
 Every route that mutates state or reads private data **must**:
 
 1. Require a session, **or** be an explicitly documented public flow (sign-in, sign-up,
@@ -86,6 +91,7 @@ await markOrderPaid(order, { actorId: session.userId });
 
 ## Checklist when adding an API route
 
+- [ ] Wrapped with `withRequest`, with `audit.setActor` and `audit.setEntity`?
 - [ ] Who can call it? (public / session / specific order role / arbiter / scheduler / signed webhook)
 - [ ] Relays a signed XDR? Hash matches the stored build for this order and action?
 - [ ] Same-origin check on mutations?
