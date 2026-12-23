@@ -3,7 +3,7 @@ description: dApp
 alwaysApply: true
 ---
 
-# Global Development Context (Next.js Monorepo)
+# Global Development Context (Next.js)
 
 You are acting as a **Senior Fullstack Developer** working on a **Next.js**.
 
@@ -63,7 +63,7 @@ React UI component files must stay **small and scannable**. Line count includes 
 
 **When a file approaches ~200 lines or exceeds 300**, extract in this order:
 
-1. **Presentational chunks** → sibling components in the same feature `ui/` folder (e.g. `MembersTable.tsx` + `MembersTableRow.tsx`, `VerifiedWalletsList.tsx`)
+1. **Presentational chunks** → sibling components in the same feature `ui/` folder (e.g. `OffersTable.tsx` + `OffersTableRow.tsx`, `VerifiedWalletsList.tsx`)
 2. **State, effects, mutations, form wiring** → `hooks/` (see **Forms Structure** and `FORMS.mdc`)
 3. **Pure helpers** (format, parse, validate, labels) → `src/helpers/` or feature `utils/` when feature-only
 4. **Large skeletons** → `*Skeleton.tsx` in the same folder when they push the main file over the limit
@@ -224,7 +224,7 @@ React UI component files must stay **small and scannable**. Line count includes 
 
 When building or refactoring a **data table** (TanStack Table, HTML `Table`, or similar) that shows **multiple columns of text, badges, amounts, and actions**:
 
-- **Mobile & small viewports** (`default` through `md` breakpoint): render a **card list**, not a horizontal scroll-only table. Use `@components/ui` `Card` (and related primitives) so each row is a scannable block: title or primary field in the header area, secondary fields in a **2-column label grid** (same pattern as contributor **My applications** and maintainer **UX bounties** lists).
+- **Mobile & small viewports** (`default` through `md` breakpoint): render a **card list**, not a horizontal scroll-only table. Use `@components/ui` `Card` (and related primitives) so each row is a scannable block: title or primary field in the header area, secondary fields in a **2-column label grid**.
 - **Tablet and desktop** (`md` and up): keep the **table** as the primary layout (`overflow-x-auto` on the wrapper when needed).
 - **Implementation pattern:**
   - Two sibling blocks: cards `className="md:hidden"` and table `className="hidden md:block"` (or equivalent), fed from the **same row data** (same query / same array).
@@ -239,26 +239,26 @@ Structural fidelity, co-location, dual layouts, variants, and the review checkli
 
 ### Empty states (no data)
 
-When a query, list, table, or section has **finished loading** and the result set is **empty** (zero items), always render [`NoData`](src/components/shared/NoData.tsx) from `@/components/shared/NoData`.
+When a query, list, table, or section has **finished loading** and the result set is **empty** (zero items), always render `NoData` from `@/components/shared/NoData` (`src/components/shared/NoData.tsx`, created with the first list that needs it).
 
 - **Do not** invent one-off empty UIs: no inline `border-dashed` divs, plain `<p>` placeholders, or duplicated empty-state markup in feature components.
 - **Before adding empty UI**, check whether `NoData` already fits; extend it only if the product need is genuinely shared across many screens.
-- **Required:** `title` — short, user-facing headline (e.g. "No members yet").
-- **Optional:** `description` (helper text), `icon` (Phosphor icon; defaults to `TrayIcon`), `actionLabel` + `onAction` when the empty state should offer a primary action (e.g. "Add member").
+- **Required:** `title` — short, user-facing headline (e.g. "No offers yet").
+- **Optional:** `description` (helper text), `icon` (Hugeicons icon; defaults to `InboxIcon`), `actionLabel` + `onAction` when the empty state should offer a primary action (e.g. "Publish offer").
 - **Loading** and **error** states are separate: co-located skeletons (see [`SKELETONS.mdc`](SKELETONS.mdc)) while loading; error banners or retry UI on failure — do not use `NoData` for those.
 - **Dual layouts** (table + mobile cards): one shared `NoData` block for both breakpoints, not two different empty messages.
 
 ```tsx
-import { UsersIcon } from "@phosphor-icons/react";
+import { Store01Icon } from "@hugeicons/core-free-icons";
 import { NoData } from "@/components/shared/NoData";
 
 {
   !isLoading && !error && items.length === 0 ? (
     <NoData
-      icon={UsersIcon}
-      title="No members yet"
-      description="Add a user from the directory to get started."
-      actionLabel="Add member"
+      icon={Store01Icon}
+      title="No offers yet"
+      description="Publish the first offer to start trading."
+      actionLabel="Publish offer"
       onAction={() => setDialogOpen(true)}
     />
   ) : null;
@@ -277,4 +277,4 @@ import { NoData } from "@/components/shared/NoData";
 - Prefer **clear code over clever code**
 - Every technical decision must be justifiable
 - Avoid logic and style duplication
-- Ensure consistency across the entire monorepo
+- Ensure consistency across the entire codebase

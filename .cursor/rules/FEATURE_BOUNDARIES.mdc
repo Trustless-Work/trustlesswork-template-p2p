@@ -1,45 +1,50 @@
 ---
-description: Límites entre features — sin imports de implementación cruzada
+description: Feature boundaries — no cross-feature implementation imports
 alwaysApply: true
 ---
 
 # Feature boundaries
 
-`features/A` **no** importa UI/hooks/services de `features/B`.
+`features/A` does **not** import UI, hooks or services from `features/B`.
+Slices: `auth`, `offers`, `orders`, `custody`, `disputes` (`docs/architecture.md` §4).
 
-## Permitido
+## Allowed
 
-- Types compartidos vía `@/types`
-- Composición en **router / layout / settings shell**: importar **una** vista pública de otro feature (p. ej. `OrganizationSettingsView`)
-- Providers en `src/providers/` que orquestan features
+- Shared types via `@/types`.
+- Pure business rules via `@/domain` (state machine, guards). Only `src/domain/` knows the §5 table.
+- Composition in **routes / layouts**: import **one** public view from each feature
+  (e.g. the order page composes `OrderDetailView` from `orders` and `CustodyPanelView` from `custody`).
+- Providers in `src/providers/` that orchestrate features.
 
-## Prohibido
+## Forbidden
 
 ```typescript
-// ❌ BAD — settings importa piezas internas de organizations
-import { MembersSection } from "@/features/organizations/ui/MembersSection";
-import { OrganizationDetailsCard } from "@/features/organizations/ui/OrganizationDetailsCard";
+// ❌ BAD — orders reaches into custody internals
+import { useFundEscrow } from "@/features/custody/hooks/useFundEscrow";
+import { EscrowBalanceCard } from "@/features/custody/ui/EscrowBalanceCard";
 
-// ✅ GOOD — una vista owned por organizations
-import { OrganizationSettingsView } from "@/features/organizations/ui/OrganizationSettingsView";
+// ✅ GOOD — the route composes one public view per feature
+import { OrderDetailView } from "@/features/orders/views/OrderDetailView";
+import { CustodyPanelView } from "@/features/custody/views/CustodyPanelView";
 ```
 
 ```typescript
-// ❌ BAD — shared UI importa hooks de feature
-import { useSignOut } from "@/features/auth/hooks/useSignOut"; // en components/ui/*
+// ❌ BAD — a feature re-implements the transition table
+const canCancel = order.state === "CREATED" || order.state === "IN_CUSTODY";
 
-// Preferir: callback props, o mover el componente al feature / a un shell del dashboard
+// ✅ GOOD
+import { canTransition } from "@/domain/order-state-machine";
 ```
 
 ```typescript
-// ❌ BAD — lib de infra importa feature
-import { clearClientAuthState } from "@/features/auth/lib/logout-client"; // en lib/http.ts
+// ❌ BAD — shared UI or infra imports a feature
+import { useSignOut } from "@/features/auth/hooks/useSignOut"; // inside components/ui/*
 
-// Si hace falta: extraer a src/lib/auth-client.ts o inyectar callback
+// Prefer callback props, or move the component into the feature / a layout shell
 ```
 
 ## Checklist
 
-- [ ] ¿Este import cruza features? → extraer shared o vista pública
-- [ ] ¿`components/` depende de `features/`? → invertir dependencia
-- [ ] ¿Nuevo tipo usado por 2+ features? → `src/types/`
+- [ ] Does this import cross features? → extract to `@/types`, `@/domain`, or a public view
+- [ ] Does `components/` or `lib/` depend on `features/`? → invert the dependency
+- [ ] New type used by 2+ features? → `src/types/`

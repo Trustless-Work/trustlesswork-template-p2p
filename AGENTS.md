@@ -19,45 +19,33 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 # AGENTS.md — Canonical Agent Contract
 
 Single source of truth for **every** coding agent in this repo (Claude Code, Cursor,
-Cline, Copilot, Codex, Gemini…). Agent-specific files (`CLAUDE.md`,
-`.cursor/rules/`, `.clinerules/`) import or restate this file — they never contradict it.
+Copilot, Codex, Gemini…). Agent-specific files (`CLAUDE.md`, `.cursor/rules/`) import or
+restate this file — they never contradict it. Keep this file ≤ ~120 lines; detail lives in `docs/`.
 
-> Keep this file short. If it grows past ~120 lines, move detail into `docs/`.
+## 1. Project & Domain
 
-## 1. Project
-
-- **Name:** `trustlesswork-template-p2p`
-- **Purpose:** P2P application template built on Trustless Work escrows.
-- **Stack:** TypeScript, Next.js 16 (App Router), React 19, Tailwind CSS v4,
-  shadcn/ui (Base UI), next-themes, Hugeicons. Package manager: `pnpm`.
-- **Run:** `pnpm dev` · **Test:** none configured yet · **Lint:** `pnpm lint` ·
-  **Typecheck:** `pnpm typecheck` · **Build:** `pnpm build` · **Format:** `pnpm format`
+- **Name:** `trustlesswork-template-p2p` — P2P exchange template where the seller's asset sits
+  in a Trustless Work escrow (Stellar) while the buyer pays the seller off-platform.
+- **Stack:** TypeScript, Next.js 16 (App Router), React 19, Tailwind CSS v4, shadcn/ui (Base UI),
+  next-themes, Hugeicons, `pnpm`. Planned (F-00): Vitest, TanStack Query, Zod, React Hook Form.
+- **Commands:** `pnpm dev` · **Test:** none yet (OD-T06) · `pnpm lint` · `pnpm typecheck` · `pnpm build` · `pnpm format`
+- **Domain (canonical):** [`docs/business-context.md`](docs/business-context.md) — contradicting any
+  `BR-xx` rule is wrong; the §5 state table is closed. Scope & order: [`docs/feature-map.md`](docs/feature-map.md).
+  Open questions: [`docs/decisions.md`](docs/decisions.md) — never guess an `OD-*`; mark
+  `[NEEDS CLARIFICATION: OD-xx]` and ask. Index & precedence: [`docs/README.md`](docs/README.md).
+- **Actions & custody:** who may do what — [`docs/domain-model.md`](docs/domain-model.md); escrow
+  roles, signers, webhooks — [`docs/escrow-integration.md`](docs/escrow-integration.md); Trustless
+  Work v2 facts — [`docs/trustless-work.md`](docs/trustless-work.md). TW API key is server-only.
 
 ## 2. Workflow — Spec-Driven Development (non-negotiable)
 
 Never jump straight to code. Follow [GitHub Spec Kit](https://github.com/github/spec-kit):
+`/speckit.constitution` → `/speckit.specify` → `/speckit.clarify` → `/speckit.plan` →
+`/speckit.tasks` → `/speckit.analyze` → `/speckit.implement` (`/speckit.converge` for existing code).
 
-```
-constitution → specify → [clarify] → plan → tasks → [analyze] → implement
-```
-
-| Step                    | Command                  | Output                              |
-| ----------------------- | ------------------------ | ----------------------------------- |
-| Principles (once)       | `/speckit.constitution`  | `.specify/memory/constitution.md`   |
-| What & why              | `/speckit.specify`       | `specs/<n>-<slug>/spec.md`          |
-| De-risk ambiguity       | `/speckit.clarify`       | updated `spec.md`                   |
-| How                     | `/speckit.plan`          | `plan.md`, `research.md`, contracts |
-| Break down              | `/speckit.tasks`         | `tasks.md`                          |
-| Consistency check       | `/speckit.analyze`       | report (no writes)                  |
-| Build                   | `/speckit.implement`     | code + tests                        |
-| Adopt existing codebase | `/speckit.converge`      | gap tasks appended                  |
-
-Rules:
-
-- One feature = one branch = one `specs/<n>-<slug>/` directory.
-- The spec describes **what and why**, never *how*. Implementation detail lives in `plan.md`.
-- Any `[NEEDS CLARIFICATION]` marker blocks `/speckit.plan`. Resolve it first.
-- Scope changes go back to the spec — do not silently widen the work.
+- One feature = one branch (`<n>-<slug>`) = one `specs/<n>-<slug>/` directory.
+- `spec.md` states **what and why**, never *how*; implementation detail lives in `plan.md`.
+- Any `[NEEDS CLARIFICATION]` marker blocks `/speckit.plan`. Scope changes go back to `spec.md`.
 
 ## 3. Behavior — Karpathy principles
 
@@ -70,61 +58,45 @@ Expanded in [CLAUDE.md](CLAUDE.md) and [.cursor/rules/karpathy.mdc](.cursor/rule
 
 ## 4. Verification (definition of done)
 
-A task is done only when a **real command** proves it — never "should work".
-
-- Run `pnpm lint`, `pnpm typecheck` and `pnpm build` (plus tests once a runner exists)
-  and paste the actual result.
+- Run `pnpm lint`, `pnpm typecheck` and `pnpm build` (plus tests once configured) and read the output.
 - New behavior ships with a test that fails without the change.
 - If verification is impossible, say so explicitly instead of implying success.
 
 ## 5. Token discipline
 
-- **Shell output → use [RTK](https://github.com/rtk-ai/rtk)** whenever an equivalent exists:
-  `rtk ls`, `rtk read`, `rtk grep`, `rtk find`, `rtk git status`, `rtk git diff`,
-  `rtk test`, `rtk lint`, `rtk err`. 60–90% fewer tokens, same information.
-- **Prose → [Caveman](https://github.com/JuliusBrussee/caveman) `full` by default.** Dense,
-  telegraphic answers. No preamble, no recap, no "great question".
-- Read the narrowest slice of a file that answers the question; avoid whole-file dumps.
+- **Shell → [RTK](https://github.com/rtk-ai/rtk)** when available: `rtk ls`, `rtk read`, `rtk grep`,
+  `rtk find`, `rtk git status`, `rtk git diff`, `rtk test`, `rtk lint`, `rtk err`.
+- **Prose → [Caveman](https://github.com/JuliusBrussee/caveman) `full`:** dense, telegraphic, no filler.
+- Read the narrowest slice of a file that answers the question.
 
 ## 6. Security
 
-- **Never** hardcode or commit secrets: API keys, tokens, passwords, private keys, `.env`.
-- `.env.example` is committed (keys only, dummy values). `.env*` is gitignored.
-- Secrets come from the environment or a secret manager at runtime.
-- Never print, log, or echo a secret's value — not even truncated.
+- **Never** hardcode, commit, print or log secrets (`API keys`, tokens, private keys, `.env`).
+- `.env.example` holds key names + dummy values; `.env*` is gitignored; secrets load at runtime.
 - Never disable auth, TLS verification, or security checks "to make it work".
 
 ## 7. Git
 
-- [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): subject`
-  (`feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `perf`, `build`, `ci`).
-  Imperative mood, ≤72 chars, `!` or `BREAKING CHANGE:` for breaks.
-- Branch per feature: `<n>-<slug>` (created by `/speckit.specify`).
+- [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): subject`, imperative, ≤72 chars.
 - Never commit, push, or open a PR unless asked. Never force-push shared branches.
 
 ## 8. Extra skills
 
-Only when a task genuinely needs a specialized capability, pick from the curated
-collection at <https://github.com/VoltAgent/awesome-agent-skills> and install **only**
-what is needed. Unused skills are pure context tax. Record every addition in §9.
+Install from <https://github.com/VoltAgent/awesome-agent-skills> **only** when a task genuinely needs
+it; unused skills are pure context tax. Record additions in §9.
 
 ## 9. Repo map
 
+Current code at root moves to `src/` in F-00 (RD-02; target layout in [`docs/architecture.md`](docs/architecture.md) §4–§5).
+
 ```
-app/             Next.js App Router (routes, layout, globals.css)
-components/      React components; components/ui/ = shadcn/ui
-lib/             Shared utilities
-hooks/           React hooks
-public/          Static assets
-.specify/        Spec Kit: constitution, templates, scripts, workflows
-.claude/         Claude Code: speckit skills + /speckit.* command aliases
-.cursor/         Cursor rules (Karpathy + SDD workflow) + speckit skills
-.clinerules/     Cline rules + speckit workflows
-specs/           One directory per feature (created by /speckit.specify)
-scripts/         setup.sh / setup.ps1 — idempotent toolchain bootstrap
-docs/            Extended documentation (TEMPLATE_USAGE.md)
-AGENTS.md        This file — canonical contract
-CLAUDE.md        Claude Code entry point (imports this file)
+app/ components/ lib/ hooks/  App Router, UI (components/ui = shadcn), utils, hooks → src/*
+public/                       Static assets (logos, icon)
+docs/                         Domain, architecture, decisions, brandbook (docs/README.md)
+specs/ .specify/              Per-feature specs + Spec Kit constitution/templates/scripts
+.claude/ .cursor/ .agents/    Agent skills, commands, and project rules
+scripts/                      setup.sh / setup.ps1 — idempotent toolchain bootstrap
+AGENTS.md  CLAUDE.md          Canonical contract + Claude Code entry point
 ```
 
-Extra skills installed: none.
+Extra skills installed: `.agents/skills/` (pending §8 audit).

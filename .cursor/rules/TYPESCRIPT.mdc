@@ -6,7 +6,7 @@ alwaysApply: true
 
 # TypeScript — Strict & Advanced Types
 
-Follow `.agents/skills/typescript-advanced-types` (and `references/details.md` for advanced patterns) when designing or refactoring types.
+Where shared types live: [`SHARED_TYPES.mdc`](SHARED_TYPES.mdc).
 
 ---
 

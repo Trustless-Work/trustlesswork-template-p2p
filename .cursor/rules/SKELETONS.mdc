@@ -78,7 +78,7 @@ Before merging skeleton work:
 ## Example (dual layout)
 
 ```tsx
-const MembersTableSkeleton = () => (
+const OffersTableSkeleton = () => (
   <>
     <div className="flex flex-col gap-3 md:hidden">
       {Array.from({ length: 3 }).map((_, index) => (
@@ -101,7 +101,7 @@ const MembersTableSkeleton = () => (
     </div>
     <div className="hidden md:block">
       <Table>
-        <TableHeader>{/* same columns as MembersTable */}</TableHeader>
+        <TableHeader>{/* same columns as OffersTable */}</TableHeader>
         <TableBody>
           {Array.from({ length: 5 }).map((_, index) => (
             <TableRow key={index}>
