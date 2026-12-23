@@ -84,7 +84,7 @@ sequenceDiagram
 src/
 ├── app/                  # Routes only: compose feature views, no business logic
 │   ├── page.tsx          # F-08 landing: static, no wallet provider
-│   ├── (wallet)/         # Layout with CavosProvider
+│   ├── (wallet)/         # Layout with CavosProvider; its pages are `noindex`
 │   │   ├── (auth)/       # /login, /signup
 │   │   └── (app)/        # Session required: market, orders, dashboard, profile, arbiter
 │   └── api/              # Route handlers (BFF): session, permissions, domain call

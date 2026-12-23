@@ -12,6 +12,7 @@ CI runs `pnpm test` and `pnpm test:db` **before** the build.
 
 A test that needs PostgreSQL is `*.db.test.ts` and runs with `pnpm test:db`, on its own database
 (`p2p_test`). Create its records with `src/lib/db/testing/records.ts`.
+A test that needs the network is `*.external.test.ts` and runs with `pnpm test:links`.
 
 ## Where tests live
 

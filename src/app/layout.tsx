@@ -3,11 +3,20 @@ import { Archivo, IBM_Plex_Mono } from "next/font/google"
 
 import "./globals.css"
 import { ThemeProvider } from "@/providers/theme-provider"
+import { clientEnv } from "@/lib/env"
 import { cn } from "@/lib/utils";
 
+const title = "Trustless Work P2P Template"
+const description =
+  "A Next.js template for a P2P exchange: the seller's USDC waits in a Trustless Work escrow while the buyer pays directly. Testnet only."
+
 export const metadata: Metadata = {
-  title: "Trustless Work",
+  metadataBase: new URL(clientEnv.app.url),
+  title,
+  description,
   icons: { icon: "/icon.png" },
+  openGraph: { type: "website", siteName: title, title, description },
+  twitter: { card: "summary_large_image" },
 }
 
 const fontSans = Archivo({

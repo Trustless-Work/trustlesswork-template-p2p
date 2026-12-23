@@ -99,7 +99,8 @@ screen is described in [App flow](docs/product/app-flow.md).
 | Part | Status |
 | --- | --- |
 | Local environment with Docker: app, database and file storage | ✅ Works |
-| Home, sign-in and sign-up screens, light and dark theme | ✅ Visual only: the forms do not sign anyone in yet |
+| Landing page, light and dark theme | ✅ Works |
+| Sign-in and sign-up screens | ✅ Visual only: the forms do not sign anyone in yet |
 | Database: tables, history that cannot be edited, audit log, encryption of personal data | ✅ Ready, no feature uses it yet |
 | Business rules and technical plan | ✅ Written in [`docs/`](docs/README.md) |
 | Sign-in, wallets, offers, orders, escrow, disputes, dashboard | 🚧 Not built yet |
@@ -125,14 +126,12 @@ cd trustlesswork-template-p2p
 **2. Create your environment file**
 
 ```bash
-cp .env.example .env
+sed "s|^DATA_ENCRYPTION_KEY=.*|DATA_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env.example > .env
 ```
 
-Open `.env` and set `DATA_ENCRYPTION_KEY` to the output of this command. Leave the rest as it is.
-
-```bash
-openssl rand -base64 32
-```
+It copies `.env.example` and fills in `DATA_ENCRYPTION_KEY` with a new key. The rest already works
+locally. Run it only once: it replaces `.env`, and data saved with the previous key cannot be read.
+On Windows, use Git Bash.
 
 **3. Start everything**
 
@@ -218,6 +217,7 @@ explained step by step in the [setup guide](docs/guides/setup.md).
 | Stop, keeping the data | `docker compose down` |
 | Stop and **delete the local database and files** | `docker compose down -v` |
 | Check the code before a commit | `docker compose exec app pnpm lint`, then the same with `pnpm typecheck`, `pnpm test` and `pnpm test:db` |
+| Check the external links of the landing page | `docker compose exec app pnpm test:links` |
 | Format the code | `docker compose exec app pnpm format` |
 | Add a package | `docker compose exec app pnpm add <package>` |
 | Install packages after a `git pull` | `docker compose restart app` |
