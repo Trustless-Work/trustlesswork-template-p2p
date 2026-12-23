@@ -8,14 +8,18 @@ How to run this template locally and deploy it.
 
 ## 1. Run the UI today
 
-Needs [Node.js](https://nodejs.org) 22.18 or newer and [pnpm](https://pnpm.io) 11.
+Needs only [Docker](https://docs.docker.com/get-started/get-docker/), running.
 
 ```bash
 git clone https://github.com/Trustless-Work/trustlesswork-template-p2p.git
 cd trustlesswork-template-p2p
-pnpm install
-pnpm dev        # http://localhost:3000
+cp .env.example .env
+docker compose up        # http://localhost:3000
 ```
+
+[`compose.yaml`](../../compose.yaml) starts the app, PostgreSQL and S3-compatible storage. The
+[README](../../README.md#run-it-locally) explains each service, the daily commands and how to run
+the app outside Docker.
 
 ## 2. Accounts you need
 
@@ -23,7 +27,6 @@ pnpm dev        # http://localhost:3000
 | --- | --- | --- |
 | [Cavos](https://cavos.xyz) | Login and wallets | An app and its `appId` |
 | [Trustless Work Backoffice](https://backoffice.trustlesswork.com) | Escrows and webhooks | An API key (testnet) |
-| [Docker](https://www.docker.com) | Local database and file storage | Installed and running |
 
 Everything runs on **Stellar Testnet**. No real money is needed.
 
@@ -44,14 +47,14 @@ Everything runs on **Stellar Testnet**. No real money is needed.
 ## 3. Full local setup
 
 ```bash
-cp .env.example .env        # then fill it in (§4)
-docker compose up -d        # PostgreSQL and S3-compatible storage
-pnpm install
-pnpm wallets:create         # creates and funds the platform wallets on testnet
-pnpm db:migrate             # applies the migrations
-pnpm dev
-pnpm jobs:dev               # in a second terminal: time limits and reconciliation
+cp .env.example .env                            # then fill it in (§4)
+docker compose up -d                            # app, PostgreSQL and storage
+docker compose exec app pnpm wallets:create     # creates and funds the platform wallets on testnet
+docker compose exec app pnpm db:migrate         # applies the migrations
+docker compose exec app pnpm jobs:dev           # keep it open: time limits and reconciliation
 ```
+
+`wallets:create`, `db:migrate` and `jobs:dev` do not exist yet: §6 says which feature adds each one.
 
 `pnpm wallets:create` prints the values for the wallet variables below. Store the admin
 secret offline: the app never needs it.
@@ -69,8 +72,11 @@ To try a dispute, sign in with a third account, copy its address from the profil
 
 ## 4. Environment variables
 
-`.env` is never committed. The app refuses to start when a required value is missing or
-invalid, and names it.
+[`.env.example`](../../.env.example) lists all of them, with working local values where possible.
+Inside Docker, `compose.yaml` replaces `DATABASE_URL` and `S3_ENDPOINT` with the service names.
+
+`.env` is never committed. From F-00 on, the app refuses to start when a required value is
+missing or invalid, and names it.
 
 | Variable | Secret | Meaning | Since |
 | --- | --- | --- | --- |
@@ -110,6 +116,8 @@ Keep using `http://localhost:3000` in the browser. Opening the app through the t
 registering that URL in Cavos too.
 
 ## 6. Commands
+
+With Docker, put `docker compose exec app` before each one.
 
 | Command | Purpose | Since |
 | --- | --- | --- |
