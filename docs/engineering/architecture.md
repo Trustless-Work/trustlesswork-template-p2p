@@ -90,7 +90,7 @@ src/
 │   └── api/              # Route handlers (BFF): session, permissions, domain call
 │       ├── cron/tick/                 # Scheduler entry, protected by CRON_SECRET
 │       └── webhooks/trustless-work/   # Public, signature-verified webhook receiver
-├── domain/               # Pure P2P rules: states, transitions, guards, money, distributions. No React, no I/O
+├── domain/               # Pure P2P rules: states, transitions, guards, money, distributions, payment methods. No React, no I/O
 ├── features/
 │   ├── landing/          # F-08
 │   ├── auth/             # F-01 identity and wallet
@@ -106,12 +106,13 @@ src/
 │   ├── ui/               # shadcn/ui primitives (generated)
 │   └── shared/           # App-wide components (Logo, NoData, links)
 ├── providers/            # Cross-feature providers (theme, query client, wallet)
-├── hooks/                # Cross-feature hooks only (useWallet)
+├── hooks/                # Cross-feature hooks only (useWallet, useWalletReadiness)
 ├── helpers/              # Pure shared helpers (*.helper.ts)
-├── server/               # Server-only use cases shared by routes, webhooks and scheduler (transitions, confirmation)
-├── lib/                  # Infrastructure: env, http client, logger, encryption, utils
+├── server/               # Server-only use cases shared by routes, webhooks and scheduler (payment accounts, transitions, confirmation)
+├── lib/                  # Infrastructure: env, http client, logger, encryption, Stellar network, utils
 │   ├── api/              # Route handler wrapper: request id, logs, errors, audit log, same origin, body
 │   ├── auth/             # Challenge, wallet signature, session (server-only)
+│   ├── schemas/          # Zod schemas shared by a form and its endpoint
 │   ├── db/               # Prisma client (schema and migrations in prisma/)
 │   ├── storage/          # S3-compatible client (OD-T18)
 │   └── trustless-work/   # Server-only escrow adapter and platform signer (OD-T10)
