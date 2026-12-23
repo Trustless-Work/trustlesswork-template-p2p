@@ -13,7 +13,11 @@ export default defineConfig({
   },
   test: {
     include: ["src/**/*.test.{ts,tsx}", "*.test.ts"],
+    exclude: ["**/node_modules/**", "**/*.db.test.ts", "**/*.external.test.ts"],
     env: {
+      // Never reached: tests that need a database are *.db.test.ts.
+      DATABASE_URL: "postgresql://unit:unit@localhost:1/unit",
+      DATA_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
       NEXT_PUBLIC_APP_URL: "http://localhost:3000",
       NEXT_PUBLIC_STELLAR_NETWORK: "testnet",
     },

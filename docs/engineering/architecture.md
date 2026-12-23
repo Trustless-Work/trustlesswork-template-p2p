@@ -6,7 +6,7 @@ Target architecture for the P2P app. Business rules come from
 [`escrow-integration.md`](escrow-integration.md) and the platform reference
 [`trustless-work.md`](../platforms/trustless-work.md). Items that depend on an open decision name it.
 
-> **Current state (2026-12-23):** code lives in `src/` since F-00 (RD-02). §4 is the target: a
+> **Current state (2026-12-23):** code lives in `src/` since F-00 (RD-02), and the database since F-09. §4 is the target: a
 > folder is created with its first file, never empty.
 
 ## 1. System context
@@ -84,13 +84,13 @@ sequenceDiagram
 src/
 ├── app/                  # Routes only: compose feature views, no business logic
 │   ├── page.tsx          # F-08 landing: static, no wallet provider
-│   ├── (wallet)/         # Layout with CavosProvider
+│   ├── (wallet)/         # Layout with CavosProvider; its pages are `noindex`
 │   │   ├── (auth)/       # /login, /signup
 │   │   └── (app)/        # Session required: market, orders, dashboard, profile, arbiter
 │   └── api/              # Route handlers (BFF): session, permissions, domain call
 │       ├── cron/tick/                 # Scheduler entry, protected by CRON_SECRET
 │       └── webhooks/trustless-work/   # Public, signature-verified webhook receiver
-├── domain/               # Pure P2P rules: states, transitions, guards, distributions. No React, no I/O
+├── domain/               # Pure P2P rules: states, transitions, guards, money, distributions. No React, no I/O
 ├── features/
 │   ├── landing/          # F-08
 │   ├── auth/             # F-01 identity and wallet
@@ -108,8 +108,9 @@ src/
 ├── hooks/                # Cross-feature hooks only
 ├── helpers/              # Pure shared helpers (*.helper.ts)
 ├── server/               # Server-only use cases shared by routes, webhooks and scheduler (transitions, confirmation)
-├── lib/                  # Infrastructure: env, http client, utils
-│   ├── db/               # Prisma client
+├── lib/                  # Infrastructure: env, http client, logger, encryption, utils
+│   ├── api/              # Route handler wrapper: request id, logs, errors, audit log
+│   ├── db/               # Prisma client (schema and migrations in prisma/)
 │   ├── storage/          # S3-compatible client (OD-T18)
 │   └── trustless-work/   # Server-only escrow adapter and platform signer (OD-T10)
 └── types/                # Shared types (@/types)

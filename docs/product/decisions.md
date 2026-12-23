@@ -56,6 +56,8 @@ _None currently open (all v1 business decisions `OD-B01`–`OD-B15` resolved on 
 | OD-T15 | **System-initiated disputes** (`BR-12` timeout, cancellations with custody) are signed by the platform wallet (`roles.platform`) with a server-held key. | 2026-12-23 |
 | RD-06 | **Provider-agnostic template:** no hosting, database, storage or auth vendor is mandatory. Only Cavos and Trustless Work are fixed. | 2026-12-23 |
 | RD-07 | **One GitHub epic per feature** of `feature-map.md`, with sub-issues. Specs stay in `specs/`; issues track the work. | 2026-12-23 |
+| RD-08 | **Actor names:** lowercase in code (`src/domain/order.ts`), uppercase in the database (`ActorRole`), translated in one place, `src/lib/db/actor-role.ts`. | 2026-12-23 |
+| RD-09 | **Rounding:** each fee is rounded down to 7 decimals and the receiver gets the remainder, as the escrow contract does; fiat amounts round to 2 decimals, half up. | 2026-12-23 |
 | OD-B14 | **Payment receipt:** the buyer may attach an image, PDF or bank reference when marking the order paid. It is optional and never proof (BR-05). Extends `OD-B07`. | 2026-12-23 |
 | OD-B15 | **Added to v1:** landing / Get Started page, basic dashboard and basic profile with payment accounts. | 2026-12-23 |
 | OD-T01 | **Identity:** Cavos hosted login (Google, GitHub, email code) creates the Stellar wallet; the app session is issued after verifying a challenge signed by that wallet. The user's identity is the wallet address. Own-identity providers (Supabase, Clerk…) are discarded: they tie the template to a vendor and break Cavos social recovery. | 2026-12-23 |

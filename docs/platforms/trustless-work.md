@@ -228,6 +228,7 @@ Source: [Getting started](https://docs.trustlesswork.com/trustless-work/v2-en/es
 | TW-FEE-2 | `platformFee`: optional percent set at deploy, paid to `roles.platform`. |
 | TW-FEE-3 | Both fees are deducted **on-chain on release and on dispute resolution**. Behavior on `withdraw-remaining-funds` is undocumented. |
 | TW-FEE-4 | Ceiling: the API rejects platform + protocol fee > 100 % (`PLATFORM_FEE_TOO_HIGH`); the contract rejects `platformFee` > 99 % (`ESCROW_PLATFORM_FEE_TOO_HIGH`). |
+| TW-FEE-5 | The contract calculates each fee as `amount × basis points / 10000` in integer units, rounded **down** separately, and the receiver gets the remainder. Read on 2026-12-23 in the public **v1** source (`Trustless-Work-Smart-Escrow`, `modules/fee/calculator.rs`). The v2 docs give the same formula without rounding and the v2 source was not found: **verify with a real release in F-04**. |
 
 ## 10. Errors to handle
 

@@ -21,11 +21,27 @@ describe("environment validation", () => {
     ["NEXT_PUBLIC_STELLAR_NETWORK", undefined],
     ["NEXT_PUBLIC_STELLAR_NETWORK", "mainnet"],
     ["NODE_ENV", "staging"],
+    ["DATABASE_URL", undefined],
+    ["DATABASE_URL", "mysql://p2p:p2p@localhost:3306/p2p"],
+    ["DATA_ENCRYPTION_KEY", undefined],
+    ["DATA_ENCRYPTION_KEY", "not base64!"],
+    ["DATA_ENCRYPTION_KEY", Buffer.alloc(16).toString("base64")],
+    ["DATA_ENCRYPTION_KEY", Buffer.alloc(33).toString("base64")],
   ])("names %s when it is %j", async (name, value) => {
     vi.stubEnv(name, value)
 
     await expect(import("./env")).rejects.toThrow(name)
   })
+})
+
+it("never shows the value of an invalid secret", async () => {
+  vi.stubEnv("DATABASE_URL", "mysql://admin:hunter2@db/p2p")
+  vi.stubEnv("DATA_ENCRYPTION_KEY", "c2hvcnQta2V5")
+
+  const error: unknown = await import("./env").catch((cause) => cause)
+
+  expect(String(error)).toContain("DATABASE_URL")
+  expect(String(error)).not.toMatch(/hunter2|c2hvcnQta2V5/)
 })
 
 describe("clientEnv", () => {
@@ -42,6 +58,8 @@ describe("serverEnv", () => {
     const { serverEnv } = await import("./server")
 
     expect(serverEnv.runtime.nodeEnv).toBe("test")
+    expect(serverEnv.database.url).toMatch(/^postgresql:/)
+    expect(serverEnv.encryption.dataKey).toHaveLength(32)
   })
 
   it("cannot be loaded where server-only code is rejected", async () => {

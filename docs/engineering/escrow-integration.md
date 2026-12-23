@@ -82,7 +82,10 @@ Built by the server from the frozen order conditions; the seller only signs it.
   (TW-FEE-3, BR-02 v1.2.0, `OD-B12`).
 - The order freezes `protocolFeePercent` and `platformFeePercent` at creation (BR-07)
   and shows both, plus the net amount, before acceptance:
-  `net = amount × (1 − (protocolFeePercent + platformFeePercent) / 100)`.
+  `net = amount − protocolFee − platformFee`.
+- Rounding (`RD-09`, `src/domain/money.ts`): each fee is rounded **down** to 7 decimals on its own
+  and the receiver gets the remainder, like the contract (TW-FEE-5). So net plus fees is always
+  exactly the amount.
 - The on-chain result is authoritative; the displayed net is an estimate that the order
   page labels as such.
 

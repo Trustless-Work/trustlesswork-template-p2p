@@ -1,0 +1,524 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────── Enums ─────────────
+
+enum OfferDirection {
+  SELL
+  BUY
+}
+
+enum OfferStatus {
+  ACTIVE
+  WITHDRAWN
+}
+
+/// Closed list: business-context.md §5. Never add a value.
+enum OrderState {
+  CREATED
+  IN_CUSTODY
+  PAYMENT_MARKED
+  IN_DISPUTE
+  COMPLETED
+  CANCELLED
+}
+
+enum ActorRole {
+  BUYER
+  SELLER
+  ARBITER
+  PLATFORM
+}
+
+/// Accepted work that still has on-chain steps to finish. Not a state.
+enum SettlementIntent {
+  BUYER_CANCELLATION
+  SELLER_CANCELLATION
+  DEPOSIT_TIMEOUT
+  PAYMENT_TIMEOUT
+}
+
+enum TransitionReason {
+  OFFER_ACCEPTED
+  DEPOSIT_VERIFIED
+  PAYMENT_NOTICE
+  SELLER_CONFIRMATION
+  BUYER_CANCELLATION
+  SELLER_CANCELLATION
+  DEPOSIT_TIMEOUT
+  PAYMENT_TIMEOUT
+  CONFIRMATION_TIMEOUT
+  PARTY_DISPUTE
+  ARBITER_FOR_BUYER
+  ARBITER_FOR_SELLER
+}
+
+enum EscrowAction {
+  DEPLOY
+  FUND
+  MARK_PAID
+  APPROVE_AND_RELEASE
+  DISPUTE
+  RESOLVE_DISPUTE
+  WITHDRAW_EXCESS
+}
+
+enum EscrowTxStatus {
+  BUILT
+  SUBMITTED
+  CONFIRMED
+  FAILED
+  EXPIRED
+}
+
+enum WebhookStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
+enum MoneyMovementKind {
+  DEPOSIT
+  PAYOUT_TO_BUYER
+  RETURN_TO_SELLER
+  EXCESS_TO_SELLER
+  PROTOCOL_FEE
+  PLATFORM_FEE
+}
+
+enum DisputeReason {
+  PARTY_DISPUTE
+  CONFIRMATION_TIMEOUT
+}
+
+enum DisputeDecision {
+  BUYER
+  SELLER
+}
+
+enum EvidenceContext {
+  PAYMENT_RECEIPT
+  DISPUTE
+}
+
+enum EvidenceKind {
+  FILE
+  BANK_REFERENCE
+  NOTE
+}
+
+enum AuditOutcome {
+  SUCCESS
+  REJECTED
+  ERROR
+}
+
+// ───────────── Identity (F-01, F-11) ─────────────
+
+/// One user = one Stellar address proven by signature.
+model User {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  walletAddress String   @unique @db.VarChar(56)
+  displayName   String?  @db.VarChar(40)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+
+  sessions        Session[]
+  paymentAccounts PaymentAccount[]
+  offers          Offer[]
+  ordersAsBuyer   Order[]                   @relation("OrderBuyer")
+  ordersAsSeller  Order[]                   @relation("OrderSeller")
+  transitions     OrderTransition[]
+  escrowTxs       EscrowTransaction[]
+  messages        ChatMessage[]
+  evidence        Evidence[]
+  declarations    CancellationDeclaration[]
+  disputesOpened  Dispute[]                 @relation("DisputeOpener")
+  disputesDecided Dispute[]                 @relation("DisputeDecider")
+  auditLogs       AuditLog[]
+}
+
+/// Single-use sign-in nonce.
+model AuthChallenge {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  walletAddress String    @db.VarChar(56)
+  message       String
+  expiresAt     DateTime  @db.Timestamptz(3)
+  consumedAt    DateTime? @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([walletAddress, createdAt])
+  @@index([expiresAt])
+}
+
+model Session {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  /// SHA-256 of the cookie token. The token itself is never stored.
+  tokenHash String    @unique @db.Char(64)
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Where a seller receives fiat. Details are encrypted.
+model PaymentAccount {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  userId            String    @db.Uuid
+  methodCode        String    @db.VarChar(32)
+  fiatCurrency      String    @db.Char(3)
+  label             String    @db.VarChar(40)
+  detailsCiphertext String
+  archivedAt        DateTime? @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  offerPaymentMethods OfferPaymentMethod[]
+
+  @@index([userId, archivedAt])
+}
+
+// ───────────── Offers (F-02) ─────────────
+
+model Offer {
+  id                   String         @id @default(uuid(7)) @db.Uuid
+  authorId             String         @db.Uuid
+  direction            OfferDirection
+  status               OfferStatus    @default(ACTIVE)
+  assetCode            String         @db.VarChar(12)
+  assetIssuer          String         @db.VarChar(56)
+  fiatCurrency         String         @db.Char(3)
+  /// Fiat units per 1 asset unit.
+  price                Decimal        @db.Decimal(20, 6)
+  minAmount            Decimal        @db.Decimal(20, 7)
+  maxAmount            Decimal        @db.Decimal(20, 7)
+  totalAmount          Decimal        @db.Decimal(20, 7)
+  availableAmount      Decimal        @db.Decimal(20, 7)
+  paymentWindowMinutes Int
+  withdrawnAt          DateTime?      @db.Timestamptz(3)
+  createdAt            DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime       @updatedAt @db.Timestamptz(3)
+
+  author         User                 @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  paymentMethods OfferPaymentMethod[]
+  orders         Order[]
+
+  @@index([status, direction, fiatCurrency, createdAt])
+  @@index([authorId, createdAt])
+}
+
+model OfferPaymentMethod {
+  offerId          String  @db.Uuid
+  methodCode       String  @db.VarChar(32)
+  /// Required for SELL offers (the author is the seller); null for BUY offers.
+  paymentAccountId String? @db.Uuid
+
+  offer          Offer           @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  paymentAccount PaymentAccount? @relation(fields: [paymentAccountId], references: [id], onDelete: Restrict)
+
+  @@id([offerId, methodCode])
+  @@index([paymentAccountId])
+}
+
+// ───────────── Orders (F-03) ─────────────
+
+/// Conditions are frozen at creation (BR-07); only the operational block changes.
+model Order {
+  id       String @id @default(uuid(7)) @db.Uuid
+  offerId  String @db.Uuid
+  buyerId  String @db.Uuid
+  sellerId String @db.Uuid
+
+  // Frozen conditions
+  buyerAddress             String  @db.VarChar(56)
+  sellerAddress            String  @db.VarChar(56)
+  assetCode                String  @db.VarChar(12)
+  assetIssuer              String  @db.VarChar(56)
+  assetAmount              Decimal @db.Decimal(20, 7)
+  fiatCurrency             String  @db.Char(3)
+  fiatAmount               Decimal @db.Decimal(20, 2)
+  price                    Decimal @db.Decimal(20, 6)
+  paymentMethodCode        String  @db.VarChar(32)
+  paymentDetailsCiphertext String
+  protocolFeePercent       Decimal @db.Decimal(5, 2)
+  platformFeePercent       Decimal @db.Decimal(5, 2)
+  estimatedNetAmount       Decimal @db.Decimal(20, 7)
+  paymentWindowMinutes     Int
+
+  // Operational
+  state                  OrderState        @default(CREATED)
+  version                Int               @default(0)
+  settlementIntent       SettlementIntent?
+  settlementIntentAt     DateTime?         @db.Timestamptz(3)
+  depositDeadlineAt      DateTime          @db.Timestamptz(3)
+  paymentDeadlineAt      DateTime?         @db.Timestamptz(3)
+  confirmationDeadlineAt DateTime?         @db.Timestamptz(3)
+  closedAt               DateTime?         @db.Timestamptz(3)
+  createdAt              DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime          @updatedAt @db.Timestamptz(3)
+
+  offer                   Offer                    @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  buyer                   User                     @relation("OrderBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  seller                  User                     @relation("OrderSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  transitions             OrderTransition[]
+  escrow                  Escrow?
+  escrowTransactions      EscrowTransaction[]
+  moneyMovements          MoneyMovement[]
+  webhookEvents           WebhookEvent[]
+  messages                ChatMessage[]
+  evidence                Evidence[]
+  dispute                 Dispute?
+  cancellationDeclaration CancellationDeclaration?
+
+  @@index([buyerId, state, createdAt])
+  @@index([sellerId, state, createdAt])
+  @@index([offerId])
+  @@index([state, depositDeadlineAt])
+  @@index([state, paymentDeadlineAt])
+  @@index([state, confirmationDeadlineAt])
+}
+
+/// Append-only (BR-16). Written in the same DB transaction as Order.state.
+model OrderTransition {
+  id                  String           @id @default(uuid(7)) @db.Uuid
+  orderId             String           @db.Uuid
+  /// Equals Order.version after the change.
+  sequence            Int
+  fromState           OrderState?
+  toState             OrderState
+  actorRole           ActorRole
+  /// Null only when actorRole is PLATFORM.
+  actorId             String?          @db.Uuid
+  reason              TransitionReason
+  escrowTransactionId String?          @db.Uuid
+  requestId           String           @db.VarChar(64)
+  createdAt           DateTime         @default(now()) @db.Timestamptz(3)
+
+  order             Order              @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  actor             User?              @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  escrowTransaction EscrowTransaction? @relation(fields: [escrowTransactionId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, sequence])
+  @@index([actorId])
+  @@index([escrowTransactionId])
+}
+
+// ───────────── Custody (F-04, F-13) ─────────────
+
+/// Reference to a Trustless Work escrow. Balance, roles, milestones and flags are
+/// NOT stored: they are fetched from Trustless Work by contractId.
+model Escrow {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  orderId         String   @unique @db.Uuid
+  contractId      String   @unique @db.VarChar(56)
+  network         String   @db.VarChar(16)
+  type            String   @default("single-release") @db.VarChar(16)
+  contractVersion String   @default("v2") @db.VarChar(8)
+  deployTxHash    String   @unique @db.Char(64)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  order          Order               @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  transactions   EscrowTransaction[]
+  moneyMovements MoneyMovement[]
+}
+
+/// Every escrow transaction the server built, whoever signs it.
+model EscrowTransaction {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  orderId       String         @db.Uuid
+  escrowId      String?        @db.Uuid
+  /// Known at build time, before the Escrow row exists (deploy).
+  contractId    String?        @db.VarChar(56)
+  action        EscrowAction
+  status        EscrowTxStatus @default(BUILT)
+  signerRole    ActorRole
+  signerAddress String         @db.VarChar(56)
+  requestedById String?        @db.Uuid
+  txHash        String         @unique @db.Char(64)
+  /// Cleared when the transaction reaches a final status.
+  unsignedXdr   String?
+  ledgerSeq     BigInt?
+  errorCode     String?        @db.VarChar(80)
+  twTraceId     String?        @db.VarChar(80)
+  requestId     String         @db.VarChar(64)
+  builtAt       DateTime       @default(now()) @db.Timestamptz(3)
+  expiresAt     DateTime       @db.Timestamptz(3)
+  submittedAt   DateTime?      @db.Timestamptz(3)
+  confirmedAt   DateTime?      @db.Timestamptz(3)
+  failedAt      DateTime?      @db.Timestamptz(3)
+
+  order       Order             @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  escrow      Escrow?           @relation(fields: [escrowId], references: [id], onDelete: Restrict)
+  requestedBy User?             @relation(fields: [requestedById], references: [id], onDelete: Restrict)
+  transitions OrderTransition[]
+
+  @@index([orderId, builtAt])
+  @@index([status, submittedAt])
+  @@index([escrowId])
+}
+
+/// Webhook inbox: envelope only. `data.escrow` is never persisted.
+model WebhookEvent {
+  /// Envelope id from Trustless Work: the deduplication key.
+  id          String        @id @db.VarChar(80)
+  type        String        @db.VarChar(64)
+  network     String        @db.VarChar(16)
+  contractId  String?       @db.VarChar(56)
+  orderId     String?       @db.Uuid
+  txHash      String?       @db.Char(64)
+  ledgerSeq   BigInt?
+  txIndex     Int?
+  eventIndex  Int?
+  occurredAt  DateTime      @db.Timestamptz(3)
+  receivedAt  DateTime      @default(now()) @db.Timestamptz(3)
+  status      WebhookStatus @default(RECEIVED)
+  attempts    Int           @default(0)
+  processedAt DateTime?     @db.Timestamptz(3)
+  lastError   String?       @db.VarChar(200)
+
+  order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([status, receivedAt])
+  @@index([contractId, ledgerSeq])
+  @@index([orderId])
+}
+
+/// Append-only ledger of confirmed on-chain movements.
+model MoneyMovement {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  orderId     String            @db.Uuid
+  escrowId    String            @db.Uuid
+  kind        MoneyMovementKind
+  amount      Decimal           @db.Decimal(20, 7)
+  assetCode   String            @db.VarChar(12)
+  assetIssuer String            @db.VarChar(56)
+  fromAddress String            @db.VarChar(56)
+  toAddress   String            @db.VarChar(56)
+  txHash      String            @db.Char(64)
+  ledgerSeq   BigInt
+  occurredAt  DateTime          @db.Timestamptz(3)
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  escrow Escrow @relation(fields: [escrowId], references: [id], onDelete: Restrict)
+
+  @@unique([txHash, kind])
+  @@index([orderId, occurredAt])
+  @@index([escrowId])
+}
+
+// ───────────── Payment, cancellation, disputes (F-05, F-06, F-07) ─────────────
+
+model ChatMessage {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  orderId   String   @db.Uuid
+  authorId  String   @db.Uuid
+  body      String   @db.VarChar(1000)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  order  Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  author User  @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, createdAt])
+  @@index([authorId])
+}
+
+model CancellationDeclaration {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  orderId     String   @unique @db.Uuid
+  buyerId     String   @db.Uuid
+  textVersion String   @db.VarChar(16)
+  declaredAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  buyer User  @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+
+  @@index([buyerId])
+}
+
+model Dispute {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  orderId      String           @unique @db.Uuid
+  reason       DisputeReason
+  openedByRole ActorRole
+  /// Null when the platform opened it (confirmation timeout).
+  openedById   String?          @db.Uuid
+  openedAt     DateTime         @default(now()) @db.Timestamptz(3)
+  slaAlertedAt DateTime?        @db.Timestamptz(3)
+  decision     DisputeDecision?
+  decisionNote String?          @db.VarChar(1000)
+  decidedById  String?          @db.Uuid
+  decidedAt    DateTime?        @db.Timestamptz(3)
+
+  order     Order      @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  openedBy  User?      @relation("DisputeOpener", fields: [openedById], references: [id], onDelete: Restrict)
+  decidedBy User?      @relation("DisputeDecider", fields: [decidedById], references: [id], onDelete: Restrict)
+  evidence  Evidence[]
+
+  @@index([decidedAt, openedAt])
+  @@index([openedById])
+  @@index([decidedById])
+}
+
+/// Append-only. Files live in object storage; this row proves what was submitted.
+model Evidence {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  orderId        String          @db.Uuid
+  disputeId      String?         @db.Uuid
+  submittedById  String          @db.Uuid
+  context        EvidenceContext
+  kind           EvidenceKind
+  /// BANK_REFERENCE and NOTE only, encrypted.
+  textCiphertext String?
+  /// FILE only.
+  storageKey     String?         @unique @db.VarChar(200)
+  fileName       String?         @db.VarChar(120)
+  mimeType       String?         @db.VarChar(40)
+  sizeBytes      Int?
+  sha256         String?         @db.Char(64)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  dispute     Dispute? @relation(fields: [disputeId], references: [id], onDelete: Restrict)
+  submittedBy User     @relation(fields: [submittedById], references: [id], onDelete: Restrict)
+
+  @@index([orderId, createdAt])
+  @@index([disputeId])
+  @@index([submittedById])
+}
+
+// ───────────── Audit (F-09) ─────────────
+
+/// Append-only log of every mutating request, including rejected ones.
+model AuditLog {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  requestId  String       @db.VarChar(64)
+  actorRole  ActorRole?
+  actorId    String?      @db.Uuid
+  action     String       @db.VarChar(64)
+  entityType String       @db.VarChar(32)
+  entityId   String?      @db.VarChar(80)
+  outcome    AuditOutcome
+  errorCode  String?      @db.VarChar(80)
+  metadata   Json?
+  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([requestId])
+}
