@@ -1,0 +1,10 @@
+---
+description: Design system — regirse estrictamente por el brandbook
+alwaysApply: true
+---
+
+# Design system
+
+Toda UI (páginas, componentes, emails, reportes, gráficos) debe regirse **estrictamente** por [`docs/brandbook.md`](../../docs/brandbook.md).
+
+No inventar paletas, tipografías, radios, sombras, gradientes ni patrones visuales fuera de ese documento. Si hay conflicto con otra rule o skill, **gana el brandbook**.
