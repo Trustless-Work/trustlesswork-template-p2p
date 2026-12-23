@@ -7,7 +7,7 @@
 ## Summary
 
 Create the PostgreSQL schema with its guarantees, one server-only client, database tests, a request wrapper that
-logs and audits, and field encryption. No route, screen or business query. Tracks epic #8 and sub-issues #9–#14.
+logs and audits, and field encryption. No route, screen or business query. Tracks epic #8 and sub-issues #9–#15. Money (#15) is a pure module in `src/domain/money.ts`.
 
 ## Technical Context
 
@@ -69,6 +69,7 @@ src/
     ├── db/                                     # index.ts (client), actor-role.ts, testing/
     ├── api/                                    # with-request.ts, api-error.ts, audit-log.ts
     ├── logger.ts  redact.ts  encryption.ts
+# and src/domain/money.ts                       # amounts, fees, parsing and formatting
 ```
 
 **Structure Decision**: infrastructure, so `src/lib/` (`docs/engineering/architecture.md` §4). `src/server/` waits

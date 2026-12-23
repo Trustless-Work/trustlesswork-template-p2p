@@ -90,7 +90,7 @@ src/
 │   └── api/              # Route handlers (BFF): session, permissions, domain call
 │       ├── cron/tick/                 # Scheduler entry, protected by CRON_SECRET
 │       └── webhooks/trustless-work/   # Public, signature-verified webhook receiver
-├── domain/               # Pure P2P rules: states, transitions, guards, distributions. No React, no I/O
+├── domain/               # Pure P2P rules: states, transitions, guards, money, distributions. No React, no I/O
 ├── features/
 │   ├── landing/          # F-08
 │   ├── auth/             # F-01 identity and wallet

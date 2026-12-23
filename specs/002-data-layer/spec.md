@@ -4,9 +4,9 @@
 
 **Created**: 2026-12-23
 
-**Status**: Implemented
+**Status**: Implemented (#15 added after #9–#14)
 
-**Input**: Epic #8 "[Epic F-09] Data layer and traceability" and its sub-issues #9–#14: "Create the database and the tools that make every action and every movement of money traceable."
+**Input**: Epic #8 "[Epic F-09] Data layer and traceability" and its sub-issues #9–#15: "Create the database and the tools that make every action and every movement of money traceable."
 
 ## Clarifications
 
@@ -92,7 +92,25 @@ A seller's bank details and the notes of a dispute cannot be read by someone who
 3. **Given** the same text protected twice, **When** both results are compared, **Then** they differ.
 4. **Given** a key of the wrong size, **When** the app starts or builds, **Then** it stops and names the setting without showing its value.
 
+### User Story 5 - Exact amounts and fees (Priority: P2)
+
+A buyer and a seller see, before accepting, the same amounts and fees that the escrow will apply later.
+
+**Why this priority**: no screen shows amounts yet; offers (F-02) and orders (F-03) need it.
+
+**Independent Test**: calculate known orders and compare every digit.
+
+**Acceptance Scenarios**:
+
+1. **Given** an order of 100 USDC with fees of 0.3 % and 1 %, **When** it is calculated, **Then** the fees are 0.30 and 1.00 and the net is 98.70 (BR-02).
+2. **Given** any valid order, **When** it is calculated, **Then** net plus both fees equals the amount, to the smallest unit.
+3. **Given** an amount and a price, **When** the payment is calculated, **Then** it has two decimals, and an exact half goes up.
+4. **Given** a text that is not a plain amount or has too many decimals, **When** it is read, **Then** it is refused, never rounded in silence.
+
 ### Edge Cases
+
+- An order so small that a fee is under the smallest unit: that fee is zero.
+- A result too large to be stored: it is refused.
 
 - The tests run while a developer has data: they use their own database and never touch the development one.
 - The configured database is not on the developer's machine: the tests refuse to run.
@@ -120,6 +138,8 @@ A seller's bank details and the notes of a dispute cannot be read by someone who
 - **FR-014**: The system MUST protect personal text at rest so that it is confidential, tamper-evident, different each time and bound to its owner and field, with a version mark that allows a later change of method (#14).
 - **FR-015**: The database address and the encryption key MUST be validated when the app builds and starts; the key MUST be exactly 32 bytes (#10, #14).
 - **FR-016**: This feature MUST NOT add business operations, public endpoints or screens. Each feature adds its own.
+- **FR-017**: The system MUST calculate payment amounts, both fees and the estimated net without approximate arithmetic, rounding each fee down as the escrow does and giving the remainder to the receiver (#15, BR-02, `OD-B12`).
+- **FR-018**: The system MUST read and show asset amounts with at most 7 decimals and refuse any other text (#15).
 
 ### Key Entities
 
@@ -137,6 +157,7 @@ transaction, webhook event, money movement, chat message, cancellation declarati
 - **SC-004**: No sensitive value planted in a test appears in the logs, the audit log or an error response.
 - **SC-005**: 100 % of altered, moved or wrongly keyed protected values are refused.
 - **SC-006**: The fast test suite still finishes in under 10 seconds and needs no database.
+- **SC-007**: In every tested order, net plus fees equals the amount exactly.
 
 ## Assumptions
 

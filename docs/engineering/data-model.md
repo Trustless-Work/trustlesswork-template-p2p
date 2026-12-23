@@ -72,7 +72,9 @@ Route handlers get all this from `withRequest` (`src/lib/api/with-request.ts`).
 
 - Ids are UUID v7. An order id goes on-chain as `engagementId`, so it must reveal nothing.
 - Token amounts are `Decimal(20,7)` (Stellar precision), fiat `Decimal(20,2)`. **Never use
-  JavaScript floats for money.** Conversion to the numbers Trustless Work expects happens
+  JavaScript floats for money**: calculate with `src/domain/money.ts`. Pass a Prisma `Decimal` to it
+  with `.toFixed()`, because `.toString()` writes small amounts as `1e-7`. Fiat amounts round to
+  2 decimals, half up (`RD-09`). Conversion to the numbers Trustless Work expects happens
   only in the escrow adapter.
 - Times are `timestamptz` in UTC.
 - `Order.state` and `OrderTransition` are written in one database transaction, updating

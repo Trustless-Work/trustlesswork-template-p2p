@@ -22,3 +22,6 @@ a throwaway project with Prisma 7.10.1 and PostgreSQL 17. No Trustless Work or C
 | R15 | Errors are logged by name, code and stack frames, never their message | Prisma and upstream messages can repeat the arguments of the call | Redacting free text |
 | R16 | AES-256-GCM, 12-byte random IV, 16-byte tag, context as additional data, `v1.` prefix | data-model §4 and issue #14; all in Node's crypto | Database-side encryption (the key would reach the database) |
 | R17 | OpenSSL installed in `Dockerfile.dev` | `node:22-bookworm-slim` does not include it. Tested: the migration engine guesses the version and warns | Another base image |
+| R18 | Money is calculated with `BigInt` units in `src/domain/money.ts` | Exact, no dependency, and usable in the browser. `src/domain` may import only `src/types` | `decimal.js`; Prisma's `Decimal` (server only) |
+| R19 | Each fee is rounded down and the receiver gets the remainder | What the public contract source does (TW-FEE-5), so the estimate equals the payment | Rounding the net down: up to two units below what the escrow pays |
+| R20 | Payment amount: 2 decimals, half up | Usual rule for bank transfers; the documents did not define one | Half to even |
