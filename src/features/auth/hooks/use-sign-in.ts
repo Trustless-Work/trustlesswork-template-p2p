@@ -5,17 +5,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
 
 import { HOME_PATH, withReturnPath } from "@/helpers/return-path.helper"
+import { isWalletReady } from "@/helpers/wallet-readiness.helper"
 import { useWallet, type StellarWallet } from "@/hooks/use-wallet"
+import { walletReadinessOptions } from "@/hooks/use-wallet-readiness"
 import { clientEnv } from "@/lib/env"
+import type { EscrowAsset } from "@/types"
 
 import { openSession } from "../services/session.service"
-import type { EscrowAsset } from "../types/wallet-readiness"
 import {
   savePendingReturnPath,
   takePendingReturnPath,
 } from "../utils/pending-return-path"
-import { isWalletReady } from "../utils/wallet-readiness"
-import { walletReadinessOptions } from "./use-wallet-readiness"
 
 export type SocialProvider = "google" | "github"
 

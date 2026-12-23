@@ -3,8 +3,8 @@ import { http, HttpError } from "@/lib/http"
 import {
   friendbotResponseSchema,
   horizonAccountSchema,
-} from "../schemas/horizon.schema"
-import type { EscrowAsset, WalletReadiness } from "../types/wallet-readiness"
+} from "./schemas/horizon.schema"
+import type { EscrowAsset, WalletReadiness } from "@/types"
 
 const HORIZON_URL = "https://horizon-testnet.stellar.org"
 const FRIENDBOT_URL = "https://friendbot.stellar.org"

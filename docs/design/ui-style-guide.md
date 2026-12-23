@@ -129,6 +129,7 @@ Rule: **one single primary button per view.**
 - `choiceOptionVariants` in `src/components/ui/choice-option.tsx`:
   - `list`: options stacked in a list.
   - `segment`: options in horizontal segments.
+- `rounded-control`, 1 px border, at least 2.75 rem high. The chosen option has a `foreground` border.
 - Checkbox and radio: `control` border; `foreground` fill when checked.
 
 ### 5.4 Cards
@@ -177,6 +178,14 @@ Rule: **one single primary button per view.**
 
 - A list in one card, divided by 1 px lines. Each step: state (icon, never the color alone), title, one sentence, and its action or its proof (a link).
 - Only the current required step has the primary button; optional ones use `outline`.
+
+### 5.11 List of records
+
+- In one card, divided by 1 px lines. Each record: name, one secondary line, its key data in mono, and its actions in `outline`.
+- The `dashed` button to add one goes below the list.
+- Forms open in the card, not in a dialog. One at a time: the other actions are disabled while it is open.
+- An action that cannot be undone asks in the record itself: one sentence, a `secondary` button that names it, and an `outline`
+  one to keep the record, which has the focus.
 
 ---
 
@@ -296,6 +305,7 @@ These piece types apply to graphic and marketing pieces. Product screens inside 
 | Labels in mono | `src/components/ui/label.tsx`, `FieldSeparator` in `src/components/ui/field.tsx` |
 | Form parts (`Form`, `FormField`, `FormItem`, `FormLabel`, `FormControl`, `FormDescription`, `FormMessage`) on top of `Field` | `src/components/ui/form.tsx` |
 | `Card`: `card` surface, 1 px border, `rounded-card`, `shadow-card dark:shadow-none`, mono label + headline header | `src/components/ui/card.tsx` |
+| `ChoiceGroup` and `ChoiceOption` with radio: `list` and `segment` (§5.3) | `src/components/ui/choice-option.tsx` |
 | Menu (§5.8) | `src/components/ui/dropdown-menu.tsx` |
 | Notice (§5.9) | `src/components/ui/notice.tsx` |
 | `NoData`, `Skeleton` | `src/components/shared/no-data.tsx`, `src/components/ui/skeleton.tsx` |
@@ -307,6 +317,5 @@ Whoever first needs one adds it **as specified in this guide** (components in `s
 
 | Item | Guide says |
 | --- | --- |
-| `choice-option.tsx` | `list` and `segment` variants (§5.3) |
-| Checkbox / radio | `control` border, `foreground` fill when checked |
+| Checkbox | `control` border, `foreground` fill when checked |
 | Order status chip | §5.7 (`OD-T09`), created in F-03 |

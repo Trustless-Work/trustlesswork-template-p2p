@@ -173,3 +173,17 @@ decisions are open (`OD-T13` key custody, `OD-T17` network fees).
 | `STELLAR_TX_TOO_LATE` | The signature took too long: try again |
 | `ESCROW_RECEIVER_TRUSTLINE_MISSING` | The buyer has no USDC trustline |
 | Everything on-chain disappeared | Stellar Testnet was reset: create new wallets and a new database |
+
+## 9. Change the currencies and payment methods
+
+The catalog is one file, [`src/domain/payment-method.ts`](../../src/domain/payment-method.ts). The form, the API and the lists
+read it: nothing else changes.
+
+1. Add the method to `PAYMENT_METHODS`: a code, a name, its currencies and its fields. Each field has a label, how to clean
+   what people paste, and what makes it invalid.
+2. Set `identifiedBy` to the field that people recognize the account by. Lists show it masked.
+3. For a new currency, add it to `FIAT_CURRENCIES` too.
+4. Add its valid and invalid examples to `payment-method.test.ts`.
+
+Codes are stored in accounts, offers and orders. **Once there are users, never rename or remove a code or a field.** The checks
+only cover the format: they do not prove that an account exists or whose it is.

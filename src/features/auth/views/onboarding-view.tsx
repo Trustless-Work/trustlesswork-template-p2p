@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation"
 
 import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
+import { isWalletReady } from "@/helpers/wallet-readiness.helper"
 import { useWallet } from "@/hooks/use-wallet"
+import { useWalletReadiness } from "@/hooks/use-wallet-readiness"
+import type { EscrowAsset } from "@/types"
 
-import { useWalletReadiness } from "../hooks/use-wallet-readiness"
-import type { EscrowAsset } from "../types/wallet-readiness"
 import { OnboardingSkeleton } from "../ui/onboarding-skeleton"
 import { OnboardingSteps } from "../ui/onboarding-steps"
-import { isWalletReady } from "../utils/wallet-readiness"
 
 interface OnboardingViewProps {
   address: string

@@ -2,15 +2,15 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { useWallet } from "@/hooks/use-wallet"
-import { http } from "@/lib/http"
-
 import {
   ADDRESS,
   createWrapper,
   fakeCavos,
   fakeWallet,
-} from "../testing/wallet"
+} from "@/hooks/testing/wallet"
+import { useWallet } from "@/hooks/use-wallet"
+import { http } from "@/lib/http"
+
 import { useAppSession } from "./use-app-session"
 
 const replace = vi.hoisted(() => vi.fn())

@@ -2,9 +2,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { ASSET, createWrapper, fakeCavos } from "@/hooks/testing/wallet"
 import { useWallet } from "@/hooks/use-wallet"
 
-import { ASSET, createWrapper, fakeCavos } from "../testing/wallet"
 import { SignInView } from "./sign-in-view"
 
 const env = vi.hoisted(() => ({ appId: "app" as string | undefined }))

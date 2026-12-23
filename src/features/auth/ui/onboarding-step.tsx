@@ -6,9 +6,8 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Notice } from "@/components/ui/notice"
+import { describeWalletError } from "@/helpers/wallet-error.helper"
 import { cn } from "@/lib/utils"
-
-import { describeWalletError } from "../utils/wallet-error"
 
 const STATES = {
   todo: { icon: CircleIcon, label: "To do" },

@@ -8,23 +8,23 @@ import {
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { useWallet } from "@/hooks/use-wallet"
-
-import { fundWithFriendbot, readWallet } from "../services/stellar.service"
 import {
   ADDRESS,
   ASSET,
   createWrapper,
   fakeCavos,
   fakeWallet,
-} from "../testing/wallet"
+} from "@/hooks/testing/wallet"
+import { useWallet } from "@/hooks/use-wallet"
+import { fundWithFriendbot, readWallet } from "@/lib/stellar-network"
+
 import { OnboardingView } from "./onboarding-view"
 
 const replace = vi.hoisted(() => vi.fn())
 const router = { replace }
 vi.mock("next/navigation", () => ({ useRouter: () => router }))
 vi.mock("@/hooks/use-wallet", () => ({ useWallet: vi.fn() }))
-vi.mock("../services/stellar.service", () => ({
+vi.mock("@/lib/stellar-network", () => ({
   readWallet: vi.fn(),
   fundWithFriendbot: vi.fn(),
 }))

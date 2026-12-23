@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { HttpError } from "@/lib/http"
 
-import { describeWalletError } from "./wallet-error"
+import { describeWalletError } from "./wallet-error.helper"
 
 describe("describeWalletError", () => {
   it.each([

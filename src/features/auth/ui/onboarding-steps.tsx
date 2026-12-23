@@ -12,12 +12,12 @@ import {
   shortenAddress,
   transactionUrl,
 } from "@/helpers/stellar.helper"
+import { hasEnoughXlm, isWalletReady } from "@/helpers/wallet-readiness.helper"
 import { useWallet, type StellarWallet } from "@/hooks/use-wallet"
 import { cn } from "@/lib/utils"
+import type { EscrowAsset, WalletReadiness } from "@/types"
 
 import { useOnboarding } from "../hooks/use-onboarding"
-import type { EscrowAsset, WalletReadiness } from "../types/wallet-readiness"
-import { hasEnoughXlm, isWalletReady } from "../utils/wallet-readiness"
 import { OnboardingStep } from "./onboarding-step"
 
 const FAUCET_URL = "https://faucet.circle.com/"
