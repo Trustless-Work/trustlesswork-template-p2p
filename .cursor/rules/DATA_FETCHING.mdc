@@ -6,8 +6,8 @@ alwaysApply: false
 
 # Data fetching & cache
 
-TanStack Query and Zod are not installed yet (OD-T07, feature F-00). Follow these rules
-from the first query on.
+`QueryProvider` mounts in `src/app/(wallet)/layout.tsx`, never on the landing page. Requests go
+through `http` (`src/lib/http.ts`), which rejects with a typed `HttpError`.
 
 ## Providers / bundle
 
@@ -38,14 +38,14 @@ Query keys are typed `as const` factories per feature (`orderKeys.detail(id)`).
 
 ## Zod at the HTTP boundary
 
-Every service validates responses: `http.get<unknown>` → `schema.parse(data)`.
+Every service validates responses: `http.get` returns `unknown` → `schema.parse(data)`.
 
 ```typescript
 // ❌ BAD — blind cast
 return (await http.get(`/orders/${id}`)) as Order;
 
 // ✅ GOOD
-return orderResponseSchema.parse(await http.get<unknown>(`/orders/${id}`));
+return orderResponseSchema.parse(await http.get(`/orders/${id}`));
 ```
 
 Schemas live in the feature's `schemas/` folder; shared response schemas in `src/lib/schemas/`.

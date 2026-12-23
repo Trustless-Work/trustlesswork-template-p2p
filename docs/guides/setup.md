@@ -75,13 +75,13 @@ To try a dispute, sign in with a third account, copy its address from the profil
 [`.env.example`](../../.env.example) lists all of them, with working local values where possible.
 Inside Docker, `compose.yaml` replaces `DATABASE_URL` and `S3_ENDPOINT` with the service names.
 
-`.env` is never committed. From F-00 on, the app refuses to start when a required value is
+`.env` is never committed. The app refuses to start when a required value is
 missing or invalid, and names it.
 
 | Variable | Secret | Meaning | Since |
 | --- | --- | --- | --- |
-| `NEXT_PUBLIC_APP_URL` | no | Public URL, e.g. `http://localhost:3000` | F-00 |
-| `NEXT_PUBLIC_STELLAR_NETWORK` | no | `testnet` | F-00 |
+| `NEXT_PUBLIC_APP_URL` | no | Public URL, e.g. `http://localhost:3000` | now |
+| `NEXT_PUBLIC_STELLAR_NETWORK` | no | `testnet` | now |
 | `DATABASE_URL` | **yes** | PostgreSQL connection string | F-09 |
 | `DATA_ENCRYPTION_KEY` | **yes** | 32 bytes in base64: `openssl rand -base64 32`. **Losing it makes payment details unreadable.** | F-09 |
 | `NEXT_PUBLIC_CAVOS_APP_ID` | no | Cavos App ID | F-01 |
@@ -123,7 +123,7 @@ With Docker, put `docker compose exec app` before each one.
 | --- | --- | --- |
 | `pnpm dev`, `pnpm build`, `pnpm start` | Develop, build, serve | now |
 | `pnpm lint`, `pnpm typecheck`, `pnpm format` | Code quality | now |
-| `pnpm test`, `pnpm test:watch` | Tests | F-00 |
+| `pnpm test`, `pnpm test:watch` | Tests | now |
 | `pnpm db:migrate`, `pnpm db:deploy`, `pnpm db:studio` | Create/apply migrations, apply in production, browse data | F-09 |
 | `pnpm wallets:create` | Create and fund the platform wallets | F-04 |
 | `pnpm jobs:dev`, `pnpm webhooks:test` | Local scheduler; test webhook | F-13 |

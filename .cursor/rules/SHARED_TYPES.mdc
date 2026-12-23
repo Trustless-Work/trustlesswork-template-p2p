@@ -6,14 +6,16 @@ alwaysApply: true
 # Shared types hub
 
 Primitives and entities used by two or more features live in `src/types/`, imported
-from `@/types` (barrel `src/types/index.ts`). Created in feature F-00.
+from `@/types` (barrel `src/types/index.ts`). The P2P vocabulary (states, actors, directions)
+lives in `src/domain/`, next to the rules that use it.
 
 ## Where each type goes
 
 | Type | Location |
 | --- | --- |
-| `EntityId`, `IsoDateTimeString`, `StellarAddress`, `AssetAmount` | `src/types/primitives.ts` |
-| `OrderState` (the §5 union), `OrderRole` (`buyer` \| `seller`), `Actor` (`buyer` \| `seller` \| `arbiter` \| `platform`) | `src/types/order.entity.ts` |
+| `EntityId`, `IsoDateTimeString`, `StellarAccountAddress` (`G…`), `StellarContractAddress` (`C…`), `TransactionHash`, `DecimalAmount`, each with its guard | `src/types/primitives.ts` |
+| `OrderState` (the §5 union), `OrderRole` (`buyer` \| `seller`), `Actor` (`buyer` \| `seller` \| `arbiter` \| `platform`) | `src/domain/order.ts` |
+| `OfferDirection` (`SELL` \| `BUY`) | `src/domain/offer.ts` |
 | `Order`, `OrderStateChange` (state, actor, timestamp — BR-16) | `src/types/order.entity.ts` |
 | `Offer` summary used outside the offers feature | `src/types/offer.entity.ts` |
 | `UserResponse`, public profile fields | `src/types/user.entity.ts` |

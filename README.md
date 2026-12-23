@@ -159,7 +159,8 @@ These services accept connections from your computer only. The setup is in
 ## Environment variables
 
 They live in `.env`, which Git ignores. **Never commit it and never paste a secret in an
-issue.** Today the app does not read any of them, so the copied file is enough.
+issue.** Today the app reads only `NEXT_PUBLIC_APP_URL` and `NEXT_PUBLIC_STELLAR_NETWORK`, so the
+copied file is enough. If one is missing or invalid, the app stops and names it.
 
 As features ship, these are the values **you** will have to fill in:
 
@@ -206,7 +207,7 @@ explained step by step in the [setup guide](docs/guides/setup.md).
 | See the app logs | `docker compose logs -f app` |
 | Stop, keeping the data | `docker compose down` |
 | Stop and **delete the local database and files** | `docker compose down -v` |
-| Check the code before a commit | `docker compose exec app pnpm lint` and `docker compose exec app pnpm typecheck` |
+| Check the code before a commit | `docker compose exec app pnpm lint`, then the same with `pnpm typecheck` and `pnpm test` |
 | Format the code | `docker compose exec app pnpm format` |
 | Add a package | `docker compose exec app pnpm add <package>` |
 | Install packages after a `git pull` | `docker compose restart app` |
@@ -260,14 +261,18 @@ flowchart LR
 ### Folders
 
 ```
-app/          Pages and routes
-components/   UI components (components/ui comes from shadcn/ui)
-lib/          Shared utilities
-docs/         Business rules, architecture, design system and guides
-specs/        One specification per feature
+src/app/          Pages and routes
+src/features/     One folder per product area
+src/domain/       Trade rules and vocabulary
+src/types/        Shared types
+src/components/   UI components (components/ui comes from shadcn/ui)
+src/providers/    App-wide React providers
+src/lib/          Environment, HTTP client and utilities
+docs/             Business rules, architecture, design system and guides
+specs/            One specification per feature
 ```
 
-The code moves to `src/` in the first feature. The target structure is in
+The complete target structure is in
 [Architecture](docs/engineering/architecture.md).
 
 ### Documentation
@@ -302,6 +307,7 @@ Follow the [deployment steps](docs/guides/setup.md#7-deploy).
 | --- | --- |
 | `Cannot connect to the Docker daemon` | Open Docker Desktop, wait until it starts and try again. |
 | `port is already allocated` or `address already in use` | Another program uses port 3000, 5432 or 9090. Stop it and run `docker compose up` again. |
+| `Invalid environment variables` | A value is missing or wrong in `.env`; the message names it. Compare with `.env.example`. |
 | `Module not found` after a `git pull` | `docker compose restart app` |
 | `ERR_PNPM_OUTDATED_LOCKFILE` | `package.json` changed without its lockfile. Run `docker compose run --rm app pnpm install --no-frozen-lockfile`. |
 | You want to start from zero | `docker compose down -v`, then `docker compose up --build`. This deletes the local data. |

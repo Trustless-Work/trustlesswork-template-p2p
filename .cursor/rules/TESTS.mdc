@@ -6,8 +6,8 @@ alwaysApply: false
 
 # Testing — Vitest
 
-Stack: **Vitest** (`pnpm test`, `pnpm test:watch`). **Not installed yet** (OD-T06, feature F-00).
-Until it is, say explicitly that tests could not run (Constitution, gate 3). Once installed,
+Stack: **Vitest** (`pnpm test`, `pnpm test:watch`). Component tests start with
+`// @vitest-environment happy-dom` and use Testing Library.
 CI runs `pnpm test` **before** the build.
 
 ## Where tests live
