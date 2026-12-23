@@ -1,0 +1,4 @@
+# pnpm blocks install scripts unless listed here. Prisma downloads its migration engine.
+allowBuilds:
+  "@prisma/engines": true
+  prisma: true

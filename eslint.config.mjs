@@ -53,6 +53,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Prisma client:
+    "src/generated/**",
     // Agent skills, SDD tooling, and editor metadata:
     ".agents/**",
     ".claude/**",
