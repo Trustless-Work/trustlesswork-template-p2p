@@ -53,6 +53,16 @@
 - [x] T019 Review the diff against `.cursor/rules/` and for security; confirm FR-016
 - [x] T020 Run `quickstart.md` completely, inside and outside Docker
 
+## Phase 8: User Story 5 — exact amounts and fees (P2)
+
+**Goal**: one place calculates money. **Independent test**: `src/domain/money.test.ts`.
+
+- [x] T021 [US5] Tests in `src/domain/money.test.ts`: the BR-02 example, smallest unit, long decimals, invalid input (#15, FR-017, FR-018)
+- [x] T022 [US5] Add `src/domain/money.ts` (#15, FR-017, FR-018)
+- [x] T023 [US5] Document the rounding in `docs/engineering/escrow-integration.md` §4, `docs/engineering/data-model.md` §4, `docs/platforms/trustless-work.md` §9 and `docs/product/decisions.md` (#15)
+
+Added after phase 7: #15 was missed in the first delivery.
+
 ## Dependencies & Execution Order
 
 - T001 → T002 → T003 → T004 → T005 → T006 → T007 → stories.
@@ -82,4 +92,5 @@ MVP: phases 1–4 (a database whose guarantees are proven). Then US3, then US4.
 | FR-014 | T017 |
 | FR-015 | T003, T004, T020 |
 | FR-016 | T019 |
+| FR-017, FR-018, SC-007 | T021, T022, T023 |
 | SC-006 | T020 |
