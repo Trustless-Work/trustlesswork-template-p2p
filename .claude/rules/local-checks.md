@@ -32,11 +32,12 @@ pnpm install --frozen-lockfile
 pnpm lint
 pnpm typecheck
 pnpm test
+pnpm test:db   # necesita el Postgres local levantado
 pnpm build
 ```
 
-En el resumen van los cinco resultados. `pnpm build` necesita las variables
-`NEXT_PUBLIC_*` que CI define como placeholders en `.github/workflows/ci.yml`.
+En el resumen van los seis resultados. `pnpm build` necesita las variables
+que CI define como placeholders en `.github/workflows/ci.yml`.
 
 ## Levantar el E2E a mano
 
@@ -44,7 +45,7 @@ En el resumen van los cinco resultados. `pnpm build` necesita las variables
   en Cavos).
 - Las features llegan por fases (`docs/product/feature-map.md`); usá solo los
   comandos que ya existan en `package.json`. Los planeados están en
-  `docs/guides/setup.md` §6 (`db:*` en F-09, `wallets:create` en F-04,
+  `docs/guides/setup.md` §6 (`wallets:create` en F-04,
   `jobs:dev` y `webhooks:test` en F-13).
 - Base: `docker compose exec db psql -U p2p -d p2p`. Escrows y transacciones:
   verificalos en testnet (Stellar Expert o la API de Trustless Work), sin

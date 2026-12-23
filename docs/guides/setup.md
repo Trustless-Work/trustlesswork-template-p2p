@@ -3,7 +3,7 @@
 How to run this template locally and deploy it.
 
 > **Status:** this is the target setup. Each part becomes usable when its feature ships; the
-> *Since* column says which one. Today only [§1](#1-run-the-ui-today) works. F-12 verifies
+> *Since* column says which one. Today [§1](#1-run-the-ui-today) and the database commands work. F-12 verifies
 > every step on a clean machine.
 
 ## 1. Run the UI today
@@ -13,7 +13,7 @@ Needs only [Docker](https://docs.docker.com/get-started/get-docker/), running.
 ```bash
 git clone https://github.com/Trustless-Work/trustlesswork-template-p2p.git
 cd trustlesswork-template-p2p
-cp .env.example .env
+cp .env.example .env     # set DATA_ENCRYPTION_KEY: openssl rand -base64 32
 docker compose up        # http://localhost:3000
 ```
 
@@ -54,7 +54,7 @@ docker compose exec app pnpm db:migrate         # applies the migrations
 docker compose exec app pnpm jobs:dev           # keep it open: time limits and reconciliation
 ```
 
-`wallets:create`, `db:migrate` and `jobs:dev` do not exist yet: §6 says which feature adds each one.
+`wallets:create` and `jobs:dev` do not exist yet: §6 says which feature adds each one.
 
 `pnpm wallets:create` prints the values for the wallet variables below. Store the admin
 secret offline: the app never needs it.
@@ -82,8 +82,8 @@ missing or invalid, and names it.
 | --- | --- | --- | --- |
 | `NEXT_PUBLIC_APP_URL` | no | Public URL, e.g. `http://localhost:3000` | now |
 | `NEXT_PUBLIC_STELLAR_NETWORK` | no | `testnet` | now |
-| `DATABASE_URL` | **yes** | PostgreSQL connection string | F-09 |
-| `DATA_ENCRYPTION_KEY` | **yes** | 32 bytes in base64: `openssl rand -base64 32`. **Losing it makes payment details unreadable.** | F-09 |
+| `DATABASE_URL` | **yes** | PostgreSQL connection string | now |
+| `DATA_ENCRYPTION_KEY` | **yes** | 32 bytes in base64: `openssl rand -base64 32`. **Losing it makes payment details unreadable.** | now |
 | `NEXT_PUBLIC_CAVOS_APP_ID` | no | Cavos App ID | F-01 |
 | `NEXT_PUBLIC_CAVOS_APP_SALT` | no | Any fixed text, e.g. `my-p2p`. **Never change it once users exist:** they would get empty wallets. | F-01 |
 | `NEXT_PUBLIC_CAVOS_ENVIRONMENT` | no | `development` or `production` | F-01 |
@@ -123,8 +123,9 @@ With Docker, put `docker compose exec app` before each one.
 | --- | --- | --- |
 | `pnpm dev`, `pnpm build`, `pnpm start` | Develop, build, serve | now |
 | `pnpm lint`, `pnpm typecheck`, `pnpm format` | Code quality | now |
-| `pnpm test`, `pnpm test:watch` | Tests | now |
-| `pnpm db:migrate`, `pnpm db:deploy`, `pnpm db:studio` | Create/apply migrations, apply in production, browse data | F-09 |
+| `pnpm test`, `pnpm test:watch` | Tests that need no service | now |
+| `pnpm test:db` | Database tests. They create `p2p_test` again on each run, next to your data, and refuse a remote server | now |
+| `pnpm db:migrate`, `pnpm db:deploy`, `pnpm db:studio` | Create/apply migrations, apply in production, browse data | now |
 | `pnpm wallets:create` | Create and fund the platform wallets | F-04 |
 | `pnpm jobs:dev`, `pnpm webhooks:test` | Local scheduler; test webhook | F-13 |
 

@@ -100,11 +100,11 @@ screen is described in [App flow](docs/product/app-flow.md).
 | --- | --- |
 | Local environment with Docker: app, database and file storage | ✅ Works |
 | Home, sign-in and sign-up screens, light and dark theme | ✅ Visual only: the forms do not sign anyone in yet |
-| Business rules, database design and technical plan | ✅ Written in [`docs/`](docs/README.md) |
+| Database: tables, history that cannot be edited, audit log, encryption of personal data | ✅ Ready, no feature uses it yet |
+| Business rules and technical plan | ✅ Written in [`docs/`](docs/README.md) |
 | Sign-in, wallets, offers, orders, escrow, disputes, dashboard | 🚧 Not built yet |
 
-The app does not use the database or the storage yet. They are ready for the features that
-need them. The build order is in the [feature map](docs/product/feature-map.md), and progress is in
+No screen uses the database or the storage yet. They are ready for the features that need them. The build order is in the [feature map](docs/product/feature-map.md), and progress is in
 the [issues](https://github.com/Trustless-Work/trustlesswork-template-p2p/issues).
 
 ---
@@ -128,7 +128,11 @@ cd trustlesswork-template-p2p
 cp .env.example .env
 ```
 
-Leave it as it is for now.
+Open `.env` and set `DATA_ENCRYPTION_KEY` to the output of this command. Leave the rest as it is.
+
+```bash
+openssl rand -base64 32
+```
 
 **3. Start everything**
 
@@ -139,7 +143,13 @@ docker compose up
 The first time takes a few minutes because it downloads everything. It is ready when you see
 `✓ Ready`.
 
-**4. Open <http://localhost:3000>**
+**4. Create the database tables**, in another terminal
+
+```bash
+docker compose exec app pnpm db:migrate
+```
+
+**5. Open <http://localhost:3000>**
 
 To stop, press `Ctrl + C`. Your data is kept for the next time.
 
@@ -159,14 +169,14 @@ These services accept connections from your computer only. The setup is in
 ## Environment variables
 
 They live in `.env`, which Git ignores. **Never commit it and never paste a secret in an
-issue.** Today the app reads only `NEXT_PUBLIC_APP_URL` and `NEXT_PUBLIC_STELLAR_NETWORK`, so the
-copied file is enough. If one is missing or invalid, the app stops and names it.
+issue.** Today the app reads `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_STELLAR_NETWORK`, `DATABASE_URL` and
+`DATA_ENCRYPTION_KEY`. If one is missing or invalid, the app stops and names it.
 
-As features ship, these are the values **you** will have to fill in:
+These are the values **you** have to fill in. Only the first one is needed today:
 
 | Variable | Secret | How to get it | Needed for |
 | --- | --- | --- | --- |
-| `DATA_ENCRYPTION_KEY` | **Yes** | Run `openssl rand -base64 32`. If you lose it, saved payment details cannot be read. | Database |
+| `DATA_ENCRYPTION_KEY` | **Yes** | Run `openssl rand -base64 32`. If you lose it, saved payment details cannot be read. | **Now** |
 | `NEXT_PUBLIC_CAVOS_APP_ID` | No | Create an app at [cavos.xyz](https://cavos.xyz) and copy its App ID | Sign-in |
 | `TRUSTLESS_WORK_API_KEY` | **Yes** | [Backoffice](https://backoffice.trustlesswork.com) → **API Keys**. It is shown once. | Escrow |
 | `PLATFORM_WALLET_SECRET_KEY` | **Yes** | Printed by `pnpm wallets:create` (arrives with the escrow) | Escrow |
@@ -207,10 +217,11 @@ explained step by step in the [setup guide](docs/guides/setup.md).
 | See the app logs | `docker compose logs -f app` |
 | Stop, keeping the data | `docker compose down` |
 | Stop and **delete the local database and files** | `docker compose down -v` |
-| Check the code before a commit | `docker compose exec app pnpm lint`, then the same with `pnpm typecheck` and `pnpm test` |
+| Check the code before a commit | `docker compose exec app pnpm lint`, then the same with `pnpm typecheck`, `pnpm test` and `pnpm test:db` |
 | Format the code | `docker compose exec app pnpm format` |
 | Add a package | `docker compose exec app pnpm add <package>` |
 | Install packages after a `git pull` | `docker compose restart app` |
+| Apply new migrations, or create one after editing `prisma/schema.prisma` | `docker compose exec app pnpm db:migrate` |
 | Open the database | `docker compose exec db psql -U p2p` |
 
 <details>
@@ -238,7 +249,7 @@ The addresses in `.env` already point to `localhost`, so nothing else changes.
 | App | Next.js 16, React 19, TypeScript, Tailwind CSS v4, shadcn/ui |
 | Escrow | [Trustless Work](https://docs.trustlesswork.com) API v2 on Stellar (planned) |
 | Sign-in and wallets | [Cavos](https://docs.cavos.xyz) with Google, GitHub or email (planned) |
-| Database | PostgreSQL 17, with Prisma 7 (planned) |
+| Database | PostgreSQL 17, with Prisma 7 |
 | Files | Any S3-compatible storage (planned) |
 
 ```mermaid
@@ -267,7 +278,8 @@ src/domain/       Trade rules and vocabulary
 src/types/        Shared types
 src/components/   UI components (components/ui comes from shadcn/ui)
 src/providers/    App-wide React providers
-src/lib/          Environment, HTTP client and utilities
+src/lib/          Environment, database, request wrapper, encryption and utilities
+prisma/           Database schema and migrations
 docs/             Business rules, architecture, design system and guides
 specs/            One specification per feature
 ```
