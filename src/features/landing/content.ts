@@ -2,10 +2,9 @@ import { repositoryLinks, trustlessWorkLinks } from "./links"
 
 /**
  * What is not built yet. Update it, and the text about each provider in
- * `views/landing-view.tsx`, when F-01, F-02, F-03 or F-04 ships.
+ * `views/landing-view.tsx`, when F-02, F-03 or F-04 ships.
  */
-export const NOT_BUILT_YET =
-  "Sign-in, offers, orders and the escrow are not built yet."
+export const NOT_BUILT_YET = "Offers, orders and the escrow are not built yet."
 
 export const reasons = [
   {
