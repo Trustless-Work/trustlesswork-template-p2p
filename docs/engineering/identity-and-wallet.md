@@ -85,15 +85,17 @@ with 0 XLM (CV-11). The two do not combine: **each user needs a little XLM of th
 - **Mainnet:** open (`OD-T17`). Likely a small XLM top-up from a platform wallet.
 
 **Proved on testnet (2026-12-23)** with a real Cavos wallet: friendbot gave it 10,000 XLM, then the sponsored account
-registration and trustline succeeded. **Pending (#21):** paying for an escrow transaction signed by that wallet.
+registration and trustline succeeded, and it paid for its own escrow `deploy` and `fund` (§5).
 
 ## 5. Signing an escrow action
 
 The client calls `wallet.signXdr(unsignedXdr)` (CV-13) and posts the result to the submit
 route. The hash check of [`escrow-integration.md`](escrow-integration.md) §6 holds because
-Trustless Work builds with source-account authorization. This was checked with a plain key (deploy
-`94a34466023fedb71e171d4d20112310e9f817774eb6ba8e30aeceeaaf5496d6`, valid for about 299 s); with a Cavos wallet it is
-pending (#21), and F-04 must not start before. Each
+Trustless Work builds with source-account authorization. Proved on testnet with a real Cavos wallet (2026-12-23):
+the signed hash equals `txHash` in the deploy
+`6d3d4f1c4924f9a75cf0b4d0fa39ebdd2332c229f59ed22b5877816d7e44e209` and in the fund
+`eae414267930610867fbd75f5a73d46b12993a2080be4841d1d944c4ae167c49`. An unsigned transaction is valid for 300 s; signing,
+approval included, took 9 s and 4 s. Each
 signature opens the vault's approval modal (CV-16), so a deposit (deploy, then fund) asks
 twice. The Cavos dashboard rule stays **Ask the user**.
 

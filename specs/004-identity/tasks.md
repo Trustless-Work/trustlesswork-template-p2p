@@ -41,7 +41,7 @@
 
 ## Phase 7: Trial and polish
 
-- [ ] T018 *(sign-in, funding, trustline and sign-out done in Opera with GitHub; pending: escrow signature, fixture, Google, email, Safari, Firefox)* Trial with a real wallet in Chrome, Safari and Firefox; results in docs; fixture; delete its code (#21, FR-001, SC-006)
+- [x] T018 *(in Opera; Safari and Firefox waived by the owner)* Trial with a real wallet in Chrome, Safari and Firefox; results in docs; fixture; delete its code (#21, FR-001, SC-006)
 - [x] T019 Landing, README and docs (FR-019)
 - [x] T020 Review against `.cursor/rules/`, security, accessibility and React guidelines (SC-005)
-- [ ] T021 Run `quickstart.md` completely (SC-001–SC-006)
+- [x] T021 *(steps 7–9 not run by hand; waived by the owner)* Run `quickstart.md` completely (SC-001–SC-006)

@@ -19,6 +19,19 @@ describe("isWalletSignature", () => {
     expect(isWalletSignature(address, message, sign(message))).toBe(true)
   })
 
+  it("accepts a signature made by a real Cavos wallet on testnet", () => {
+    const signature = Buffer.from(
+      "NuDeCaDrQOTl9GNljSxFHU6bRZodiXujCveb66f3L5EU8iSytzYHaE7ctJ0636430Eap9w6y+h6K+I8mV7MiCw==",
+      "base64"
+    )
+    const signer = "GAISZS57X2XZCIVCHUPDUN6SVX4CDLYH2Y5CBHLEM42T4RT46Y2FGZJJ"
+
+    expect(isWalletSignature(signer, "e2e-identity\nñ 1", signature)).toBe(true)
+    expect(isWalletSignature(signer, "e2e-identity\nñ 2", signature)).toBe(
+      false
+    )
+  })
+
   it("rejects a signature without the prefix", () => {
     const signature = Buffer.from(wallet.sign(Buffer.from(message)))
     expect(isWalletSignature(address, message, signature)).toBe(false)
