@@ -47,12 +47,13 @@ A Get Started page for developers, short enough to read in a minute:
 4. **Powered by Trustless Work:** the main section. What the escrow does here, with links to
    the site, docs, Backoffice and escrow viewer.
 5. **Wallets by Cavos:** a smaller credit with links to the site and docs.
-6. **Get started:** the three commands to run it, and links to the README, setup guide,
+6. **Get started:** the commands to run it, the same as in the README, and links to the README, setup guide,
    documentation and repository.
 7. **Notice:** testnet only, not audited, no real money.
 
-It is a static page: no wallet provider and no session. Every link lives in one file so forks
-can change them.
+It is a static page: no wallet provider and no session. Every link lives in one file
+(`src/features/landing/links.ts`) so forks can change them. It says what is not built yet: the feature
+that builds it updates that text (`content.ts` and `views/landing-view.tsx`).
 
 ## 4. Market and offers
 

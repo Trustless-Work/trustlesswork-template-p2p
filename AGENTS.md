@@ -29,7 +29,7 @@ restate this file — they never contradict it. Keep this file ≤ ~120 lines; d
 - **Stack:** TypeScript, Next.js 16 (App Router), React 19, Tailwind CSS v4, shadcn/ui (Base UI),
   next-themes, Hugeicons, Vitest, TanStack Query, Zod, React Hook Form,
   PostgreSQL + Prisma 7, `pnpm`. Planned: Cavos embedded wallets (F-01), Trustless Work v2 (F-04).
-- **Commands:** `docker compose up` (app, db, storage) or `pnpm dev` · **Test:** `pnpm test`, `pnpm test:watch`, `pnpm test:db` (needs PostgreSQL) · **Database:** `pnpm db:migrate` · `pnpm lint` · `pnpm typecheck` · `pnpm build` · `pnpm format`
+- **Commands:** `docker compose up` (app, db, storage) or `pnpm dev` · **Test:** `pnpm test`, `pnpm test:watch`, `pnpm test:db` (needs PostgreSQL), `pnpm test:links` (needs network) · **Database:** `pnpm db:migrate` · `pnpm lint` · `pnpm typecheck` · `pnpm build` · `pnpm format`
 - **Domain (canonical):** [`docs/product/business-context.md`](docs/product/business-context.md) — contradicting any
   `BR-xx` rule is wrong; the §5 state table is closed. Scope & order: [`docs/product/feature-map.md`](docs/product/feature-map.md).
   Open questions: [`docs/product/decisions.md`](docs/product/decisions.md) — never guess an `OD-*`; mark
@@ -104,7 +104,7 @@ src/domain/ src/types/        P2P vocabulary and rules; shared primitives
 src/components/               ui/ = shadcn, shared/ = app-wide components
 src/lib/ src/providers/       env, db, api (request wrapper), logger, encryption, http; cross-feature providers
 prisma/                       Database schema and migrations
-.github/workflows/            CI: lint, typecheck, test, test:db, build
+.github/workflows/            CI: lint, typecheck, test, test:db, build; weekly external links
 public/                       Static assets (logos, icon)
 docs/                         product/ engineering/ platforms/ design/ guides/ (index: docs/README.md)
 specs/ .specify/              Per-feature specs + Spec Kit constitution/templates/scripts

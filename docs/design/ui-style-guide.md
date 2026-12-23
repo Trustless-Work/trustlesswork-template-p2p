@@ -196,6 +196,13 @@ These piece types apply to graphic and marketing pieces. Product screens inside 
 - Two sibling blocks (`md:hidden` and `hidden md:block`) fed from the same data.
 - Extract shared content (actions, status badge) into small reusable components.
 
+### 6.4 Landing sections
+
+- Each section is a piece: section header (§5.6), one headline, one accent word, and content that fits on one screen.
+- Backgrounds alternate between `background` and `muted/50`. Not full `muted`: `muted-foreground` text on it is under 4.5:1.
+- `primary` text is at least 1.5 rem: on the dark background it is about 4:1, enough for large text only. Text links are `foreground` with a thin underline that darkens on hover.
+- One primary button on the whole page, in the first section.
+
 ---
 
 ## 7. States and interaction
@@ -266,6 +273,7 @@ These piece types apply to graphic and marketing pieces. Product screens inside 
 | Inputs: `rounded-control`, `h-13.5` (3.375 rem), `field` → `raised` on focus, soft `ring-primary/30` | `src/components/ui/input.tsx` |
 | Labels in mono | `src/components/ui/label.tsx`, `FieldSeparator` in `src/components/ui/field.tsx` |
 | Form parts (`Form`, `FormField`, `FormItem`, `FormLabel`, `FormControl`, `FormDescription`, `FormMessage`) on top of `Field` | `src/components/ui/form.tsx` |
+| `Card`: `card` surface, 1 px border, `rounded-card`, `shadow-card dark:shadow-none`, mono label + headline header | `src/components/ui/card.tsx` |
 | Toast: `popover` surface, 1 px border, `shadow-card dark:shadow-none`, Hugeicons | `src/components/ui/sonner.tsx` |
 
 ### Pending
@@ -274,7 +282,6 @@ Whoever first needs one adds it **as specified in this guide** (components in `s
 
 | Item | Guide says |
 | --- | --- |
-| `Card` | `card` surface, 1 px border, `rounded-card`, `shadow-card dark:shadow-none`, mono label + headline header |
 | `choice-option.tsx` | `list` and `segment` variants (§5.3) |
 | Checkbox / radio | `control` border, `foreground` fill when checked |
 | `NoData`, `Skeleton` | Required for empty and loading states (created with the first list) |

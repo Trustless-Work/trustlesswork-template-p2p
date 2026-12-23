@@ -13,7 +13,8 @@ Needs only [Docker](https://docs.docker.com/get-started/get-docker/), running.
 ```bash
 git clone https://github.com/Trustless-Work/trustlesswork-template-p2p.git
 cd trustlesswork-template-p2p
-cp .env.example .env     # set DATA_ENCRYPTION_KEY: openssl rand -base64 32
+# creates .env with a new DATA_ENCRYPTION_KEY
+sed "s|^DATA_ENCRYPTION_KEY=.*|DATA_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env.example > .env
 docker compose up        # http://localhost:3000
 ```
 
@@ -125,6 +126,7 @@ With Docker, put `docker compose exec app` before each one.
 | `pnpm lint`, `pnpm typecheck`, `pnpm format` | Code quality | now |
 | `pnpm test`, `pnpm test:watch` | Tests that need no service | now |
 | `pnpm test:db` | Database tests. They create `p2p_test` again on each run, next to your data, and refuse a remote server | now |
+| `pnpm test:links` | External links of the landing page. Needs network; runs weekly in GitHub Actions | now |
 | `pnpm db:migrate`, `pnpm db:deploy`, `pnpm db:studio` | Create/apply migrations, apply in production, browse data | now |
 | `pnpm wallets:create` | Create and fund the platform wallets | F-04 |
 | `pnpm jobs:dev`, `pnpm webhooks:test` | Local scheduler; test webhook | F-13 |
