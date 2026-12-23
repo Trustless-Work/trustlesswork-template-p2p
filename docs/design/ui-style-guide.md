@@ -163,6 +163,21 @@ Rule: **one single primary button per view.**
 | `COMPLETED` | Completed | `foreground`, filled |
 | `CANCELLED` | Cancelled | `muted-foreground`, filled |
 
+### 5.8 Menu
+
+- `popover` surface, 1 px border, `rounded-control`, `shadow-card dark:shadow-none`.
+- Items: icon and text, `muted` background when highlighted. The chosen option shows a check. Group names in mono.
+
+### 5.9 Notice
+
+- For errors, warnings and what the person has to do. `card` surface, 1 px border, `rounded-control`, an icon, a short title, one sentence and at most one action (`outline`).
+- `error`: only the icon and the title are `destructive`. It is announced to screen readers.
+
+### 5.10 Steps
+
+- A list in one card, divided by 1 px lines. Each step: state (icon, never the color alone), title, one sentence, and its action or its proof (a link).
+- Only the current required step has the primary button; optional ones use `outline`.
+
 ---
 
 ## 6. Content patterns
@@ -202,6 +217,13 @@ These piece types apply to graphic and marketing pieces. Product screens inside 
 - Backgrounds alternate between `background` and `muted/50`. Not full `muted`: `muted-foreground` text on it is under 4.5:1.
 - `primary` text is at least 1.5 rem: on the dark background it is about 4:1, enough for large text only. Text links are `foreground` with a thin underline that darkens on hover.
 - One primary button on the whole page, in the first section.
+
+### 6.5 App shell
+
+- **Banner** first: `muted` strip with a mono label, *Testnet*.
+- **Header:** 1 px line below; logo, navigation, account menu. The current section is `foreground` with a 1 px accent line below; the others are `muted-foreground`.
+- **Below `lg`:** the navigation becomes a menu.
+- The content is at most `max-w-6xl` wide and starts with one `headline`.
 
 ---
 
@@ -274,6 +296,9 @@ These piece types apply to graphic and marketing pieces. Product screens inside 
 | Labels in mono | `src/components/ui/label.tsx`, `FieldSeparator` in `src/components/ui/field.tsx` |
 | Form parts (`Form`, `FormField`, `FormItem`, `FormLabel`, `FormControl`, `FormDescription`, `FormMessage`) on top of `Field` | `src/components/ui/form.tsx` |
 | `Card`: `card` surface, 1 px border, `rounded-card`, `shadow-card dark:shadow-none`, mono label + headline header | `src/components/ui/card.tsx` |
+| Menu (§5.8) | `src/components/ui/dropdown-menu.tsx` |
+| Notice (§5.9) | `src/components/ui/notice.tsx` |
+| `NoData`, `Skeleton` | `src/components/shared/no-data.tsx`, `src/components/ui/skeleton.tsx` |
 | Toast: `popover` surface, 1 px border, `shadow-card dark:shadow-none`, Hugeicons | `src/components/ui/sonner.tsx` |
 
 ### Pending
@@ -284,5 +309,4 @@ Whoever first needs one adds it **as specified in this guide** (components in `s
 | --- | --- |
 | `choice-option.tsx` | `list` and `segment` variants (§5.3) |
 | Checkbox / radio | `control` border, `foreground` fill when checked |
-| `NoData`, `Skeleton` | Required for empty and loading states (created with the first list) |
 | Order status chip | §5.7 (`OD-T09`), created in F-03 |
