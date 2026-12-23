@@ -27,7 +27,7 @@ Read the guide before writing or reviewing any UI. On conflict with any other ru
 - **States:** hover raises border luminosity only; focus is always visible (1 px accent ring/outline); loading mirrors the UI 1:1 (`SKELETONS.mdc`); empty uses `NoData`; error shows retry.
 - **Every screen:** responsive at all breakpoints, light and dark mode, cards below `md` and table from `md` for data lists.
 - **Real data only.** No invented figures; show `— —` or "Data pending".
-- Order status colors are undefined (`OD-T09`): do not improvise them.
+- Order status chips follow `ui-style-guide.md` §5.7 (`OD-T09`): neutral chip, only the dot changes.
 
 ## Missing tokens or components
 

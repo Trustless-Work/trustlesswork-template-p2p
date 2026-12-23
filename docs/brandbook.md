@@ -48,7 +48,7 @@ color values.
 - One `primary` action per view. Everything else uses `outline`, `secondary`, `dashed` or `link`.
 - The `secondary` button is the "dark fill" of the style guide: it uses `foreground` as fill and `background` as text (inverts in dark mode). The `secondary` token is a neutral surface, not a button fill.
 - No gradients, glows or decorative color outside these tokens.
-- Order status colors are **not defined yet** (OD-T09). Do not improvise them.
+- Order status uses these same tokens; see [`ui-style-guide.md`](ui-style-guide.md) §5.7 (OD-T09).
 
 ## 3. Everything else
 

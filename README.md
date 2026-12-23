@@ -1,72 +1,88 @@
 # Trustless Work P2P Template
 
-A peer-to-peer exchange template: two people trade directly. The seller's asset is held in
-a [Trustless Work](https://docs.trustlesswork.com) escrow on Stellar while the buyer pays the
-seller off-platform. The platform connects the parties and enforces the rules; it never buys,
-sells or touches the payment.
+An open template for a peer-to-peer exchange: two people trade directly, and an escrow
+protects the deal. The seller's USDC waits in a
+[Trustless Work](https://www.trustlesswork.com) escrow on Stellar while the buyer pays the
+seller off-platform. The platform enforces the rules and never touches the payment.
 
-> **Status:** foundation. Branding, sign-in and sign-up screens exist; the P2P flow is
-> specified in `docs/` and built feature by feature (see [`docs/feature-map.md`](docs/feature-map.md)).
+People sign in with Google, GitHub or email, and get a self-custodial Stellar wallet from
+[Cavos](https://cavos.xyz). No extension, no seed phrase.
 
-## How it works
+> [!WARNING]
+> **Work in progress, Stellar Testnet only.** Trustless Work v2 is in beta and unaudited. Do
+> not use this with real money. Today the repository has the design system, the sign-in screens
+> and the full specification; the P2P flow is being built feature by feature.
 
-1. A party publishes an **offer** (price, limits, payment methods, time window).
-2. The other party accepts it: an **order** is created with fixed conditions.
-3. The seller deposits the asset into **custody** (escrow); the platform verifies it on-chain.
+## How a trade works
+
+1. Someone publishes an **offer** to buy or sell USDC.
+2. Another person accepts it. The conditions are now fixed.
+3. The seller **deposits** the USDC in the escrow. The app verifies it on-chain.
 4. The buyer pays the seller directly and marks the order as paid.
-5. The seller confirms the payment arrived; the asset is **released** to the buyer.
+5. The seller checks their account and confirms. The escrow **releases** the USDC to the buyer.
 
-Disputes go to an arbiter, who releases to the buyer or returns to the seller. The full,
-canonical rules are in [`docs/business-context.md`](docs/business-context.md).
+If they disagree, an arbiter reviews the evidence and decides. The complete rules are in
+[`docs/business-context.md`](docs/business-context.md).
 
-## Stack
+## Quick start
 
-TypeScript · Next.js 16 (App Router) · React 19 · Tailwind CSS v4 · shadcn/ui (Base UI) ·
-next-themes · Hugeicons · pnpm. Custody: Trustless Work API v2 (Stellar Testnet).
-
-## Getting started
+Needs Node.js 22.18 or newer and pnpm 11.
 
 ```bash
+git clone https://github.com/Trustless-Work/trustlesswork-template-p2p.git
+cd trustlesswork-template-p2p
 pnpm install
-pnpm dev          # http://localhost:3000
+pnpm dev
 ```
 
-| Command | Purpose |
-| --- | --- |
-| `pnpm lint` | ESLint |
-| `pnpm typecheck` | `tsc --noEmit` |
-| `pnpm build` | Production build |
-| `pnpm format` | Prettier |
+Open <http://localhost:3000>. This runs what exists today and needs no accounts or keys.
 
-Environment variables: copy `.env.example` to `.env` (never commit `.env`).
+The full setup (database, Cavos, Trustless Work, webhooks), every environment variable and
+the deployment steps are in **[`docs/setup.md`](docs/setup.md)**. It marks which feature
+enables each part.
+
+## Built with
+
+| Part | Technology |
+| --- | --- |
+| App | Next.js 16, React 19, TypeScript, Tailwind CSS v4, shadcn/ui |
+| Escrow | [Trustless Work](https://docs.trustlesswork.com) API v2 on Stellar |
+| Login and wallets | [Cavos](https://docs.cavos.xyz) |
+| Data (planned) | PostgreSQL with Prisma, any S3-compatible storage |
+
+You can host it anywhere that runs Next.js. Only Trustless Work and Cavos are fixed.
 
 ## Documentation
 
-Start at [`docs/README.md`](docs/README.md). Key documents:
+| To understand | Read |
+| --- | --- |
+| How to run and deploy it | [Setup](docs/setup.md) |
+| What the user sees | [App flow](docs/app-flow.md) |
+| The rules of a trade | [Business context](docs/business-context.md) |
+| How the escrow works | [Escrow integration](docs/escrow-integration.md) |
+| How sign-in works | [Identity and wallet](docs/identity-and-wallet.md) |
+| The database | [Data model](docs/data-model.md) |
+| Receipts and files | [Evidence](docs/evidence.md) |
+| What is built and in what order | [Feature map](docs/feature-map.md) |
+| Everything else | [Documentation index](docs/README.md) |
 
-- [Business context](docs/business-context.md): roles, flow, states, rules (canonical)
-- [Domain model](docs/domain-model.md): actors, entities and every action per actor
-- [Feature map](docs/feature-map.md): build order and rule ownership
-- [Decisions](docs/decisions.md): open questions and resolved decisions
-- [Escrow integration](docs/escrow-integration.md): how custody runs on Trustless Work
-- [Trustless Work v2 reference](docs/trustless-work.md): roles, actions, webhooks, JS SDK
-- [Architecture](docs/architecture.md): system context and `src/` layout
-- [UI style guide](docs/ui-style-guide.md): design system (style, type, shape, components, states)
-- [Brandbook](docs/brandbook.md): logo and color
+## Commands
 
-## Spec-Driven Development
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev` | Development server |
+| `pnpm build` / `pnpm start` | Production build and server |
+| `pnpm lint` / `pnpm typecheck` | Code checks |
+| `pnpm format` | Prettier |
 
-This repo follows [GitHub Spec Kit](https://github.com/github/spec-kit). [`AGENTS.md`](AGENTS.md)
-is the contract every coding agent follows; [`.specify/memory/constitution.md`](.specify/memory/constitution.md)
-holds the principles every plan is checked against.
+## Contributing
+
+Work is tracked in [GitHub issues](https://github.com/Trustless-Work/trustlesswork-template-p2p/issues):
+one epic per feature, with sub-issues. The project follows
+[Spec Kit](https://github.com/github/spec-kit): every feature is specified before it is coded.
+Start with [`AGENTS.md`](AGENTS.md), the contract for people and coding agents, and the
+[tooling guide](docs/TEMPLATE_USAGE.md).
 
 ```bash
-./scripts/setup.sh    # installs uv, specify-cli, RTK and Caveman (idempotent)
+./scripts/setup.sh    # optional: installs the Spec Kit tooling
 ```
-
-```
-/speckit.specify → /speckit.clarify → /speckit.plan → /speckit.tasks → /speckit.analyze → /speckit.implement
-```
-
-Each feature gets its own branch and `specs/<n>-<slug>/` directory. Tooling guide:
-[`docs/TEMPLATE_USAGE.md`](docs/TEMPLATE_USAGE.md).

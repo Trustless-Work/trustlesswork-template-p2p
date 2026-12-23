@@ -81,6 +81,8 @@ An escrow's `roles` object. Lists hold **up to 5 addresses, no duplicates**.
 | TW-TX-3 | `send-transaction` has three mutually exclusive responses. Branch on `code` when present, else on `contractId`: plain call → `{ txHash, ledger, code: "STELLAR_TX_SUBMITTED", message }` · deploy success → `{ txHash, ledger, contractId, escrow }` · deploy with lagging indexer → `{ txHash, ledger, code: "STELLAR_TX_SUBMITTED_INDEXER_LAGGING", message }` (the transaction **is** on the ledger; poll reads). |
 | TW-TX-4 | A rejected build (business rule or contract precondition found by simulation) returns `4xx` with the on-chain error in `code`; nothing is charged beyond the failed simulation. |
 | TW-TX-5 | Archived contract state returns `409 STELLAR_STATE_ARCHIVED` with a `restoreXdr`: sign and submit the restore **alone**, then retry. |
+| TW-TX-6 | **Fee-bump envelopes are rejected** by `send-transaction` (`422 STELLAR_TX_FEE_BUMP_REJECTED`): submit the inner transaction as built. The signer is the source account and pays the network fee in XLM (`STELLAR_TX_INSUFFICIENT_BALANCE`, `STELLAR_TX_NO_SOURCE_ACCOUNT`). |
+| TW-TX-7 | Unsigned transactions are **short-lived**. Submitting after the time bound fails with `422 STELLAR_TX_TOO_LATE`: rebuild and sign again. |
 
 ## 5. Actions — single-release v2
 
@@ -164,6 +166,9 @@ Source: [Introduction](https://docs.trustlesswork.com/trustless-work/v2-en/webho
 | TW-WH-9 | One contract funding emits `escrow.funded` **and** `escrow.deposited` (different ids, same `txHash`); a direct token transfer emits only `escrow.deposited`. For balances use `escrow.deposited` and read `data.escrow.balance`; never sum event amounts. |
 | TW-WH-10 | `data.escrow` is the escrow state **at delivery time**, not at event time, and may be `null`. |
 
+A signed test event can be sent locally without an escrow or a registered URL:
+[Test and troubleshoot](https://docs.trustlesswork.com/trustless-work/v2-en/webhooks/testing).
+
 Event types: `escrow.initialized`, `escrow.funded`, `escrow.deposited`, `escrow.updated`,
 `escrow.milestone_status_changed`, `escrow.milestone_approved`, `escrow.milestones_managed`,
 `escrow.released`, `escrow.disputed`, `escrow.dispute_resolved`, `escrow.withdrawn`,
@@ -245,6 +250,9 @@ Source: [Getting started](https://docs.trustlesswork.com/trustless-work/v2-en/es
 | `ESCROW_PLATFORM_FEE_TOO_HIGH` / `PLATFORM_FEE_TOO_HIGH` | 422 | Fee ceiling. |
 | `ESCROW_RECEIVER_TRUSTLINE_MISSING` | 422 | Receiver has no trustline for the asset. |
 | `ESCROW_MILESTONE_UPDATE_NOT_ALLOWED_WITH_FUNDS` | 409/422 | Milestones managed while funded. |
+| `STELLAR_TX_FEE_BUMP_REJECTED` | 422 | Fee-bump envelope submitted. |
+| `STELLAR_TX_TOO_LATE` | 422 | Time bound expired; rebuild. |
+| `STELLAR_TX_INSUFFICIENT_BALANCE` / `STELLAR_TX_NO_SOURCE_ACCOUNT` | — | Signer has no XLM or no account. |
 | `STELLAR_STATE_ARCHIVED` | 409 | Restore with `restoreXdr`, then retry. |
 
 The full catalog lives in the [errors reference](https://docs.trustlesswork.com/trustless-work/v2-en/api-rest/errors).

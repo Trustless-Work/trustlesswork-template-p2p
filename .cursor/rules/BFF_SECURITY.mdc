@@ -6,7 +6,9 @@ alwaysApply: false
 
 # BFF & auth security
 
-Identity mechanism is open (OD-T01 in `docs/decisions.md`); these rules apply either way.
+Identity: Cavos login plus an app session issued after a wallet signature (`OD-T01`,
+`docs/identity-and-wallet.md`). The Cavos `userId` and email are client claims: never
+authorize with them.
 
 ## Route handlers (`src/app/api/**`)
 
@@ -40,9 +42,13 @@ Every route that mutates state or reads private data **must**:
 - Server keys (platform wallet, settlement resolver) sign only payloads built by
   `src/domain/` for that order; distributions only to the order's own buyer and seller.
 
+## Scheduler (`GET /api/cron/tick`)
+
+Requires `Authorization: Bearer <CRON_SECRET>`, compared in constant time. Missing or wrong → `401`.
+
 ## Webhook receiver (`/api/webhooks/trustless-work`)
 
-The only public mutating route. No session and no same-origin check: the signature is
+The only public mutating route besides sign-in. No session and no same-origin check: the signature is
 the authentication.
 
 1. Verify the Standard Webhooks signature on the **raw body** before parsing, with a

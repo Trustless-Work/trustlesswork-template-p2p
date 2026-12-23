@@ -27,7 +27,8 @@ restate this file — they never contradict it. Keep this file ≤ ~120 lines; d
 - **Name:** `trustlesswork-template-p2p` — P2P exchange template where the seller's asset sits
   in a Trustless Work escrow (Stellar) while the buyer pays the seller off-platform.
 - **Stack:** TypeScript, Next.js 16 (App Router), React 19, Tailwind CSS v4, shadcn/ui (Base UI),
-  next-themes, Hugeicons, `pnpm`. Planned (F-00): Vitest, TanStack Query, Zod, React Hook Form.
+  next-themes, Hugeicons, `pnpm`. Planned: Vitest, TanStack Query, Zod, React Hook Form (F-00),
+  PostgreSQL + Prisma 7 (F-09), Cavos embedded wallets (F-01), Trustless Work v2 (F-04).
 - **Commands:** `pnpm dev` · **Test:** none yet (OD-T06) · `pnpm lint` · `pnpm typecheck` · `pnpm build` · `pnpm format`
 - **Domain (canonical):** [`docs/business-context.md`](docs/business-context.md) — contradicting any
   `BR-xx` rule is wrong; the §5 state table is closed. Scope & order: [`docs/feature-map.md`](docs/feature-map.md).
@@ -36,6 +37,10 @@ restate this file — they never contradict it. Keep this file ≤ ~120 lines; d
 - **Actions & custody:** who may do what — [`docs/domain-model.md`](docs/domain-model.md); escrow
   roles, signers, webhooks — [`docs/escrow-integration.md`](docs/escrow-integration.md); Trustless
   Work v2 facts — [`docs/trustless-work.md`](docs/trustless-work.md). TW API key is server-only.
+- **App:** screens — [`docs/app-flow.md`](docs/app-flow.md); sign-in and wallet —
+  [`docs/identity-and-wallet.md`](docs/identity-and-wallet.md), [`docs/cavos.md`](docs/cavos.md); schema and
+  traceability — [`docs/data-model.md`](docs/data-model.md); files — [`docs/evidence.md`](docs/evidence.md);
+  setup, env and deploy — [`docs/setup.md`](docs/setup.md).
 - **Design system (strict):** every UI follows [`docs/ui-style-guide.md`](docs/ui-style-guide.md)
   (style, type, shape, components, states) and [`docs/brandbook.md`](docs/brandbook.md) (logo, color).
   Nothing outside them is invented; they beat any skill or default. Rule: `.cursor/rules/DESIGN_SYSTEM.mdc`.

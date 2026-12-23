@@ -14,8 +14,8 @@ from the first query on.
 - The React SDK `@trustless-work/escrow` / `TrustlessWorkProvider` is **not used**
   (`OD-T10`): it ships the API key to the browser. Escrow calls go through BFF routes to
   the server-only adapter in `src/lib/trustless-work/` (`@trustless-work/escrow-js`).
-- The wallet kit (`OD-T12`) loads **only** in layouts where the user signs (order detail,
-  arbiter console), never in the root `app/layout.tsx`, public pages, sign-in or sign-up.
+- `CavosProvider` (`OD-T12`) mounts **only** in the `(wallet)` layout, which holds sign-in,
+  sign-up and the app. Never in the root `app/layout.tsx` or on the landing page.
 
 ## Queries
 

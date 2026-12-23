@@ -205,7 +205,7 @@ checklist):
 4. Roles, amount, platform fee, asset and single milestone (`approvalsTarget` 1) match §5.
 5. Not disputed, not released.
 6. Balance ≥ order amount (partial funding keeps `CREATED`).
-7. Deposits come from the seller wallet.
+7. Deposits from the seller wallet add up to at least the order amount.
 
 **Webhooks** (show an event log with id, type, ledgerSeq; deliveries can be duplicated,
 reordered or forged via controls):

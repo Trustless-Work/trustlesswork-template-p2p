@@ -75,7 +75,7 @@ Operators deploying or running the application get immediate, actionable validat
 - **FR-005**: The project MUST provide application-wide client query management and schema-driven input/response validation capabilities (`OD-T07`) ready for consumption by feature slices without mounting custody/escrow providers on public or auth routes.
 - **FR-006**: The project MUST define canonical shared domain primitives for identifiers, timestamps, wallet addresses, actor roles (`buyer`, `seller`, `arbiter`, `platform`), and the closed six-state order lifecycle (`docs/business-context.md` §5), verified by co-located automated tests.
 - **FR-007**: The project MUST include an automated continuous integration workflow that executes static lint analysis, type verification, automated tests, and production build verification on pushes and pull requests, failing the pipeline if any step fails.
-- **FR-008**: This feature MUST NOT introduce any new end-user P2P trading screens, persistence tables, authentication backends, or escrow operations (deferred to `F-01`–`F-07` per `docs/feature-map.md`).
+- **FR-008**: This feature MUST NOT introduce any new end-user P2P trading screens, persistence tables, authentication backends, or escrow operations (deferred to later features per `docs/feature-map.md`).
 
 ### Key Entities
 
@@ -95,5 +95,5 @@ Operators deploying or running the application get immediate, actionable validat
 ## Assumptions
 
 - Per `docs/feature-map.md`, `F-00` owns zero `BR-xx` operational transitions; it establishes the structural, testing, configuration, and vocabulary foundation required before `F-01`–`F-07` implement `BR-01`–`BR-16`.
-- Database provisioning and authentication provider wiring are intentionally excluded from `F-00` and remain scoped to `F-01` once `OD-T01` and `OD-T02` are closed.
+- Database provisioning (`F-09`) and authentication (`F-01`) are intentionally excluded from `F-00`.
 - `.specify/feature.json` tracks `specs/001-project-foundation` as the active feature; git branch `001-project-foundation` will be cut from `main` once the foundational documentation commit lands.

@@ -152,7 +152,16 @@ Rule: **one single primary button per view.**
 ### 5.7 Chips
 
 - Small, in mono or sans, thin border and no loud fill. They serve for categories, not actions.
-- Order status chips need status colors, which are not defined yet (`OD-T09`). Do not improvise them.
+- **Order status chips** (`OD-T09`) are neutral: 1 px `border`, `foreground` text with the state name, and a small dot. Only the dot changes, always with an existing token. The text carries the meaning, never the color alone.
+
+| State | Label | Dot |
+| --- | --- | --- |
+| `CREATED` | Awaiting deposit | `muted-foreground`, outlined |
+| `IN_CUSTODY` | In custody | `primary`, outlined |
+| `PAYMENT_MARKED` | Payment marked | `primary`, filled |
+| `IN_DISPUTE` | In dispute | `destructive`, filled |
+| `COMPLETED` | Completed | `foreground`, filled |
+| `CANCELLED` | Cancelled | `muted-foreground`, filled |
 
 ---
 
@@ -267,4 +276,4 @@ Whoever first needs one adds it **as specified in this guide** (components in `c
 | `choice-option.tsx` | `list` and `segment` variants (§5.3) |
 | Checkbox / radio | `control` border, `foreground` fill when checked |
 | `NoData`, `Skeleton` | Required for empty and loading states (created with the first list) |
-| Order status colors | Undefined (`OD-T09`) |
+| Order status chip | §5.7 (`OD-T09`), created in F-03 |

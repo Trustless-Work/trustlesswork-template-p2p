@@ -7,16 +7,16 @@ Trustless Work v2 single-release escrows. Platform facts are cited as `TW-*` fro
 
 **Status:** binding design. Every item here comes from a resolved decision in
 [`decisions.md`](decisions.md) (`OD-B12`, `OD-B13`, `OD-T03`, `OD-T04`, `OD-T08`,
-`OD-T10`, `OD-T11`, `OD-T14`, `OD-T15`). Wallet kit (`OD-T12`) and mainnet key custody
-(`OD-T13`) remain open. A feature `plan.md` may refine the _how_, but it may not
+`OD-T10`, `OD-T11`, `OD-T12`, `OD-T14`, `OD-T15`, `OD-T16`, `OD-T19`, `OD-T20`). Mainnet key
+custody (`OD-T13`) and mainnet network fees (`OD-T17`) remain open. A feature `plan.md` may refine the _how_, but it may not
 contradict this file without first updating it and the linked decision. If anything here
 contradicts the business context, the business context wins.
 
 ## 1. Principles
 
 1. **One single-release v2 escrow per order, one milestone** (RD-05, TW-ENV-3).
-2. **Users sign their own role actions** with their own Stellar wallets. The app never
-   holds a user key.
+2. **Users sign their own role actions** with their own Cavos wallets
+   ([`identity-and-wallet.md`](identity-and-wallet.md)). The app never holds a user key.
 3. **The platform builds and submits; it signs only with its own wallets**, and only the
    actions listed in §2.
 4. **The order state changes only after the on-chain effect is confirmed** (BR-01,
@@ -29,8 +29,8 @@ contradicts the business context, the business context wins.
 
 | Wallet | Escrow role | Held by | Key location | Signs |
 | --- | --- | --- | --- | --- |
-| Buyer wallet | `receiver`, `serviceProviders[0]` | Buyer | Buyer's wallet app | `change-milestone-status` (payment notice), `dispute` |
-| Seller wallet | `approvers[0]`, `releaseSigners[0]`; funder | Seller | Seller's wallet app | `deploy`, `fund`, `approve-and-release-milestones`, `dispute` |
+| Buyer wallet | `receiver`, `serviceProviders[0]` | Buyer | Cavos vault | `change-milestone-status` (payment notice), `dispute` |
+| Seller wallet | `approvers[0]`, `releaseSigners[0]`; funder | Seller | Cavos vault | `deploy`, `fund`, `approve-and-release-milestones`, `dispute` |
 | Platform wallet | `platform` | Platform | Server secret (`serverEnv`) | `dispute` for system flows (BR-12 timeout, cancellations from custody). Receives the platform fee. |
 | Arbiter wallet | `disputeResolvers[0]` | Arbiter (human operator) | Arbiter's wallet app | `resolve-dispute` for disputes opened by a party or by timeout |
 | Settlement resolver | `disputeResolvers[1]` | Platform | Server secret (`serverEnv`) | `resolve-dispute` **only** for platform-initiated cancellations (100 % to the seller); `withdraw-remaining-funds` (excess to the seller) |
@@ -121,11 +121,12 @@ Rules that apply across rows:
 
 ## 6. Transaction handling
 
-1. **Build.** The route handler checks session, actor and transition (domain), calls
-   the escrow adapter, and stores an escrow transaction: order, action, expected signer,
+1. **Build.** The route handler checks session, actor and transition (domain), refuses if
+   the order already has a `SUBMITTED` transaction, calls the escrow adapter, and stores an escrow transaction: order, action, expected signer,
    `txHash`, `unsignedXdr`, status `BUILT`. It returns `unsignedXdr` to the client.
-2. **Sign.** The client signs with the wallet kit (`OD-T12`) **without re-preparing**
-   (TW-TX-1).
+2. **Sign.** The client signs with `wallet.signXdr` (CV-13) **without re-preparing**
+   (TW-TX-1). The user approves in the Cavos vault modal (CV-16). Unsigned transactions are
+   short-lived (TW-TX-7): an expired one becomes `EXPIRED` and is built again.
 3. **Submit.** The client posts the signed XDR to the same order's submit route. The
    server checks that the signed transaction's hash equals the stored `txHash` and that
    the source is the expected signer, then calls `send-transaction`. Any other XDR is
@@ -158,7 +159,9 @@ on-chain balances, see `trustless-work.md` §6), not only the read-model (`OD-T1
       (`approvalsTarget` 1) equal §3 exactly.
 - [ ] Not disputed, not released.
 - [ ] On-chain balance ≥ order amount.
-- [ ] Deposits come from the seller wallet.
+- [ ] Deposits **from the seller wallet** add up to at least the order amount. Transfers from
+      others neither count nor block: they are excess (§5). Otherwise anyone could stop an
+      order by sending dust.
 
 A failing check never moves the order. If the deposit window expires first, the order is
 cancelled (BR-09) and any balance returns to the seller (§5).
@@ -170,17 +173,20 @@ configured network with all `escrow.*` events (TW-WH-1).
 
 1. Read the **raw body**, verify the Standard Webhooks signature with the webhook secret
    (`serverEnv`), and reject stale timestamps (TW-WH-4). Invalid → `401`, nothing stored.
-2. Insert the event into the inbox keyed by envelope `id` (unique). A duplicate → `200`.
+2. Insert the **envelope** into the inbox keyed by its `id` (unique). A duplicate → `200`.
+   `data.escrow` is not stored (`OD-T20`).
 3. Return `2xx` immediately; processing is idempotent and may run inline or deferred
    (TW-WH-7).
-4. Process: find the order by `contractId` (fallback `engagementId`), discard data older
-   than the stored `lastLedgerSeq` (TW-WH-6), then hand it to the same confirmation step
-   as §6.5. Webhooks never bypass the domain.
+4. Process: find the order by `contractId`, **fetch the current state** from Trustless Work,
+   then hand it to the same confirmation step as §6.5. The event is only a signal, so late
+   or unordered deliveries are harmless (TW-WH-6). Webhooks never bypass the domain.
+5. When a movement of funds is confirmed, record it in `MoneyMovement`
+   ([`data-model.md`](data-model.md) §3).
 
 | Event | Effect |
 | --- | --- |
 | `escrow.initialized` | Link `contractId` to the order (if not linked yet). |
-| `escrow.deposited` | Run deposit verification (§7) from `data.escrow.balance` (TW-WH-9). `escrow.funded` is ignored for balances. |
+| `escrow.deposited` | Run deposit verification (§7). `escrow.funded` is ignored: the same funding also emits `deposited` (TW-WH-9). |
 | `escrow.milestone_status_changed` | Confirm `IN_CUSTODY` → `PAYMENT_MARKED`. |
 | `escrow.milestone_approved` | No transition (approval and release are atomic). |
 | `escrow.released` | Confirm `PAYMENT_MARKED` → `COMPLETED`. |
@@ -190,7 +196,7 @@ configured network with all `escrow.*` events (TW-WH-1).
 | `escrow.updated`, `escrow.milestones_managed` | **Integrity alert**: must never happen on an order escrow (BR-07). No transition. |
 | `escrow.ttl_extended`, unknown types | Store and ignore (TW-WH-8). |
 
-**Reconciliation** (scheduler, `OD-T05`): orders with a `SUBMITTED` transaction or an
+**Reconciliation** (`GET /api/cron/tick`, `OD-T05`): orders with a `SUBMITTED` transaction or an
 escrow are re-checked through `GET /escrows/{contractId}/events` when no confirmation
 arrived in time, and after any webhook outage (TW-WH-7).
 
@@ -222,4 +228,7 @@ arrived in time, and after any webhook outage (TW-WH-7).
 | G-09 | Server hot keys can freeze or redirect disputed funds (TW-ROLE-5). | §2 mitigations; mainnet custody pending. | `OD-T13` |
 | G-10 | SDK approve-and-release documented as multi-release only (TW-SDK-4). | REST fallback in the adapter (§9). | F-05 plan |
 | G-11 | Fee behavior on `withdraw-remaining-funds` undocumented (TW-FEE-3). | Verify on testnet before F-04 ships. | F-04 plan |
+| G-13 | Users have no XLM for network fees (TW-TX-6, CV-11). | Friendbot during onboarding on testnet; mainnet pending. | `OD-T16`, `OD-T17` |
+| G-14 | A user can sign and submit a role action directly on Stellar, outside the app (for example, a seller releasing before the payment notice). | Reconciliation compares chain and order. An effect the §5 table does not allow raises an integrity alert for the operator; the state is never forced. | F-13 |
+| G-15 | A buyer who accepts and cancels repeatedly makes the seller pay fees on each return (`OD-B12`). | Fees shown before the deposit. Review limits in the F-06 spec. | F-06 |
 | G-12 | v2 is beta: endpoints and fields may change. | Re-verify `trustless-work.md` before each plan; Zod-validate every response. | Every plan |

@@ -13,12 +13,14 @@ Target architecture for the P2P app. Business rules come from
 
 | Element | Kind | Responsibility |
 | --- | --- | --- |
-| Buyer, Seller | People | Trade with each other; each signs their own escrow actions with their own Stellar wallet (`OD-T12`). |
+| Buyer, Seller | People | Trade with each other; each signs their own escrow actions with their own Cavos wallet (`OD-T12`). |
 | Arbiter | Platform operator | Resolves party and timeout disputes with the arbiter wallet, never a party (`OD-B06`). |
 | Web app | Next.js (App Router) | UI plus route handlers (BFF) that enforce sessions, actor permissions and the state machine, and build/relay escrow transactions. |
 | Platform signer | Server module | Signs with the platform wallet (system disputes) and the settlement resolver (cancellation returns, excess returns). Keys only via `serverEnv`. |
-| Persistence | Database (`OD-T02`) | Offers, orders, state history, chat, evidence, escrow transactions, webhook inbox. |
-| Scheduler | Background job (`OD-T05`) | Time limits (BR-08, BR-09, BR-12) and webhook reconciliation. |
+| Cavos | External service | Login and self-custodial wallets; keys stay in its vault iframe. Never an authority for our sessions ([`identity-and-wallet.md`](identity-and-wallet.md)). |
+| Persistence | PostgreSQL + Prisma (`OD-T02`) | Offers, orders, history, chat, evidence records, escrow references and transactions, money ledger, audit log ([`data-model.md`](data-model.md)). |
+| File storage | S3-compatible private bucket (`OD-T18`) | Receipts and dispute files ([`evidence.md`](evidence.md)). |
+| Scheduler | Any cron calling `GET /api/cron/tick` (`OD-T05`) | Time limits (BR-08, BR-09, BR-12) and webhook reconciliation. |
 | Trustless Work API v2 | External service (beta, testnet) | Builds escrow transactions, relays signed ones, exposes the read-model, sends signed webhooks. |
 | Stellar network | Blockchain | Holds the asset in custody and settles it. Authoritative for custody. |
 
@@ -27,9 +29,10 @@ Target architecture for the P2P app. Business rules come from
 | Fact | Source of truth | Consequence |
 | --- | --- | --- |
 | Where the asset is | Stellar (escrow contract) | No deposit, release or return is claimed without a chain-authoritative read (`OD-T11`). |
-| Escrow history | Trustless Work read-model (eventually consistent) | Good for timelines and reconciliation; not for final decisions. |
+| Escrow details and history | Trustless Work, fetched by `contractId` (`OD-T19`) | Never copied to our database. The read-model is eventually consistent: good for display and reconciliation, not for final decisions. |
 | Order state and history | Platform database | Every state change writes the new state and a history entry (actor, time) together (BR-16). |
 | Payment between people | Nobody (off-chain) | The platform records notices and confirmations; it never verifies or carries fiat. |
+| Who the user is | The wallet signature behind the session | Cavos `userId` and email are client claims; not used for authorization. |
 | Business rules | `docs/business-context.md` | Code encodes them once, in `src/domain/`. |
 
 ## 3. State changes
@@ -80,22 +83,34 @@ sequenceDiagram
 ```text
 src/
 ├── app/                  # Routes only: compose feature views, no business logic
+│   ├── page.tsx          # F-08 landing: static, no wallet provider
+│   ├── (wallet)/         # Layout with CavosProvider
+│   │   ├── (auth)/       # /login, /signup
+│   │   └── (app)/        # Session required: market, orders, dashboard, profile, arbiter
 │   └── api/              # Route handlers (BFF): session, permissions, domain call
+│       ├── cron/tick/                 # Scheduler entry, protected by CRON_SECRET
 │       └── webhooks/trustless-work/   # Public, signature-verified webhook receiver
 ├── domain/               # Pure P2P rules: states, transitions, guards, distributions. No React, no I/O
 ├── features/
+│   ├── landing/          # F-08
 │   ├── auth/             # F-01 identity and wallet
+│   ├── profile/          # F-11 profile and payment accounts
 │   ├── offers/           # F-02
 │   ├── orders/           # F-03 state/history, F-05 notice/confirmation/chat, F-06 cancellation
-│   ├── custody/          # F-04 deposit, verification, webhook processing; F-05 release
-│   └── disputes/         # F-07
+│   ├── custody/          # F-04 deposit and escrow panel; F-05 release
+│   ├── evidence/         # F-14
+│   ├── disputes/         # F-07
+│   └── dashboard/        # F-10
 ├── components/
 │   ├── ui/               # shadcn/ui primitives (generated)
 │   └── shared/           # App-wide components (Logo, NoData)
 ├── providers/            # Cross-feature providers (theme, query client)
 ├── hooks/                # Cross-feature hooks only
 ├── helpers/              # Pure shared helpers (*.helper.ts)
+├── server/               # Server-only use cases shared by routes, webhooks and scheduler (transitions, confirmation)
 ├── lib/                  # Infrastructure: env, http client, utils
+│   ├── db/               # Prisma client
+│   ├── storage/          # S3-compatible client (OD-T18)
 │   └── trustless-work/   # Server-only escrow adapter and platform signer (OD-T10)
 └── types/                # Shared types (@/types)
 ```
@@ -109,6 +124,7 @@ Each feature follows `FOLDER_LAYOUT.mdc` (`ui/`, `views/`, `hooks/`, `services/`
 - `features/A` never imports `features/B` (`FEATURE_BOUNDARIES.mdc`).
 - `domain/` imports only `types/`. It is the only place that knows the transition table
   and how to build settlement distributions.
+- `server/` → `domain/`, `lib/`, `helpers/`, `types/`. Only route handlers import it; features reach it over HTTP.
 - `components/` and `lib/` never import `features/`.
 - `src/lib/trustless-work/` is server-only (`import "server-only"`); no client bundle imports it.
 
@@ -127,3 +143,5 @@ Each feature follows `FOLDER_LAYOUT.mdc` (`ui/`, `views/`, `hooks/`, `services/`
 - Server keys sign only domain-built payloads: disputes for system flows, and
   distributions to the order's own buyer and seller addresses.
 - The admin key is cold and never used by the app (BR-07).
+- Every mutating route writes an audit entry with its `requestId`, also when it rejects.
+- The CSP allows only the origins Cavos and Stellar need (CV-18).

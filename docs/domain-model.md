@@ -2,17 +2,17 @@
 
 Entities, actors and the actions each actor may perform. Derived from
 [`business-context.md`](business-context.md) (canonical) and
-[`escrow-integration.md`](escrow-integration.md) (custody mechanics). Database schemas,
-column types and indexes belong in each feature's `plan.md` / `data-model.md`; this file
-fixes **meaning, ownership and permissions**.
+[`escrow-integration.md`](escrow-integration.md) (custody mechanics). The database schema
+lives in [`data-model.md`](data-model.md); this file fixes **meaning, ownership and
+permissions**.
 
 ## 1. Actors
 
 | Actor | Who | Identified by | Signs on-chain with |
 | --- | --- | --- | --- |
-| **Buyer** | User who receives the asset and pays fiat | Session (`OD-T01`) + linked wallet | Own wallet |
-| **Seller** | User who delivers the asset and receives fiat | Session + linked wallet | Own wallet |
-| **Arbiter** | Platform operator with the arbiter permission (`OD-B06`) | Session + arbiter permission | Arbiter wallet |
+| **Buyer** | User who receives the asset and pays fiat | Session (`OD-T01`) | Own Cavos wallet |
+| **Seller** | User who delivers the asset and receives fiat | Session | Own Cavos wallet |
+| **Arbiter** | Platform operator (`OD-B06`) | Session whose address is `ARBITER_WALLET_ADDRESS` | Arbiter wallet |
 | **Platform** | The system: route handlers, scheduler, webhook processor | Internal actor `platform` | Platform wallet, settlement resolver |
 
 A user is buyer or seller **per order**, decided by who delivers the asset, never by who
@@ -23,16 +23,20 @@ a party to any order.
 
 | Entity | Meaning | Key attributes | Owner feature |
 | --- | --- | --- | --- |
-| **User** | A person with an account. | identity (`OD-T01`), arbiter permission flag | F-01 |
-| **Wallet** | A Stellar address linked to a user; the address used in escrow roles. | address (`G…`), user, verified-ownership flag, trustline status for the asset | F-01 |
+| **User** | A person, identified by one Stellar address proven by signature (`OD-T01`). That address is used in escrow roles. | wallet address (`G…`), display name | F-01 |
+| **Session** | A signed-in device. | user, token hash, expiry, revocation | F-01 |
+| **Payment account** | Where a seller receives fiat. | user, payment method, currency, label, encrypted details | F-11 |
 | **Offer** | Published conditions for exchanges (`OD-B08`). | author, direction (`SELL` or `BUY`, `OD-B10`), asset, fiat currency, fixed price, min and max per order, liquidity pool (total and available), payment methods (closed catalog), payment window (`OD-B02`), status | F-02 |
-| **Order** | One deal between a buyer and a seller, created from an offer. Conditions frozen at creation (BR-07). | offer, buyer, seller, buyer and seller wallet addresses, asset amount, fiat amount, price, payment method, `protocolFeePercent`, `platformFeePercent`, estimated net amount, deposit / payment / confirmation deadlines, state (§5 of the business context), `contractId` | F-03 |
+| **Order** | One deal between a buyer and a seller, created from an offer. Conditions frozen at creation (BR-07). | offer, buyer, seller, buyer and seller wallet addresses, asset amount, fiat amount, price, payment method and details, `protocolFeePercent`, `platformFeePercent`, estimated net amount, deposit / payment / confirmation deadlines, state (§5 of the business context) | F-03 |
 | **Order transition** | Immutable history entry, written in the same transaction as the state (BR-16). | order, from state, to state, actor (user or `platform`), actor role, timestamp, reason code, related `txHash` | F-03 |
+| **Escrow** | Reference to the order's Trustless Work escrow (`OD-T19`). Its details are fetched, never copied. | order, `contractId`, network, type, deploy `txHash` | F-04 |
+| **Money movement** | Confirmed movement of the asset: deposit, payout, return, excess or fee. Append-only. | order, kind, amount, from, to, `txHash`, ledger | F-13 |
+| **Audit log** | Every mutating request, including rejected ones. Append-only. | request id, actor, action, entity, outcome | F-09 |
 | **Escrow transaction** | One built escrow action and its fate (`escrow-integration.md` §6). | order, action, expected signer, `txHash`, `unsignedXdr`, status (`BUILT`, `SUBMITTED`, `CONFIRMED`, `FAILED`, `EXPIRED`), TW error `code`, ledger | F-04 |
-| **Escrow event** | Webhook inbox entry (`escrow-integration.md` §8). | envelope `id` (unique), type, `contractId`, `ledgerSeq`, `txIndex`, `eventIndex`, payload, received and processed timestamps | F-04 |
+| **Escrow event** | Webhook inbox entry (`escrow-integration.md` §8). Envelope only (`OD-T20`). | envelope `id` (unique), type, `contractId`, `txHash`, `ledgerSeq`, `txIndex`, `eventIndex`, status, received and processed timestamps | F-13 |
 | **Cancellation declaration** | The buyer's explicit "I have not sent any money" (BR-10, `OD-B04`). | order, buyer, declaration text version, timestamp | F-06 |
 | **Dispute** | The dispute record of an order. | order, opened by (buyer, seller or `platform`), reason code, opened at, decision (`BUYER` or `SELLER`), decided by (arbiter), decided at, resolution `txHash` | F-07 |
-| **Evidence** | Material submitted while `IN_DISPUTE` (`OD-B07`). | dispute, submitted by (buyer or seller), kind (`FILE` image/PDF, `BANK_REFERENCE`, `NOTE`), content or storage reference, timestamp | F-07 |
+| **Evidence** | Payment receipt (`OD-B14`) or dispute material (`OD-B07`). Append-only; see [`evidence.md`](evidence.md). | order, dispute (if any), submitted by, context, kind (`FILE` image/PDF, `BANK_REFERENCE`, `NOTE`), content or storage key, SHA-256, timestamp | F-14 |
 | **Chat message** | In-order message between buyer and seller (`OD-B11`). | order, author, body, timestamp | F-05 |
 
 Offer lifecycle (business context §5 covers orders only; confirm in the F-02 spec):
@@ -60,7 +64,7 @@ signer, and the rules it implements. The server enforces every precondition
 | B-2 | Publish or withdraw a buy offer | (offer) | — | §2, `OD-B10` |
 | B-3 | Cancel before deposit, with no-payment declaration | `CREATED` → `CANCELLED` | — (return to seller via platform if a partial deposit exists) | BR-10, BR-11 |
 | B-4 | View seller payment details | `IN_CUSTODY`, `PAYMENT_MARKED`, `IN_DISPUTE` | — | `OD-B09` |
-| B-5 | Mark paid | `IN_CUSTODY` → `PAYMENT_MARKED` | `change-milestone-status` (buyer) | BR-01, BR-05 |
+| B-5 | Mark paid, with an optional receipt | `IN_CUSTODY` → `PAYMENT_MARKED` | `change-milestone-status` (buyer) | BR-01, BR-05, `OD-B14` |
 | B-6 | Cancel before marking paid, with no-payment declaration | `IN_CUSTODY` → `CANCELLED` | `dispute` (platform wallet) → `resolve-dispute` to seller (settlement resolver) | BR-10, `OD-T04` |
 | B-7 | Open dispute | `IN_CUSTODY` / `PAYMENT_MARKED` → `IN_DISPUTE` | `dispute` (buyer) | BR-13 |
 | B-8 | Submit evidence | `IN_DISPUTE` | — | BR-15, `OD-B07` |
