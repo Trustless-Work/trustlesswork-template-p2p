@@ -27,11 +27,28 @@ describe("environment validation", () => {
     ["DATA_ENCRYPTION_KEY", "not base64!"],
     ["DATA_ENCRYPTION_KEY", Buffer.alloc(16).toString("base64")],
     ["DATA_ENCRYPTION_KEY", Buffer.alloc(33).toString("base64")],
+    ["NEXT_PUBLIC_CAVOS_APP_SALT", undefined],
+    ["NEXT_PUBLIC_CAVOS_ENVIRONMENT", undefined],
+    ["NEXT_PUBLIC_CAVOS_ENVIRONMENT", "testnet"],
+    ["ESCROW_ASSET_CODE", undefined],
+    ["ESCROW_ASSET_CODE", "US DC"],
+    ["ESCROW_ASSET_ISSUER", undefined],
+    ["ESCROW_ASSET_ISSUER", "GABC"],
+    ["ARBITER_WALLET_ADDRESS", "GABC"],
   ])("names %s when it is %j", async (name, value) => {
     vi.stubEnv(name, value)
 
     await expect(import("./env")).rejects.toThrow(name)
   })
+
+  it.each(["NEXT_PUBLIC_CAVOS_APP_ID", "ARBITER_WALLET_ADDRESS"])(
+    "starts without %s",
+    async (name) => {
+      vi.stubEnv(name, "")
+
+      await expect(import("./env")).resolves.toBeDefined()
+    }
+  )
 })
 
 it("never shows the value of an invalid secret", async () => {
@@ -50,6 +67,9 @@ describe("clientEnv", () => {
 
     expect(clientEnv.app.url).toBe("http://localhost:3000")
     expect(clientEnv.stellar.network).toBe("testnet")
+    expect(clientEnv.cavos.appId).toBe("unit-test-app")
+    expect(clientEnv.cavos.appSalt).toBe("unit-test-salt")
+    expect(clientEnv.cavos.environment).toBe("development")
   })
 })
 
@@ -60,6 +80,9 @@ describe("serverEnv", () => {
     expect(serverEnv.runtime.nodeEnv).toBe("test")
     expect(serverEnv.database.url).toMatch(/^postgresql:/)
     expect(serverEnv.encryption.dataKey).toHaveLength(32)
+    expect(serverEnv.escrow.asset.code).toBe("USDC")
+    expect(serverEnv.escrow.asset.issuer).toMatch(/^G/)
+    expect(serverEnv.escrow.arbiterAddress).toBeUndefined()
   })
 
   it("cannot be loaded where server-only code is rejected", async () => {
