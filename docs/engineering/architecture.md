@@ -6,8 +6,8 @@ Target architecture for the P2P app. Business rules come from
 [`escrow-integration.md`](escrow-integration.md) and the platform reference
 [`trustless-work.md`](../platforms/trustless-work.md). Items that depend on an open decision name it.
 
-> **Current state (2026-12-23):** code still lives at the repo root (`app/`, `components/`,
-> `lib/`). It moves to `src/` in feature F-00 (RD-02). New code goes to `src/` from then on.
+> **Current state (2026-12-23):** code lives in `src/` since F-00 (RD-02). §4 is the target: a
+> folder is created with its first file, never empty.
 
 ## 1. System context
 
@@ -122,7 +122,7 @@ Each feature follows `FOLDER_LAYOUT.mdc` (`ui/`, `views/`, `hooks/`, `services/`
 
 - `app/` → `features/*` (public views only) → `domain/`, `lib/`, `helpers/`, `types/`, `components/`.
 - `features/A` never imports `features/B` (`FEATURE_BOUNDARIES.mdc`).
-- `domain/` imports only `types/`. It is the only place that knows the transition table
+- `domain/` imports only `types/` (enforced by ESLint). It is the only place that knows the transition table
   and how to build settlement distributions.
 - `server/` → `domain/`, `lib/`, `helpers/`, `types/`. Only route handlers import it; features reach it over HTTP.
 - `components/` and `lib/` never import `features/`.

@@ -11,7 +11,7 @@ invented in code.
 
 To add a token or pattern, add it to the owning document first.
 
-Tokens live in `app/globals.css` (moves to `src/app/globals.css` in F-00). Code uses the
+Tokens live in `src/app/globals.css`. Code uses the
 Tailwind token classes (`bg-primary`, `text-muted-foreground`, `rounded-lg`), never raw
 color values.
 

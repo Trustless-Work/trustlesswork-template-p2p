@@ -50,7 +50,7 @@ There are three typographic roles. Each has an exclusive job.
 | **Text** | Archivo Regular | Body, descriptions, long copy. Short sentences, comfortable mobile reading |
 | **Labels & data** | IBM Plex Mono | Only labels, metrics, dates and numeric tables. **Spaced uppercase** (`~0.18em`), small size (`~11 px`) |
 
-In code: fonts load through `next/font` in `app/layout.tsx` (Archivo with the `wdth` axis as `font-sans` and `font-heading`, IBM Plex Mono as `font-mono`). Use the `headline` utility for headlines and `label-mono` for labels and data; `Label` already applies `label-mono`.
+In code: fonts load through `next/font` in `src/app/layout.tsx` (Archivo with the `wdth` axis as `font-sans` and `font-heading`, IBM Plex Mono as `font-mono`). Use the `headline` utility for headlines and `label-mono` for labels and data; `Label` already applies `label-mono`.
 
 ### How it's applied
 
@@ -103,7 +103,7 @@ In code: fonts load through `next/font` in `app/layout.tsx` (Archivo with the `w
 
 ## 5. Base components
 
-All components come from shadcn/ui (Base UI) in `components/ui/`, restyled to this guide. Icons are **Hugeicons** only.
+All components come from shadcn/ui (Base UI) in `src/components/ui/`, restyled to this guide. Icons are **Hugeicons** only.
 
 ### 5.1 Buttons (pill)
 
@@ -126,7 +126,7 @@ Rule: **one single primary button per view.**
 
 ### 5.3 Choice options
 
-- `choiceOptionVariants` in `components/ui/choice-option.tsx`:
+- `choiceOptionVariants` in `src/components/ui/choice-option.tsx`:
   - `list`: options stacked in a list.
   - `segment`: options in horizontal segments.
 - Checkbox and radio: `control` border; `foreground` fill when checked.
@@ -258,17 +258,19 @@ These piece types apply to graphic and marketing pieces. Product screens inside 
 
 | Item | Where |
 | --- | --- |
-| Fonts: Archivo (`wdth` axis) and IBM Plex Mono | `app/layout.tsx`; `font-sans`, `font-heading`, `font-mono` in `app/globals.css` |
-| `headline` and `label-mono` utilities | `app/globals.css` (`@utility`) |
-| `rounded-card` (1.625 rem), `rounded-control` (0.875 rem), `shadow-card` | `app/globals.css` (`@theme inline`) |
-| `field` / `raised` surfaces (`bg-field`, `bg-raised`) | `app/globals.css`; values in `brandbook.md` §2 |
-| Pill buttons: `default`, `secondary`, `outline`, `dashed`, `link` (+ `destructive`) | `components/ui/button.tsx` |
-| Inputs: `rounded-control`, `h-13.5` (3.375 rem), `field` → `raised` on focus, soft `ring-primary/30` | `components/ui/input.tsx` |
-| Labels in mono | `components/ui/label.tsx`, `FieldSeparator` in `components/ui/field.tsx` |
+| Fonts: Archivo (`wdth` axis) and IBM Plex Mono | `src/app/layout.tsx`; `font-sans`, `font-heading`, `font-mono` in `src/app/globals.css` |
+| `headline` and `label-mono` utilities | `src/app/globals.css` (`@utility`) |
+| `rounded-card` (1.625 rem), `rounded-control` (0.875 rem), `shadow-card` | `src/app/globals.css` (`@theme inline`) |
+| `field` / `raised` surfaces (`bg-field`, `bg-raised`) | `src/app/globals.css`; values in `brandbook.md` §2 |
+| Pill buttons: `default`, `secondary`, `outline`, `dashed`, `link` (+ `destructive`) | `src/components/ui/button.tsx` |
+| Inputs: `rounded-control`, `h-13.5` (3.375 rem), `field` → `raised` on focus, soft `ring-primary/30` | `src/components/ui/input.tsx` |
+| Labels in mono | `src/components/ui/label.tsx`, `FieldSeparator` in `src/components/ui/field.tsx` |
+| Form parts (`Form`, `FormField`, `FormItem`, `FormLabel`, `FormControl`, `FormDescription`, `FormMessage`) on top of `Field` | `src/components/ui/form.tsx` |
+| Toast: `popover` surface, 1 px border, `shadow-card dark:shadow-none`, Hugeicons | `src/components/ui/sonner.tsx` |
 
 ### Pending
 
-Whoever first needs one adds it **as specified in this guide** (components in `components/ui/`) in the same change, then moves it to the table above — never an approximation with arbitrary values.
+Whoever first needs one adds it **as specified in this guide** (components in `src/components/ui/`) in the same change, then moves it to the table above — never an approximation with arbitrary values.
 
 | Item | Guide says |
 | --- | --- |

@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { Archivo, IBM_Plex_Mono } from "next/font/google"
 
 import "./globals.css"
-import { ThemeProvider } from "@/components/theme-provider"
+import { ThemeProvider } from "@/providers/theme-provider"
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {

@@ -1,13 +1,14 @@
 <!--
 Sync Impact Report
-- Version: 1.2.0 → 1.2.1 (PATCH: document paths follow the new docs/ folders; no principle changed)
+- Version: 1.2.1 → 1.2.2 (PATCH: Gate 3 is active, Vitest installed in F-00; no principle changed)
+- Previous: 1.2.0 → 1.2.1 (PATCH: document paths follow the new docs/ folders; no principle changed)
 - Previous: 1.1.1 → 1.2.0 (MINOR: Principle VII expanded for platform-held signing keys and fees on every settlement)
 - Modified principles: VII. Custody Integrity (BR-02 v1.2.0 fees on any settlement; limits on platform keys;
   relay only server-built transactions)
 - Added sections: none (Project Context gains domain-model.md and escrow-integration.md)
 - Removed sections: none
 - Templates: spec-template.md unchanged (OD-* example still valid)
-- Deferred: Gate 3 test execution becomes active upon F-00 completion (Vitest confirmed in OD-T06)
+- Deferred: none
 -->
 
 # Project Constitution
@@ -107,8 +108,7 @@ Every change must, before it is called complete:
 
 1. Trace to a task in the active feature's `tasks.md`.
 2. Pass the project's test, lint, and build commands (recorded in `AGENTS.md` §1).
-3. Add or update tests covering the new behavior. TODO(TEST_RUNNER): no runner exists until
-   OD-T06 closes in F-00; until then, state explicitly that this gate could not run.
+3. Add or update tests covering the new behavior (Vitest, `pnpm test`).
 4. Introduce no new secret, credential, or hardcoded environment value.
 5. Carry a [Conventional Commits](https://www.conventionalcommits.org/) message.
 6. Cite the `BR-xx` rules it implements and contradict none (principle VI).
@@ -138,4 +138,4 @@ under Complexity Tracking with its justification and the simpler alternative rej
 Agents load this file through `AGENTS.md` and must flag — not silently work around — a
 requested change that violates it.
 
-**Version**: 1.2.1 | **Ratified**: 2026-08-04 | **Last Amended**: 2026-12-23
+**Version**: 1.2.2 | **Ratified**: 2026-08-04 | **Last Amended**: 2026-12-23
