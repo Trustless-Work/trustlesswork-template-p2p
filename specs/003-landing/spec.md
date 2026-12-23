@@ -20,7 +20,7 @@ reasonable default, taken without asking the owner. They are open to correction 
 - Q: What does "each section fits on one screen" mean? → A: On a 1280 × 800 desktop and on a 390 × 844 phone, no section is taller than the screen.
 - Q: "One accent per view" and "one accent per block" both appear in the guide. → A: One accent color, one highlighted word per headline, and one primary button on the whole page.
 - Q: Are app pages hidden from search engines by blocking them? → A: No. A blocked page can still be listed, because its "do not index" mark is never read. They stay readable and carry the mark.
-- Q: Does an external site that is down block a pull request? → A: No. Internal links are checked with every change; external ones in their own check, weekly and when the links change.
+- Q: Does an external site that is down block a pull request? → A: No. Internal links are checked with every change; external ones in their own check, weekly and when the links change. A site that refuses robots is reported as not verified, never as correct.
 
 ## User Scenarios & Testing *(mandatory)*
 

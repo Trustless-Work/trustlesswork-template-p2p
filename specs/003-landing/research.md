@@ -10,6 +10,7 @@ Checked on 2026-12-23.
 | `develop` is the default branch, so `git clone` and `/blob/HEAD/` use it | GitHub | Document links use `HEAD` and survive a change of default branch |
 | `robots.ts` and `sitemap.ts` are cached at build; `metadataBase` resolves relative addresses; a page's metadata replaces the layout's by field | `node_modules/next/dist/docs/app/api-reference/` | Canonical goes in the page, not in the root layout, or `/login` would inherit it |
 | A page blocked in `robots.txt` never shows its `noindex` | Search engine documentation | App pages use `noindex`; `robots.txt` blocks only `/api/` |
+| `cavos.xyz` and `docs.cavos.xyz` answer 403 to GitHub Actions and 200 to a person | First run of `links.yml` | A 403 or 429 is skipped as not verified; a 404, a 5xx or no answer fails |
 
 ## Decisions
 
