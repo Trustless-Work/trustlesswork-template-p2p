@@ -100,12 +100,14 @@ screen is described in [App flow](docs/product/app-flow.md).
 | --- | --- |
 | Local environment with Docker: app, database and file storage | ✅ Works |
 | Landing page, light and dark theme | ✅ Works |
-| Sign-in and sign-up screens | ✅ Visual only: the forms do not sign anyone in yet |
-| Database: tables, history that cannot be edited, audit log, encryption of personal data | ✅ Ready, no feature uses it yet |
+| Sign-in with Google, GitHub or an email code, and a Stellar wallet for each person | ✅ Works with your own Cavos App ID |
+| Preparing the wallet on the test network: XLM, USDC, passkey | ✅ Works |
+| App sections: market, offers, orders, dashboard, profile, disputes | ✅ Navigation only: each one says that it is not built yet |
+| Database: tables, history that cannot be edited, audit log, encryption of personal data | ✅ Ready. Sign-in already uses it |
 | Business rules and technical plan | ✅ Written in [`docs/`](docs/README.md) |
-| Sign-in, wallets, offers, orders, escrow, disputes, dashboard | 🚧 Not built yet |
+| Offers, orders, escrow, disputes, dashboard, profile | 🚧 Not built yet |
 
-No screen uses the database or the storage yet. They are ready for the features that need them. The build order is in the [feature map](docs/product/feature-map.md), and progress is in
+No screen uses the file storage yet. The build order is in the [feature map](docs/product/feature-map.md), and progress is in
 the [issues](https://github.com/Trustless-Work/trustlesswork-template-p2p/issues).
 
 ---
@@ -114,7 +116,8 @@ the [issues](https://github.com/Trustless-Work/trustlesswork-template-p2p/issues
 
 You only need [Git](https://git-scm.com) and [Docker](https://docs.docker.com/get-started/get-docker/)
 with Docker Compose (included in Docker Desktop). **Docker must be running.** You do not need to
-install Node.js or a database, and you do not need any account or key to see what exists today.
+install Node.js or a database, and you do not need any account or key to start it. Only signing in
+needs a free Cavos app: [how to create it](docs/guides/setup.md#cavos-dashboard).
 
 **1. Get the code**
 
@@ -168,20 +171,20 @@ These services accept connections from your computer only. The setup is in
 ## Environment variables
 
 They live in `.env`, which Git ignores. **Never commit it and never paste a secret in an
-issue.** Today the app reads `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_STELLAR_NETWORK`, `DATABASE_URL` and
-`DATA_ENCRYPTION_KEY`. If one is missing or invalid, the app stops and names it.
+issue.** Today the app reads the ones of the app, the database, Cavos, the escrow asset and the arbiter.
+If a required one is missing or invalid, the app stops and names it.
 
-These are the values **you** have to fill in. Only the first one is needed today:
+These are the values **you** have to fill in. The first one is needed to start, the second to sign in:
 
 | Variable | Secret | How to get it | Needed for |
 | --- | --- | --- | --- |
 | `DATA_ENCRYPTION_KEY` | **Yes** | Run `openssl rand -base64 32`. If you lose it, saved payment details cannot be read. | **Now** |
-| `NEXT_PUBLIC_CAVOS_APP_ID` | No | Create an app at [cavos.xyz](https://cavos.xyz) and copy its App ID | Sign-in |
+| `NEXT_PUBLIC_CAVOS_APP_ID` | No | Create an app at [cavos.xyz](https://cavos.xyz) and copy its App ID. Then follow the [dashboard steps](docs/guides/setup.md#cavos-dashboard) | **Sign-in** |
 | `TRUSTLESS_WORK_API_KEY` | **Yes** | [Backoffice](https://backoffice.trustlesswork.com) → **API Keys**. It is shown once. | Escrow |
 | `PLATFORM_WALLET_SECRET_KEY` | **Yes** | Printed by `pnpm wallets:create` (arrives with the escrow) | Escrow |
 | `SETTLEMENT_RESOLVER_SECRET_KEY` | **Yes** | Same command | Escrow |
 | `ESCROW_ADMIN_ADDRESS` | No | Same command | Escrow |
-| `ARBITER_WALLET_ADDRESS` | No | Wallet address of the person who resolves disputes, from their profile | Escrow |
+| `ARBITER_WALLET_ADDRESS` | No | Wallet address of the person who resolves disputes, from the account menu | Disputes section |
 | `CRON_SECRET` | **Yes** | Run `openssl rand -hex 32` | Time limits |
 | `TRUSTLESS_WORK_WEBHOOK_SECRET` | **Yes** | Shown once when you add a webhook in the Backoffice. Optional locally. | Webhooks |
 
@@ -194,7 +197,7 @@ These already have a value that works locally:
 | `DATABASE_URL` | The `db` service | You deploy |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | The `storage` service | You deploy |
 | `NEXT_PUBLIC_CAVOS_APP_SALT` | `my-p2p` | Before your first user, **never after**: they would get new, empty wallets |
-| `NEXT_PUBLIC_CAVOS_ENVIRONMENT` | `development` | You deploy |
+| `NEXT_PUBLIC_CAVOS_ENVIRONMENT` | `production` | You use the ID of another environment of the Cavos dashboard |
 | `ESCROW_ASSET_CODE`, `ESCROW_ASSET_ISSUER` | USDC on the test network | Never in this version |
 | `PLATFORM_FEE_PERCENT` | `1` | You want a different fee |
 | `TRUSTLESS_WORK_API_URL` | `https://beta.api.trustlesswork.com` | Trustless Work changes it |

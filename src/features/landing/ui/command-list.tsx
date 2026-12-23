@@ -1,5 +1,6 @@
+import { CopyButton } from "@/components/shared/copy-button"
+
 import { commands } from "../content"
-import { CopyButton } from "./copy-button"
 
 export const CommandList = () => (
   <ol className="flex flex-col divide-y rounded-card border bg-card shadow-card dark:shadow-none">

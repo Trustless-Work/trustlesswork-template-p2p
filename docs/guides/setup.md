@@ -33,11 +33,13 @@ Everything runs on **Stellar Testnet**. No real money is needed.
 
 ### Cavos dashboard
 
-1. Create an app and copy its **App ID**.
+1. Create an app and copy its ID from **Environments → Production → Environment ID**. It is the **App ID**.
 2. **Settings → Callback URLs:** add `http://localhost:3000/login` and
    `http://localhost:3000/signup`. URLs must match exactly, with no trailing slash.
 3. **Allowed web origins:** add `http://localhost:3000`.
-4. **Environments → Social recovery:** turn it on. It is off by default.
+4. **Environments → Production:** turn on **Social recovery** and save. It is off by default, and without it nobody can
+   use their wallet in a second browser. Leave the Google, Apple, Firebase and GitHub fields empty to use Cavos's own.
+   This is still testnet: the Stellar network is a separate setting.
 5. **Approvals:** keep *Ask the user*.
 
 ### Trustless Work Backoffice
@@ -68,7 +70,7 @@ accounts:
 3. Seller: add a payment account and publish a sell offer.
 4. Buyer: accept it. Seller: deposit. Buyer: mark it as paid. Seller: confirm and release.
 
-To try a dispute, sign in with a third account, copy its address from the profile into
+To try a dispute, sign in with a third account, copy its address from the account menu into
 `ARBITER_WALLET_ADDRESS` and restart, **before** creating the order.
 
 ## 4. Environment variables
@@ -85,17 +87,17 @@ missing or invalid, and names it.
 | `NEXT_PUBLIC_STELLAR_NETWORK` | no | `testnet` | now |
 | `DATABASE_URL` | **yes** | PostgreSQL connection string | now |
 | `DATA_ENCRYPTION_KEY` | **yes** | 32 bytes in base64: `openssl rand -base64 32`. **Losing it makes payment details unreadable.** | now |
-| `NEXT_PUBLIC_CAVOS_APP_ID` | no | Cavos App ID | F-01 |
-| `NEXT_PUBLIC_CAVOS_APP_SALT` | no | Any fixed text, e.g. `my-p2p`. **Never change it once users exist:** they would get empty wallets. | F-01 |
-| `NEXT_PUBLIC_CAVOS_ENVIRONMENT` | no | `development` or `production` | F-01 |
+| `NEXT_PUBLIC_CAVOS_APP_ID` | no | Cavos App ID. Optional to start; required to sign in | now |
+| `NEXT_PUBLIC_CAVOS_APP_SALT` | no | Any fixed text, e.g. `my-p2p`. **Never change it once users exist:** they would get empty wallets. | now |
+| `NEXT_PUBLIC_CAVOS_ENVIRONMENT` | no | The environment whose ID you copied: `production`. Another one answers *Invalid App ID* | now |
 | `TRUSTLESS_WORK_API_URL` | no | `https://beta.api.trustlesswork.com` | F-04 |
 | `TRUSTLESS_WORK_API_KEY` | **yes** | From the Backoffice, `<id>.<secret>` | F-04 |
-| `ESCROW_ASSET_CODE`, `ESCROW_ASSET_ISSUER` | no | Testnet USDC (issuer in `platforms/trustless-work.md`, TW-ENV-5) | F-01 |
+| `ESCROW_ASSET_CODE`, `ESCROW_ASSET_ISSUER` | no | Testnet USDC (issuer in `platforms/trustless-work.md`, TW-ENV-5) | now |
 | `PLATFORM_FEE_PERCENT` | no | Your fee, e.g. `1` | F-03 |
 | `PLATFORM_WALLET_SECRET_KEY` | **yes** | Platform wallet | F-04 |
 | `SETTLEMENT_RESOLVER_SECRET_KEY` | **yes** | Returns funds on cancellations | F-04 |
 | `ESCROW_ADMIN_ADDRESS` | no | Admin public address | F-04 |
-| `ARBITER_WALLET_ADDRESS` | no | Address of the arbiter's account | F-04 |
+| `ARBITER_WALLET_ADDRESS` | no | Address of the arbiter's account. It opens the disputes section | now |
 | `TRUSTLESS_WORK_WEBHOOK_SECRET` | **yes** | `whsec_…` | F-13 |
 | `CRON_SECRET` | **yes** | Protects the scheduler route: `openssl rand -hex 32` | F-13 |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | no | File storage | F-14 |
@@ -162,6 +164,9 @@ decisions are open (`OD-T13` key custody, `OD-T17` network fees).
 | --- | --- |
 | `redirect_uri is not registered for this app` | Callback URL missing in Cavos, or not identical |
 | `kit/vault: add <origin> to this app's allowed web origins` | Origin missing in Cavos |
+| The sign-in page says "Sign-in is not configured" | `NEXT_PUBLIC_CAVOS_APP_ID` is empty |
+| `Refused to connect` or `Refused to frame` in the browser console | A new external service: add its origin in `src/lib/csp.ts` |
+| 403 `ORIGIN_NOT_ALLOWED` | The browser address is not `NEXT_PUBLIC_APP_URL` |
 | `This email provider is not supported yet` | Email login only reaches Gmail, Outlook, Proton and similar; use Google or GitHub |
 | A user has a new, empty wallet | `appId`, `appSalt` or the GitHub OAuth app changed |
 | `STELLAR_TX_INSUFFICIENT_BALANCE` | The signer has no XLM: repeat the onboarding |

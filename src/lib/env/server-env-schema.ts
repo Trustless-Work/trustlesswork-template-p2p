@@ -1,21 +1,33 @@
 import { createEnv } from "@t3-oss/env-nextjs"
 import { z } from "zod"
 
+import { isStellarAccountAddress } from "../../types/primitives"
 import { throwInvalidEnv } from "./validation-error"
+
+const stellarAddress = z.string().refine(isStellarAccountAddress, {
+  message: "Must be a Stellar account address (G…)",
+})
 
 export const serverEnvSchema = createEnv({
   server: {
+    // Optional: without it nobody is the arbiter.
+    ARBITER_WALLET_ADDRESS: stellarAddress.optional(),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     DATA_ENCRYPTION_KEY: z
       .base64()
       .refine((value) => Buffer.from(value, "base64").length === 32, {
         message: "Must be 32 bytes in base64: openssl rand -base64 32",
       }),
+    ESCROW_ASSET_CODE: z.string().regex(/^[a-zA-Z0-9]{1,12}$/),
+    ESCROW_ASSET_ISSUER: stellarAddress,
     NODE_ENV: z.enum(["development", "test", "production"]),
   },
   runtimeEnv: {
+    ARBITER_WALLET_ADDRESS: process.env.ARBITER_WALLET_ADDRESS,
     DATABASE_URL: process.env.DATABASE_URL,
     DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY,
+    ESCROW_ASSET_CODE: process.env.ESCROW_ASSET_CODE,
+    ESCROW_ASSET_ISSUER: process.env.ESCROW_ASSET_ISSUER,
     NODE_ENV: process.env.NODE_ENV,
   },
   emptyStringAsUndefined: true,

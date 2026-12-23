@@ -1,7 +1,7 @@
 import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { ExternalLink } from "./external-link"
+import { ExternalLink } from "@/components/shared/external-link"
 
 interface TextLinkProps {
   href: string

@@ -239,7 +239,7 @@ Structural fidelity, co-location, dual layouts, variants, and the review checkli
 
 ### Empty states (no data)
 
-When a query, list, table, or section has **finished loading** and the result set is **empty** (zero items), always render `NoData` from `@/components/shared/NoData` (`src/components/shared/NoData.tsx`, created with the first list that needs it).
+When a query, list, table, or section has **finished loading** and the result set is **empty** (zero items), always render `NoData` from `@/components/shared/no-data` (`src/components/shared/no-data.tsx`).
 
 - **Do not** invent one-off empty UIs: no inline `border-dashed` divs, plain `<p>` placeholders, or duplicated empty-state markup in feature components.
 - **Before adding empty UI**, check whether `NoData` already fits; extend it only if the product need is genuinely shared across many screens.
@@ -250,7 +250,7 @@ When a query, list, table, or section has **finished loading** and the result se
 
 ```tsx
 import { Store01Icon } from "@hugeicons/core-free-icons";
-import { NoData } from "@/components/shared/NoData";
+import { NoData } from "@/components/shared/no-data";
 
 {
   !isLoading && !error && items.length === 0 ? (
