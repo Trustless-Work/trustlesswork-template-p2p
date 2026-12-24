@@ -91,14 +91,14 @@ T040–T045 need nothing else. T046 depends on #56. Files: `prisma/**`, `src/dom
 - [ ] T040 Migration `Order.holdAt`, `Order.holdCode`, `Escrow.reconciledAt` + index (data-model.md); review the SQL; `docs/engineering/data-model.md` §5 schema
   > Already written in #55: `prisma/migrations/20261224120000_order_hold_escrow_reconciled`. A second migration,
   > `20261224130000_money_movement_escrow_key`, keys `MoneyMovement` by `(escrowId, txHash, kind)`.
-- [ ] T041 [P] `classifyOutsideAction` (pure) → `accept` / `skip` / `{ alert, hold }`, at ledger close time. Every row of `research.md` §7 and its "Who can cause what" table: a party dispute (accepted); an early release (alert + hold); an out-of-time status change by the buyer (alert, **no hold**); a dispute outside the allowed states (alert, no hold); our keys (`PLATFORM_KEY_OUTSIDE_APP`, hold); no verifier (`OUTSIDE_ACTION_UNVERIFIED`, hold only if money moves); a stranger's deposit, foreign token, TTL extension or non-role actor → `skip`, never an alert (FR-021, FR-022, FR-024, FR-031, SC-008)
-- [ ] T042 `adoptTransaction`: the `CONFIRMED` row of data-model; a race on `txHash` re-reads; db test (FR-021)
-- [ ] T043 [P] Dispute verifier: the on-chain escrow reads disputed; signer is the buyer or seller (FR-021)
-- [ ] T044 `raiseIntegrityAlert(…, { hold })`: audit row, plus the hold when `hold` (first holding alert wins), in one DB transaction; `ESCROW_CHANGED` with hold when the events read shows `updated` or `milestones_managed` (FR-022, FR-024)
-- [ ] T045 Hold guards: `moveOrder` and `storeBuilt` refuse with `409 ORDER_ON_HOLD`; `confirmEscrowTransaction` keeps the transaction and money and skips the move; db tests (FR-023)
+- [x] T041 [P] `classifyOutsideAction` (pure) → `accept` / `skip` / `{ alert, hold }`, at ledger close time. Every row of `research.md` §7 and its "Who can cause what" table: a party dispute (accepted); an early release (alert + hold); an out-of-time status change by the buyer (alert, **no hold**); a dispute outside the allowed states (alert, no hold); our keys (`PLATFORM_KEY_OUTSIDE_APP`, hold); no verifier (`OUTSIDE_ACTION_UNVERIFIED`, hold only if money moves); a stranger's deposit, foreign token, TTL extension or non-role actor → `skip`, never an alert (FR-021, FR-022, FR-024, FR-031, SC-008)
+- [x] T042 `adoptTransaction`: the `CONFIRMED` row of data-model; a race on `txHash` re-reads; db test (FR-021)
+- [x] T043 [P] Dispute verifier: the on-chain escrow reads disputed; signer is the buyer or seller (FR-021)
+- [x] T044 `raiseIntegrityAlert(…, { hold })`: audit row, plus the hold when `hold` (first holding alert wins), in one DB transaction; `ESCROW_CHANGED` with hold when the events read shows `updated` or `milestones_managed` (FR-022, FR-024)
+- [x] T045 Hold guards: `moveOrder` and `storeBuilt` refuse with `409 ORDER_ON_HOLD`; `confirmEscrowTransaction` keeps the transaction and money and skips the move; db tests (FR-023)
 - [ ] T046 `reconcileOrder` step 3; db tests: a direct buyer dispute → `IN_DISPUTE` with an adopted `DISPUTE`; a direct release in `IN_CUSTODY` → alert, hold, state unchanged, its money rows recorded (Done when 1, SC-006, FR-015)
-- [ ] T047a `scripts/orders-lift-hold.ts` + `pnpm orders:lift-hold <orderId> --reason <text>`: clears `holdAt`/`holdCode`, writes a `HOLD_LIFTED` audit row, never sets a state; db test (`research.md` §9)
-- [ ] T047 Runbook `docs/guides/operations.md` §Integrity alerts + `docs/README.md` index; `escrow-integration.md` §10 G-14 (FR-025)
+- [x] T047a `scripts/orders-lift-hold.ts` + `pnpm orders:lift-hold <orderId> --reason <text>`: clears `holdAt`/`holdCode`, writes a `HOLD_LIFTED` audit row, never sets a state; db test (`research.md` §9)
+- [x] T047 Runbook `docs/guides/operations.md` §Integrity alerts + `docs/README.md` index; `escrow-integration.md` §10 G-14 (FR-025)
 - [ ] T048 Gate (Done when 2)
 
 ## #60 Add webhook tooling and guide

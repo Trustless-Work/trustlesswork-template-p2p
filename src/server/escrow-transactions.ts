@@ -39,8 +39,9 @@ import { isEscrowServiceError } from "@/lib/trustless-work/errors"
 import { isStellarContractAddress } from "@/types"
 
 import { recheckDeposit } from "./deposit-verification"
+import { raiseIntegrityAlert } from "./integrity"
 import { expectedEscrowConfig } from "./escrow-config"
-import { transitionError } from "./order-transitions"
+import { onHoldError, transitionError } from "./order-transitions"
 
 /** The order action that each on-chain action of F-04 serves. */
 const ORDER_ACTION_OF: Partial<Record<EscrowAction, OrderAction>> = {
@@ -167,14 +168,20 @@ function dataOf(
 
 /**
  * A payout whose effects do not match the order (research §3). The network has spoken, so the
- * transaction is confirmed, but no row is written: a wrong row would stay for good.
- * #59: `raiseIntegrityAlert(MONEY_MISMATCH)` (alert only, no hold) replaces this log.
+ * transaction is confirmed, but no row is written: a wrong row would stay for good. Alert only, no
+ * hold; the same transaction read again alerts once.
  */
-function reportMoneyMismatch(
-  log: Logger,
-  fields: { orderId: string; txHash: string; reason: string }
-): void {
-  log.error("money.mismatch", { ...fields, alertCode: "MONEY_MISMATCH" })
+async function reportMoneyMismatch(
+  fields: { orderId: string; txHash: string; reason: string },
+  requestId: string
+): Promise<void> {
+  const { orderId, txHash, reason } = fields
+  await raiseIntegrityAlert(
+    orderId,
+    "MONEY_MISMATCH",
+    { txHash, reason },
+    { hold: false, requestId }
+  )
 }
 
 /**
@@ -186,7 +193,8 @@ async function payoutRowsOf(
   transaction: EscrowTransaction,
   action: PayoutAction,
   ledger: number,
-  log: Logger
+  log: Logger,
+  requestId: string
 ): Promise<Prisma.MoneyMovementCreateManyInput[] | null> {
   const { orderId, txHash } = transaction
   let effects: HorizonEffect[]
@@ -206,7 +214,10 @@ async function payoutRowsOf(
   })
   const { escrow } = order
   if (!escrow) {
-    reportMoneyMismatch(log, { orderId, txHash, reason: "NO_ESCROW" })
+    await reportMoneyMismatch(
+      { orderId, txHash, reason: "NO_ESCROW" },
+      requestId
+    )
     return []
   }
   const result = movementsOf(effects, {
@@ -221,7 +232,10 @@ async function payoutRowsOf(
     },
   })
   if ("mismatch" in result) {
-    reportMoneyMismatch(log, { orderId, txHash, reason: result.mismatch })
+    await reportMoneyMismatch(
+      { orderId, txHash, reason: result.mismatch },
+      requestId
+    )
     return []
   }
 
@@ -247,7 +261,8 @@ async function payoutRowsOf(
  */
 async function settle(
   transaction: EscrowTransaction,
-  log: Logger
+  log: Logger,
+  requestId: string
 ): Promise<EscrowTransaction> {
   if (isFinal(transaction.status)) return transaction
 
@@ -273,7 +288,8 @@ async function settle(
       transaction,
       transaction.action,
       fate.ledger,
-      log
+      log,
+      requestId
     )
     if (rows === null) return transaction
     movements = rows
@@ -315,7 +331,7 @@ export async function confirmEscrowTransaction(
   const found = await db.escrowTransaction.findUnique({ where: { id: txId } })
   if (!found) throw notFound()
 
-  let transaction = await settle(found, log)
+  let transaction = await settle(found, log, requestId)
   // The effect of a CONFIRMED transaction, on every call until it holds, so it is idempotent:
   // the deploy records the `Escrow` (#49), the fund verifies the deposit and moves the order (#50).
   if (
@@ -452,6 +468,8 @@ export async function storeBuilt(
     await tx.$queryRaw`SELECT 1 FROM "Order" WHERE "id" = ${orderId}::uuid FOR UPDATE`
     const order = await tx.order.findUnique({ where: { id: orderId } })
     if (!order) throw notFound()
+    // Read under the lock: a hold being set waits for this build, or this build for the hold.
+    if (order.holdAt) throw onHoldError()
     await assertAllowed(order, tx)
 
     const inFlight = await tx.escrowTransaction.findFirst({
@@ -533,6 +551,8 @@ function assertCanSubmit(
   ) {
     throw new ApiError(403, "ACTOR_NOT_ALLOWED", "This person cannot do this")
   }
+  // A transaction built before the hold is not sent after it (FR-023).
+  if (transaction.order.holdAt) throw onHoldError()
 
   const action = ORDER_ACTION_OF[transaction.action]
   if (!action) throw new Error(`${transaction.action} cannot be submitted yet`)

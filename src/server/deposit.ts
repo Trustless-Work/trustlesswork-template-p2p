@@ -37,7 +37,7 @@ import {
 } from "./escrow-transactions"
 import { expectedEscrowConfig } from "./escrow-config"
 import { recheckDeposit } from "./deposit-verification"
-import { transitionError } from "./order-transitions"
+import { onHoldError, transitionError } from "./order-transitions"
 
 export type ReadinessProblem = "NO_XLM" | "NO_TRUSTLINE" | "NO_USDC"
 
@@ -168,6 +168,7 @@ function assertSellerMayDeposit(
   if (role !== "seller" || session.walletAddress !== order.sellerAddress) {
     throw new ApiError(403, "ACTOR_NOT_ALLOWED", "This person cannot do this")
   }
+  if (order.holdAt) throw onHoldError()
   const result = checkTransition(order, {
     action: "DEPOSIT_VERIFIED",
     actor: { role, userId: session.userId },

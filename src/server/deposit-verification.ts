@@ -169,8 +169,9 @@ function depositMovementsOf(
 }
 
 /**
- * Records a failed check once per fund transaction and reason: repeated confirmations of the same
- * failure do not flood the audit log; a new reason, or a new fund, is recorded.
+ * Records a failed check once per fund transaction and reason, and alerts the operator then:
+ * repeated confirmations of the same failure do not flood the audit log or the alerts; a new reason,
+ * or a new fund, is recorded and alerted.
  */
 async function recordFailure(
   order: Order,
@@ -179,10 +180,6 @@ async function recordFailure(
   requestId: string,
   log: Logger
 ): Promise<void> {
-  log.warn("deposit.check_failed", {
-    orderId: order.id,
-    reason,
-  })
   const seen = await db.auditLog.findFirst({
     where: {
       entityType: "Order",
@@ -195,7 +192,12 @@ async function recordFailure(
     },
     select: { id: true },
   })
-  if (seen) return
+  if (seen) {
+    log.warn("deposit.check_failed", { orderId: order.id, reason })
+    return
+  }
+  // The seller is told that the platform was alerted (#51): the operator hears it once per reason.
+  log.warn("deposit.check_failed", { alert: true, orderId: order.id, reason })
   await writeAuditLog({
     requestId,
     action: "deposit.check",
@@ -290,6 +292,13 @@ export async function recheckDeposit(
     return check
   }
 
+  const money = depositMovementsOf(
+    order,
+    escrow,
+    read.deposits,
+    expected.config.trustline.contractId,
+    log
+  )
   try {
     // What was sent before the deadline counts: moveOrder takes the fund's submittedAt.
     const moved = await moveOrder({
@@ -298,18 +307,17 @@ export async function recheckDeposit(
       actor: { role: "seller", userId: order.sellerId },
       requestId,
       escrowTransactionId: fund.id,
-      money: depositMovementsOf(
-        order,
-        escrow,
-        read.deposits,
-        expected.config.trustline.contractId,
-        log
-      ),
+      money,
     })
     log.info("deposit.verified", { orderId, isNew: moved.isNew })
   } catch (error) {
     // A cancelled or settling order never enters custody; its balance returns to the seller (F-06).
     if (!(error instanceof ApiError)) throw error
+    if (error.code === "ORDER_ON_HOLD" && money.length > 0) {
+      // The deposit is a fact of the chain: recorded now. The move waits until the hold is lifted,
+      // when the next check moves it with the fund's own time (FR-023).
+      await db.moneyMovement.createMany({ data: money, skipDuplicates: true })
+    }
     log.warn("deposit.not_moved", { orderId, code: error.code })
   }
   return PASSED

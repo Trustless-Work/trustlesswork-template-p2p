@@ -19,6 +19,8 @@ import { EscrowServiceError } from "@/lib/trustless-work/errors"
 import type { StellarAccountAddress } from "@/types"
 
 import { MAX_DEPOSIT_PAGES } from "./deposit-verification"
+import { liftHold } from "./hold"
+import { raiseIntegrityAlert } from "./integrity"
 
 vi.mock("@/lib/stellar-network", () => ({
   findTransaction: vi.fn(),
@@ -389,6 +391,29 @@ describe("the fund effect (recheckDeposit)", () => {
     expect(await stored()).toMatchObject({ state: "CREATED", version: 0 })
   })
 
+  it("failed: the operator is alerted once per fund and reason, as it is audited", async () => {
+    const alerts = () =>
+      vi
+        .mocked(console.warn)
+        .mock.calls.map(([line]) => JSON.parse(String(line)))
+        .filter(({ event, alert }) => event === "deposit.check_failed" && alert)
+    tw.readEscrow.mockResolvedValue(detail({ anomalies: [{ code: "X" }] }))
+
+    for (let attempt = 0; attempt < 3; attempt += 1) await confirm()
+    expect(alerts()).toMatchObject([
+      { orderId: order.id, reason: "ANOMALIES", alert: true },
+    ])
+
+    tw.readEscrow.mockImplementation(async () => detail())
+    tw.readOnChainEscrow.mockResolvedValue({ ...onChain(), released: true })
+    await confirm()
+    await confirm()
+    expect(alerts().map(({ reason }) => reason)).toEqual([
+      "ANOMALIES",
+      "DISPUTED_OR_RELEASED",
+    ])
+  })
+
   it("platform wallets changed while the deposit is open: a correct escrow fails CONFIG_MISMATCH", async () => {
     vi.spyOn(serverEnv.escrow, "platformAddresses", "get").mockReturnValue({
       ...wallets,
@@ -693,6 +718,58 @@ describe("DEPOSIT rows with the verifying move (#57, FR-015, FR-028)", () => {
     expect((await movements()).map(({ txHash }) => txHash)).toEqual([
       dust.txHash,
     ])
+  })
+})
+
+describe("a held order (#59, FR-023)", () => {
+  const hold = () =>
+    raiseIntegrityAlert(
+      order.id,
+      "PLATFORM_KEY_OUTSIDE_APP",
+      { txHash: randomBytes(32).toString("hex") },
+      { hold: true, requestId: "test-hold" }
+    )
+  const deposits = () =>
+    db.moneyMovement.findMany({ where: { orderId: order.id } })
+
+  it("a fund sent before the hold: confirmed and its deposit recorded, but the order does not move", async () => {
+    await hold()
+
+    expect(await answer(await confirm())).toMatchObject({
+      status: "CONFIRMED",
+      orderState: "CREATED",
+    })
+    expect(await stored()).toMatchObject({
+      state: "CREATED",
+      version: 0,
+      holdCode: "PLATFORM_KEY_OUTSIDE_APP",
+    })
+    expect(await deposits()).toMatchObject([
+      { kind: "DEPOSIT", fromAddress: seller.keypair.publicKey() },
+    ])
+    expect(
+      await db.orderTransition.count({ where: { orderId: order.id } })
+    ).toBe(0)
+  })
+
+  it("once the hold is lifted, the next check moves it with the fund's own time, adding no row", async () => {
+    // The same trail at every read, as the chain gives it.
+    tw.readEscrowDeposits.mockResolvedValue(
+      page([deposit(seller.keypair.publicKey(), AMOUNT)])
+    )
+    await hold()
+    await confirm()
+    await liftHold(order.id, { reason: "e2e chain checked", requestId: "t" })
+    // The deadline passed during the hold; the fund was sent before it.
+    await db.order.update({
+      where: { id: order.id },
+      data: { depositDeadlineAt: new Date(Date.now() - 30_000) },
+    })
+
+    expect(await answer(await confirm())).toMatchObject({
+      orderState: "IN_CUSTODY",
+    })
+    expect(await deposits()).toHaveLength(1)
   })
 })
 

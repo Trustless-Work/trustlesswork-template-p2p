@@ -52,6 +52,7 @@ read the documents your feature lists in [`feature-map.md`](product/feature-map.
 | Document | Answers | Changes when |
 | --- | --- | --- |
 | [`setup.md`](guides/setup.md) | Run locally, environment variables, webhooks, deployment. | A command, variable or service changes. |
+| [`operations.md`](guides/operations.md) | Runbook: integrity alerts, holds and how to lift one. | An alert code, the hold or an operator command changes. |
 | [`sdd-tooling.md`](guides/sdd-tooling.md) | How the SDD tooling (Spec Kit, RTK, Caveman) works. | Tooling changes. |
 | [`p2p-flow-validator.md`](guides/p2p-flow-validator.md) | Prompt that generates an interactive simulator of the order flow, to check the rules. | A rule or transition changes. |
 

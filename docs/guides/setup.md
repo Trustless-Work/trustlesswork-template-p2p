@@ -152,6 +152,7 @@ With Docker, put `docker compose exec app` before each one.
 | `pnpm test:links` | External links of the landing page. Needs network; runs weekly in GitHub Actions | now |
 | `pnpm db:migrate`, `pnpm db:deploy`, `pnpm db:studio` | Create/apply migrations, apply in production, browse data | now |
 | `pnpm wallets:create` | Create and fund the platform wallets (testnet only) | now |
+| `pnpm orders:lift-hold <orderId> --reason <text> [--apply]` | Lift an integrity hold after checking the chain ([`operations.md`](operations.md#lift-a-hold)) | now |
 | `pnpm jobs:dev`, `pnpm webhooks:test` | Local scheduler; test webhook | F-13 |
 
 ## 7. Deploy

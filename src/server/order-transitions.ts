@@ -72,6 +72,41 @@ const PROBLEMS: Readonly<
   },
 }
 
+/** FR-023: nothing starts and nothing moves on a held order until an operator lifts the hold. */
+export function onHoldError(): ApiError {
+  return new ApiError(
+    409,
+    "ORDER_ON_HOLD",
+    "This order is on hold while the platform reviews it"
+  )
+}
+
+/**
+ * Puts the order on hold (F-13 #59), inside the caller's transaction, which holds the lock of the
+ * order row. The hold is a mark, never a state: nothing else of the order changes.
+ */
+export async function setHold(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  code: string
+): Promise<void> {
+  await tx.order.update({
+    where: { id: orderId },
+    data: { holdAt: new Date(), holdCode: code },
+  })
+}
+
+/** Clears the hold (`OD-B20`), inside the caller's transaction. Never sets a state. */
+export async function clearHold(
+  tx: Prisma.TransactionClient,
+  orderId: string
+): Promise<void> {
+  await tx.order.update({
+    where: { id: orderId },
+    data: { holdAt: null, holdCode: null },
+  })
+}
+
 /** The answer for a transition that `checkTransition` refuses. */
 export function transitionError(problem: TransitionProblem): ApiError {
   const { status, text } = PROBLEMS[problem]
@@ -137,6 +172,7 @@ async function move(
   if (!order) {
     throw new ApiError(404, "ORDER_NOT_FOUND", "This order does not exist")
   }
+  if (order.holdAt) throw onHoldError()
 
   const { step, isRequired } = escrowStepOf(action, order.state)
   const proof =
@@ -166,8 +202,10 @@ async function move(
 
   const { to } = result
   const version = order.version + 1
+  // `holdAt` is checked again in the update itself: a hold set after the read, even one waiting on
+  // this row, stops the move.
   const { count } = await tx.order.updateMany({
-    where: { id, version: order.version },
+    where: { id, version: order.version, holdAt: null },
     data: {
       state: to,
       version,
@@ -207,7 +245,7 @@ async function move(
 
 /**
  * The only way to change the state of an order (BR-16). State, version, deadlines, history and
- * returned liquidity change together or not at all. The caller has already checked the session and,
+ * returned liquidity change together or not at all. A held order refuses (`409 ORDER_ON_HOLD`). The caller has already checked the session and,
  * for the arbiter, that they are the arbiter.
  */
 export async function moveOrder(request: OrderMove): Promise<MovedOrder> {
@@ -223,6 +261,11 @@ export async function moveOrder(request: OrderMove): Promise<MovedOrder> {
   const moved = await findMoved(db, request)
   if (moved) return moved
   if (failure) throw failure
+  const current = await db.order.findUnique({
+    where: { id: request.orderId },
+    select: { holdAt: true },
+  })
+  if (current?.holdAt) throw onHoldError()
 
   throw new ApiError(
     409,
