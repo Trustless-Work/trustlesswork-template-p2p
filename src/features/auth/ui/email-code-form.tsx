@@ -57,6 +57,7 @@ export const EmailCodeForm = ({
                 <Input
                   autoFocus
                   autoComplete="one-time-code"
+                  placeholder="Code from the email"
                   autoCapitalize="none"
                   spellCheck={false}
                   className="font-mono"

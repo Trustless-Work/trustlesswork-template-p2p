@@ -9,6 +9,11 @@ export class EscrowEnv {
     }
   }
 
+  /** What this platform charges on every settlement (OD-B13). */
+  get platformFeePercent(): string {
+    return serverEnvSchema.PLATFORM_FEE_PERCENT
+  }
+
   /** Undefined when nobody is the arbiter yet. */
   get arbiterAddress(): StellarAccountAddress | undefined {
     return serverEnvSchema.ARBITER_WALLET_ADDRESS

@@ -69,8 +69,8 @@ export const LandingView = () => (
           </div>
           <div className="max-w-2xl text-sm text-muted-foreground">
             <p>
-              Work in progress. The local environment, sign-in and the test
-              wallet are ready. {NOT_BUILT_YET}
+              Work in progress. The local environment, sign-in, the test wallet
+              and offers are ready. {NOT_BUILT_YET}
             </p>
             <TextLink href={repositoryLinks.status}>
               See what works today

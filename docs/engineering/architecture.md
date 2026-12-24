@@ -106,9 +106,9 @@ src/
 │   ├── ui/               # shadcn/ui primitives (generated)
 │   └── shared/           # App-wide components (Logo, NoData, links)
 ├── providers/            # Cross-feature providers (theme, query client, wallet)
-├── hooks/                # Cross-feature hooks only (useWallet, useWalletReadiness)
+├── hooks/                # Cross-feature hooks only (useWallet, useWalletReadiness, usePaymentAccounts)
 ├── helpers/              # Pure shared helpers (*.helper.ts)
-├── server/               # Server-only use cases shared by routes, webhooks and scheduler (payment accounts, transitions, confirmation)
+├── server/               # Server-only use cases shared by routes, webhooks and scheduler (payment accounts, offers, transitions, confirmation)
 ├── lib/                  # Infrastructure: env, http client, logger, encryption, Stellar network, utils
 │   ├── api/              # Route handler wrapper: request id, logs, errors, audit log, same origin, body
 │   ├── auth/             # Challenge, wallet signature, session (server-only)

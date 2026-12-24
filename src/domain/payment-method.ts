@@ -14,6 +14,8 @@ export interface PaymentField {
   readonly name: string
   readonly label: string
   readonly hint?: string
+  /** A valid value, shown in the empty input. */
+  readonly example: string
   readonly inputMode?: "text" | "numeric" | "email"
   /** Cleans what people paste. */
   readonly normalize: (value: string) => string
@@ -88,6 +90,7 @@ function toCostaRicanPhone(value: string): string {
 
 const HOLDER: PaymentField = {
   name: "holder",
+  example: "Jane Doe",
   label: "Account holder",
   hint: "The name exactly as the bank has it.",
   normalize: toPlainText,
@@ -105,6 +108,7 @@ export const PAYMENT_METHODS: readonly PaymentMethod[] = [
       HOLDER,
       {
         name: "iban",
+        example: "DE89 3704 0044 0532 0130 00",
         label: "IBAN",
         normalize: (value) => withoutSeparators(value).toUpperCase(),
         findProblem: (value) =>
@@ -121,6 +125,7 @@ export const PAYMENT_METHODS: readonly PaymentMethod[] = [
       HOLDER,
       {
         name: "routingNumber",
+        example: "021000021",
         label: "Routing number",
         inputMode: "numeric",
         normalize: withoutSeparators,
@@ -131,6 +136,7 @@ export const PAYMENT_METHODS: readonly PaymentMethod[] = [
       },
       {
         name: "accountNumber",
+        example: "123456789",
         label: "Account number",
         inputMode: "numeric",
         normalize: withoutSeparators,
@@ -148,6 +154,7 @@ export const PAYMENT_METHODS: readonly PaymentMethod[] = [
       HOLDER,
       {
         name: "key",
+        example: "name@example.com",
         label: "Pix key",
         hint: "CPF, CNPJ, email, random key, or phone starting with +55.",
         normalize: toPixKey,
@@ -165,6 +172,7 @@ export const PAYMENT_METHODS: readonly PaymentMethod[] = [
       HOLDER,
       {
         name: "phone",
+        example: "8888 8888",
         label: "Phone number",
         hint: "The Costa Rican mobile number registered in SINPE Móvil.",
         inputMode: "numeric",
@@ -185,6 +193,7 @@ export const PAYMENT_METHODS: readonly PaymentMethod[] = [
       HOLDER,
       {
         name: "email",
+        example: "name@example.com",
         label: "Email of the Wise account",
         inputMode: "email",
         normalize: (value) => value.trim().toLowerCase(),

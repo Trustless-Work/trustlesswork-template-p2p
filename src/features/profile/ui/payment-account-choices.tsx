@@ -2,8 +2,9 @@
 
 import { useId } from "react"
 
+import { CurrencyChoice } from "@/components/shared/currency-choice"
 import { ChoiceGroup, ChoiceOption } from "@/components/ui/choice-option"
-import { FIAT_CURRENCIES, type PaymentMethod } from "@/domain/payment-method"
+import type { PaymentMethod } from "@/domain/payment-method"
 
 interface PaymentAccountChoicesProps {
   currency: string
@@ -24,25 +25,7 @@ export const PaymentAccountChoices = ({
 
   return (
     <>
-      <div className="flex flex-col gap-3">
-        <p id={`${id}-currency`} className="label-mono text-muted-foreground">
-          Currency
-        </p>
-        <ChoiceGroup
-          variant="segment"
-          className="grid grid-cols-2 sm:grid-cols-4"
-          aria-labelledby={`${id}-currency`}
-          value={currency}
-          onValueChange={onCurrencyChange}
-        >
-          {FIAT_CURRENCIES.map(({ code, name }) => (
-            <ChoiceOption key={code} value={code} variant="segment">
-              <span className="font-mono">{code}</span>
-              <span className="sr-only">{name}</span>
-            </ChoiceOption>
-          ))}
-        </ChoiceGroup>
-      </div>
+      <CurrencyChoice value={currency} onValueChange={onCurrencyChange} />
       <div className="flex flex-col gap-3">
         <p id={`${id}-method`} className="label-mono text-muted-foreground">
           Payment method

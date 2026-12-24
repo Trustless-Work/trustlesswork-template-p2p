@@ -6,7 +6,7 @@ import {
   type PaymentDetails,
   type PaymentMethod,
 } from "@/domain/payment-method"
-import type { PaymentAccount } from "@/generated/prisma/client"
+import type { PaymentAccount, Prisma } from "@/generated/prisma/client"
 import { ApiError } from "@/lib/api/api-error"
 import { db } from "@/lib/db"
 import { decrypt, encrypt } from "@/lib/encryption"
@@ -117,27 +117,48 @@ export async function updatePaymentAccount(
   return (await findPaymentAccount(userId, id)).summary
 }
 
-/** One statement decides. Publishing an offer must lock the account first (data-model.md §4). */
-export async function archivePaymentAccount(
+/**
+ * The active accounts of the user among `ids`, locked until the transaction ends. Publishing an offer
+ * and archiving both call it first: what they check afterwards sees what the other one did
+ * (data-model.md §4).
+ */
+export function lockPaymentAccounts(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  ids: readonly string[]
+) {
+  return tx.$queryRaw<
+    Pick<PaymentAccount, "id" | "methodCode" | "fiatCurrency">[]
+  >`
+    SELECT "id", "methodCode", "fiatCurrency" FROM "PaymentAccount"
+    WHERE "id" = ANY(${ids}::uuid[]) AND "userId" = ${userId}::uuid AND "archivedAt" IS NULL
+    ORDER BY "id" FOR UPDATE`
+}
+
+export function archivePaymentAccount(
   userId: string,
   id: string
 ): Promise<void> {
-  const own = { id, userId, archivedAt: null }
-  const { count } = await db.paymentAccount.updateMany({
-    where: {
-      ...own,
-      offerPaymentMethods: { none: { offer: { status: "ACTIVE" } } },
-    },
-    data: { archivedAt: new Date() },
-  })
-  if (count > 0) return
+  return db.$transaction(async (tx) => {
+    const [account] = await lockPaymentAccounts(tx, userId, [id])
+    if (!account) throw notFound()
 
-  if ((await db.paymentAccount.count({ where: own })) === 0) throw notFound()
-  throw new ApiError(
-    409,
-    "PAYMENT_ACCOUNT_IN_USE",
-    "An active offer uses this account. Withdraw the offer first"
-  )
+    // Not in the statement that waits for the lock: it would not see an offer published meanwhile.
+    const { count } = await tx.paymentAccount.updateMany({
+      where: {
+        id,
+        offerPaymentMethods: { none: { offer: { status: "ACTIVE" } } },
+      },
+      data: { archivedAt: new Date() },
+    })
+    if (count === 0) {
+      throw new ApiError(
+        409,
+        "PAYMENT_ACCOUNT_IN_USE",
+        "An active offer uses this account. Withdraw the offer first"
+      )
+    }
+  })
 }
 
 /** The id of the URL, or the same 404 when it cannot be one. */

@@ -7,10 +7,8 @@ import type {
 
 import {
   ownPaymentAccountSchema,
-  paymentAccountListSchema,
   profileSchema,
   type OwnPaymentAccount,
-  type PaymentAccountSummary,
 } from "../schemas/profile.schema"
 
 const ACCOUNTS_PATH = "/api/payment-accounts"
@@ -19,13 +17,6 @@ export async function saveDisplayName(
   change: DisplayNameChange
 ): Promise<string | null> {
   return profileSchema.parse(await http.patch("/api/me", change)).displayName
-}
-
-export async function listPaymentAccounts(
-  signal?: AbortSignal
-): Promise<PaymentAccountSummary[]> {
-  const response = await http.get(ACCOUNTS_PATH, { signal })
-  return paymentAccountListSchema.parse(response).accounts
 }
 
 /** With the full details: only for the form that edits them. */

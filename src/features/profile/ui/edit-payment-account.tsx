@@ -4,12 +4,12 @@ import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
 import { Skeleton } from "@/components/ui/skeleton"
 import { findPaymentMethod } from "@/domain/payment-method"
+import type { PaymentAccountSummary } from "@/lib/schemas/payment-account-list.schema"
 
 import {
   useOwnPaymentAccount,
   useRefreshPaymentAccounts,
 } from "../hooks/use-payment-accounts"
-import type { PaymentAccountSummary } from "../schemas/profile.schema"
 import { describeRequestError } from "../utils/describe-request-error"
 import { PaymentAccountForm } from "./payment-account-form"
 

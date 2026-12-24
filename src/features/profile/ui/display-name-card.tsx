@@ -59,6 +59,7 @@ export const DisplayNameCard = ({
                 <FormControl>
                   <Input
                     autoComplete="nickname"
+                    placeholder="e.g. Alex"
                     {...field}
                     value={field.value ?? ""}
                   />

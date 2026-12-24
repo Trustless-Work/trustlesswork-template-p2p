@@ -167,3 +167,14 @@ describe("masked value", () => {
     expect(maskPaymentDetails(methodOf(code), details as never)).toBe(masked)
   })
 })
+
+describe("the examples shown in empty inputs", () => {
+  it.each(PAYMENT_METHODS)(
+    "$code: every field has a valid one",
+    ({ fields }) => {
+      for (const { example, normalize, findProblem } of fields) {
+        expect(findProblem(normalize(example))).toBeNull()
+      }
+    }
+  )
+})
