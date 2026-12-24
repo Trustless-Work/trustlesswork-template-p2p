@@ -2,12 +2,20 @@ import { defineConfig, mergeConfig } from "vitest/config"
 
 import {
   cliDatabaseUrl,
+  cliStorageEndpoint,
+  TEST_BUCKET,
   toTestDatabaseUrl,
+  toTestStorageEndpoint,
 } from "./src/lib/env/tooling-env-schema"
 import unitConfig from "./vitest.config"
 
-if (cliDatabaseUrl === "") {
-  throw new Error("DATABASE_URL is missing: copy .env.example to .env")
+for (const [name, value] of [
+  ["DATABASE_URL", cliDatabaseUrl],
+  ["S3_ENDPOINT", cliStorageEndpoint],
+]) {
+  if (value === "") {
+    throw new Error(`${name} is missing: copy .env.example to .env`)
+  }
 }
 
 export default mergeConfig(
@@ -15,7 +23,11 @@ export default mergeConfig(
   defineConfig({
     test: {
       include: ["src/**/*.db.test.ts"],
-      env: { DATABASE_URL: toTestDatabaseUrl(cliDatabaseUrl) },
+      env: {
+        DATABASE_URL: toTestDatabaseUrl(cliDatabaseUrl),
+        S3_ENDPOINT: toTestStorageEndpoint(cliStorageEndpoint),
+        S3_BUCKET: TEST_BUCKET,
+      },
       globalSetup: "src/lib/db/testing/global-setup.ts",
       // One database for all the files.
       fileParallelism: false,

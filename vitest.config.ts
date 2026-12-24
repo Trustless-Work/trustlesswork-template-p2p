@@ -27,6 +27,12 @@ export default defineConfig({
       PLATFORM_FEE_PERCENT: "1",
       ESCROW_ASSET_ISSUER:
         "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      // Never reached: tests that need storage are *.db.test.ts.
+      S3_ENDPOINT: "http://localhost:1",
+      S3_REGION: "us-east-1",
+      S3_BUCKET: "unit-test",
+      S3_ACCESS_KEY_ID: "unit",
+      S3_SECRET_ACCESS_KEY: "unit",
     },
   },
 })
