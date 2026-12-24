@@ -1,3 +1,4 @@
+import { Keypair } from "@stellar/stellar-sdk"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 beforeEach(() => {
@@ -111,5 +112,129 @@ describe("serverEnv", () => {
 
     await expect(import("./server")).rejects.toThrow()
     await expect(import("./index")).resolves.toBeDefined()
+  })
+})
+
+describe("escrow settings", () => {
+  const platform = Keypair.random()
+  const resolver = Keypair.random()
+  const admin = Keypair.random().publicKey()
+  const arbiter = Keypair.random().publicKey()
+  const ALL = {
+    TRUSTLESS_WORK_API_KEY: "key-id.key-secret",
+    PLATFORM_WALLET_SECRET_KEY: platform.secret(),
+    SETTLEMENT_RESOLVER_SECRET_KEY: resolver.secret(),
+    ESCROW_ADMIN_ADDRESS: admin,
+    ARBITER_WALLET_ADDRESS: arbiter,
+  }
+
+  function stub(values: Record<string, string>) {
+    for (const [name, value] of Object.entries(values)) vi.stubEnv(name, value)
+  }
+
+  async function failure(): Promise<string> {
+    const error: unknown = await import("./env").then(
+      () => "started",
+      (cause: unknown) => cause
+    )
+    return String(error)
+  }
+
+  it("gives the four platform addresses when all are set", async () => {
+    stub(ALL)
+    const { serverEnv } = await import("./server")
+
+    expect(serverEnv.escrow.platformAddresses).toEqual({
+      platform: platform.publicKey(),
+      settlementResolver: resolver.publicKey(),
+      admin,
+      arbiter,
+    })
+  })
+
+  it.each([
+    ["none", {}],
+    ["empty", Object.fromEntries(Object.keys(ALL).map((name) => [name, ""]))],
+    ["only the arbiter, as before", { ARBITER_WALLET_ADDRESS: arbiter }],
+  ])("starts without them: %s", async (_, values) => {
+    stub(values)
+    const { serverEnv } = await import("./server")
+
+    expect(serverEnv.escrow.platformAddresses).toBeNull()
+  })
+
+  it.each(Object.keys(ALL))(
+    "names %s when only it is missing",
+    async (name) => {
+      stub({ ...ALL, [name]: "" })
+
+      expect(await failure()).toMatch(
+        new RegExp(`${name}: Required: the escrow settings go all together`)
+      )
+    }
+  )
+
+  it("names every missing one when only some are set", async () => {
+    stub({ PLATFORM_WALLET_SECRET_KEY: platform.secret() })
+    const message = await failure()
+
+    for (const name of Object.keys(ALL).filter(
+      (key) => key !== "PLATFORM_WALLET_SECRET_KEY"
+    )) {
+      expect(message).toContain(name)
+    }
+  })
+
+  it.each([
+    ["PLATFORM_WALLET_SECRET_KEY", platform.publicKey()],
+    ["PLATFORM_WALLET_SECRET_KEY", "SABC"],
+    ["SETTLEMENT_RESOLVER_SECRET_KEY", resolver.secret().slice(0, -1) + "A"],
+    ["ESCROW_ADMIN_ADDRESS", resolver.secret()],
+    // Right shape, wrong checksum.
+    [
+      "ESCROW_ADMIN_ADDRESS",
+      admin.slice(0, -2) + (admin.endsWith("AA") ? "BB" : "AA"),
+    ],
+  ])("names %s when it is not valid", async (name, value) => {
+    stub({ ...ALL, [name]: value })
+
+    expect(await failure()).toContain(name)
+  })
+
+  it.each([
+    [
+      "SETTLEMENT_RESOLVER_SECRET_KEY",
+      "PLATFORM_WALLET_SECRET_KEY",
+      { SETTLEMENT_RESOLVER_SECRET_KEY: platform.secret() },
+    ],
+    [
+      "ESCROW_ADMIN_ADDRESS",
+      "PLATFORM_WALLET_SECRET_KEY",
+      { ESCROW_ADMIN_ADDRESS: platform.publicKey() },
+    ],
+    [
+      "ARBITER_WALLET_ADDRESS",
+      "SETTLEMENT_RESOLVER_SECRET_KEY",
+      { ARBITER_WALLET_ADDRESS: resolver.publicKey() },
+    ],
+    [
+      "ARBITER_WALLET_ADDRESS",
+      "ESCROW_ADMIN_ADDRESS",
+      { ARBITER_WALLET_ADDRESS: admin },
+    ],
+  ])("names %s when it repeats %s", async (name, same, values) => {
+    stub({ ...ALL, ...values })
+
+    expect(await failure()).toContain(`${name}: Same wallet as ${same}`)
+  })
+
+  it("never shows a secret key", async () => {
+    stub({ ...ALL, SETTLEMENT_RESOLVER_SECRET_KEY: platform.secret() })
+    const message = await failure()
+
+    expect(message).toContain("SETTLEMENT_RESOLVER_SECRET_KEY: Same wallet")
+    expect(message).not.toContain(platform.secret())
+    expect(message).not.toContain(platform.publicKey())
+    expect(message).not.toMatch(/\bS[A-Z2-7]{55}\b/)
   })
 })
