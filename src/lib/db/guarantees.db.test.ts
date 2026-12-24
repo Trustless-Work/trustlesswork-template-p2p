@@ -198,6 +198,36 @@ describe("money movements", () => {
       "movement_amount_positive"
     )
   })
+
+  it("keeps one row per escrow when one transaction pays into two orders", async () => {
+    const first = await createMovement(await createOrder())
+    const { txHash, kind } = first
+
+    const second = await createMovement(await createOrder(), { txHash, kind })
+
+    expect(second.escrowId).not.toBe(first.escrowId)
+    expect(await db.moneyMovement.count({ where: { txHash, kind } })).toBe(2)
+  })
+
+  it("keeps one row when the same movement is written twice for an escrow", async () => {
+    const first = await createMovement(await createOrder())
+    const { orderId, escrowId, txHash, kind } = first
+    const again = {
+      ...first,
+      id: undefined,
+      createdAt: undefined,
+      orderId,
+      escrowId,
+    }
+
+    const written = await db.moneyMovement.createMany({
+      data: [again],
+      skipDuplicates: true,
+    })
+
+    expect(written.count).toBe(0)
+    expect(await db.moneyMovement.count({ where: { txHash, kind } })).toBe(1)
+  })
 })
 
 describe("evidence", () => {
