@@ -1,13 +1,5 @@
-import { Tag01Icon } from "@hugeicons/core-free-icons"
-
-import { PendingSection } from "@/components/shared/pending-section"
+import { OwnOffersView } from "@/features/offers/views/own-offers-view"
 
 export default function OffersPage() {
-  return (
-    <PendingSection
-      title="My offers"
-      icon={Tag01Icon}
-      description="Publish an offer and manage the ones you have. Feature F-02 builds it."
-    />
-  )
+  return <OwnOffersView />
 }
