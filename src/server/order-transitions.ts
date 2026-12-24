@@ -70,6 +70,12 @@ const PROBLEMS: Readonly<
   },
 }
 
+/** The answer for a transition that `checkTransition` refuses. */
+export function transitionError(problem: TransitionProblem): ApiError {
+  const { status, text } = PROBLEMS[problem]
+  return new ApiError(status, problem, text)
+}
+
 /** Creates the order with its first history entry, in the transaction that takes the liquidity. */
 export async function insertOrder(
   tx: Prisma.TransactionClient,
@@ -150,10 +156,7 @@ async function move(
     at: proof?.submittedAt ?? now,
     hasDeclaration: order.cancellationDeclaration !== null,
   })
-  if ("problem" in result) {
-    const { status, text } = PROBLEMS[result.problem]
-    throw new ApiError(status, result.problem, text)
-  }
+  if ("problem" in result) throw transitionError(result.problem)
   if (!proof && (isRequired || escrowTransactionId !== undefined)) {
     // BR-01: never on the word of whoever calls.
     throw new Error(`${action} needs its confirmed escrow transaction`)
