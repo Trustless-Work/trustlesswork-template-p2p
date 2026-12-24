@@ -170,7 +170,9 @@ Re-checked after design: no violations.
   - It signs with the `.env` secret and posts to `http://localhost:3000/api/webhooks/trustless-work`, then prints only the
     status codes.
   - It refuses a non-local URL.
-  - It signs with its own code; the known-answer test pins the verifier, so a shared bug cannot pass.
+  - It signs with the app's `sign` (`src/lib/webhooks/standard-webhooks.ts`), loaded by `scripts/src-loader.mjs`. A
+    shared bug cannot pass: the known-answer test pins that function to the published Standard Webhooks vector.
+  - `--url` takes another local port; `--bad-signature` signs with a random key, `--old-timestamp` 10 minutes back.
 - `setup.md` §5: the tunnel, the Backoffice steps, the path. §6: the commands now exist. Plus secret rotation (24 h, both
   signatures accepted) and recovery after an outage: the scheduler reconciles open orders and the last 7 days; a disabled
   endpoint is re-enabled in the Backoffice, and missed events are not replayed (TW-WH-7).
