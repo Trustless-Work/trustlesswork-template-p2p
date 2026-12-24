@@ -6,6 +6,9 @@ const dotVariants = cva("size-1.5 shrink-0 rounded-full border", {
   variants: {
     dot: {
       primary: "border-primary bg-primary",
+      "primary-outline": "border-primary",
+      destructive: "border-destructive bg-destructive",
+      foreground: "border-foreground bg-foreground",
       muted: "border-muted-foreground bg-muted-foreground",
       "muted-outline": "border-muted-foreground",
     },
