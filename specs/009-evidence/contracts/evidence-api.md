@@ -29,9 +29,11 @@ file: { name, mimeType, sizeBytes, sha256 } | null }`. Oldest first. No storage 
 | `UNSUPPORTED_BODY` | 415 | Neither multipart nor JSON |
 | `FILE_TOO_LARGE` | 413 | Announced or received size above the cap (file cap + 64 KiB, or 16 KiB for JSON) |
 | `VALIDATION_FAILED` | 400 | JSON: `kind` not allowed in the context, text empty or too long |
+| `UPLOAD_INTERRUPTED` | 400 | The body stopped arriving before its end |
 | `FILE_MISSING` | 400 | Multipart without exactly one `file` |
-| `FILE_EMPTY`, `FILE_INCOMPLETE` | 422 | Zero bytes; end marker missing |
-| `FILE_TYPE_NOT_ALLOWED`, `FILE_TYPE_MISMATCH` | 415 | Not one of the four; name or declared type names another type |
+| `FILE_EMPTY` | 422 | Zero bytes |
+| `FILE_TYPE_NOT_ALLOWED`, `FILE_TYPE_MISMATCH` | 415 | Not one of the four; name (shown without invisible characters) or declared type names another type |
+| `FILE_INCOMPLETE` | 422 | End marker missing (FR-006) |
 | `STORAGE_UNAVAILABLE` | 503 | The put failed; nothing recorded |
 
 Role, state and limit are checked again under the order lock: a request that passed the first check can still get the 409.
