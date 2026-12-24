@@ -1,13 +1,21 @@
+import type { z } from "zod"
+
 import { http, HttpError } from "@/lib/http"
 
 import {
   friendbotResponseSchema,
   horizonAccountSchema,
+  horizonRootSchema,
+  horizonTransactionSchema,
+  rpcGetTransactionSchema,
 } from "./schemas/horizon.schema"
+import type { NetworkSighting } from "./stellar-transaction"
 import type { EscrowAsset, WalletReadiness } from "@/types"
 
 const HORIZON_URL = "https://horizon-testnet.stellar.org"
 const FRIENDBOT_URL = "https://friendbot.stellar.org"
+const RPC_URL = "https://soroban-testnet.stellar.org"
+const TIMEOUT_MS = 10_000
 const NO_ACCOUNT: WalletReadiness = {
   exists: false,
   xlm: "0",
@@ -55,5 +63,55 @@ export async function fundWithFriendbot(
   } catch (error) {
     if (error instanceof HttpError && error.kind === "validation") return null
     throw error
+  }
+}
+
+/**
+ * What the network says about a hash (research §2): one Stellar RPC `getTransaction`, whose single
+ * answer carries the status and the window of the node. Horizon only when `since` is older than
+ * that window. Throws when the network cannot be read: the caller keeps the transaction as it is.
+ */
+export async function findTransaction(
+  hash: string,
+  since: Date
+): Promise<NetworkSighting> {
+  const signal = AbortSignal.timeout(TIMEOUT_MS)
+  const answer = await http.post(
+    RPC_URL,
+    { jsonrpc: "2.0", id: 1, method: "getTransaction", params: { hash } },
+    { signal }
+  )
+  const { result } = rpcGetTransactionSchema.parse(answer)
+  const isFound = result.status !== "NOT_FOUND"
+
+  if (isFound || result.oldestLedgerCloseTime.getTime() <= since.getTime()) {
+    return {
+      source: "rpc",
+      status: result.status,
+      ledger: isFound ? (result.ledger ?? null) : null,
+      closedAt: isFound ? (result.createdAt ?? null) : null,
+      latestLedgerCloseTime: result.latestLedgerCloseTime,
+      oldestLedgerCloseTime: result.oldestLedgerCloseTime,
+    }
+  }
+
+  // The root first: a transaction missing from a node that has a later ledger never landed.
+  const root = horizonRootSchema.parse(await http.get(HORIZON_URL, { signal }))
+  let found: z.output<typeof horizonTransactionSchema> | null = null
+  try {
+    found = horizonTransactionSchema.parse(
+      await http.get(`${HORIZON_URL}/transactions/${hash}`, { signal })
+    )
+  } catch (error) {
+    if (!(error instanceof HttpError && error.kind === "not_found")) throw error
+  }
+  return {
+    source: "horizon",
+    found: found && {
+      successful: found.successful,
+      ledger: found.ledger,
+      closedAt: found.created_at,
+    },
+    latestLedgerCloseTime: root.history_latest_ledger_closed_at,
   }
 }
