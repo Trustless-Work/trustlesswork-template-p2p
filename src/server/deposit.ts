@@ -1,6 +1,7 @@
 import "server-only"
 
 import { type DepositStep, nextDepositStep } from "@/domain/deposit"
+import type { DepositCheck } from "@/domain/deposit-verification"
 import { EscrowRolesError } from "@/domain/escrow-config"
 import { compareAmounts } from "@/domain/money"
 import { checkTransition, roleIn } from "@/domain/order-state-machine"
@@ -29,12 +30,13 @@ import {
 
 import {
   confirmEscrowTransaction,
-  expectedEscrowConfig,
   type NewBuild,
   storeBuilt,
   toStatus,
   type TransactionStatus,
 } from "./escrow-transactions"
+import { expectedEscrowConfig } from "./escrow-config"
+import { recheckDeposit } from "./deposit-verification"
 import { transitionError } from "./order-transitions"
 
 export type ReadinessProblem = "NO_XLM" | "NO_TRUSTLINE" | "NO_USDC"
@@ -52,8 +54,8 @@ export interface DepositStatus {
   readonly contractId: string | null
   /** The seller's wallet; null for the buyer, or when Horizon cannot be read. */
   readonly readiness: Readiness | null
-  /** The deposit checks of #50. */
-  readonly check: null
+  /** The deposit checks (#50) once the fund is confirmed; null before. */
+  readonly check: DepositCheck | null
   readonly deadlineAt: string
   readonly now: string
 }
@@ -238,14 +240,26 @@ async function settleOpen(
   }
 }
 
-/** The deposit of an order, for one of its parties (contract `DepositStatus`). Reads only. */
+/**
+ * The deposit of an order, for one of its parties (contract `DepositStatus`). With a confirmed fund
+ * it runs the deposit checks, which may move the order to custody through `moveOrder`.
+ */
 export async function getDepositStatus(
   session: AuthSession,
   orderId: string,
   { requestId }: DepositOptions
 ): Promise<DepositStatus> {
   const log = createLogger({ requestId, action: "deposit.read" })
-  const order = await findDepositOrder(session, orderId)
+  const found = await findDepositOrder(session, orderId)
+  const isFundConfirmed = found.escrowTransactions.some(
+    ({ action, status }) => action === "FUND" && status === "CONFIRMED"
+  )
+  const check = isFundConfirmed
+    ? await recheckDeposit(orderId, { requestId })
+    : null
+  const order = isFundConfirmed
+    ? await findDepositOrder(session, orderId)
+    : found
   const now = new Date()
 
   const latest = order.escrowTransactions
@@ -268,10 +282,17 @@ export async function getDepositStatus(
       order.escrowTransactions,
       now
     ),
-    transaction: latest ? await toStatus(latest) : null,
+    transaction: latest
+      ? await toStatus(
+          latest,
+          latest.action === "FUND" && latest.status === "CONFIRMED"
+            ? check
+            : null
+        )
+      : null,
     contractId: order.escrow?.contractId ?? null,
     readiness,
-    check: null,
+    check,
     deadlineAt: order.depositDeadlineAt.toISOString(),
     now: now.toISOString(),
   }
