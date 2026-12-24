@@ -57,10 +57,24 @@ docker compose exec app pnpm db:migrate         # applies the migrations
 docker compose exec app pnpm jobs:dev           # keep it open: time limits and reconciliation
 ```
 
-`wallets:create` and `jobs:dev` do not exist yet: §6 says which feature adds each one.
+`jobs:dev` does not exist yet: §6 says which feature adds it.
 
-`pnpm wallets:create` prints the values for the wallet variables below. Store the admin
-secret offline: the app never needs it.
+`pnpm wallets:create` runs only when `.env` says `testnet`. It creates the platform wallet, the
+settlement resolver and the admin, funds them with Friendbot and opens the USDC trustline of the
+platform wallet. It prints the env lines once on stdout and the public addresses on stderr, and
+writes no file. To keep the secrets off the screen, send stdout to a private file outside the repo:
+
+```bash
+(umask 077 && pnpm --silent wallets:create > ../wallets.env)
+```
+
+Copy the first three lines to `.env`. Store the admin secret offline: the app never needs it.
+
+The escrow settings go together: `TRUSTLESS_WORK_API_KEY`, `PLATFORM_WALLET_SECRET_KEY`,
+`SETTLEMENT_RESOLVER_SECRET_KEY`, `ESCROW_ADMIN_ADDRESS` and `ARBITER_WALLET_ADDRESS`. With none
+of the first four the app starts and deposits are off; the arbiter address alone still opens the
+disputes section. With only some, or with invalid or repeated wallets, the app does not start and
+names the variable.
 
 **First trade.** Use two browsers (or one normal and one private window) with two different
 accounts:
@@ -94,9 +108,9 @@ missing or invalid, and names it.
 | `TRUSTLESS_WORK_API_KEY` | **yes** | From the Backoffice, `<id>.<secret>` | F-04 |
 | `ESCROW_ASSET_CODE`, `ESCROW_ASSET_ISSUER` | no | Testnet USDC (issuer in `platforms/trustless-work.md`, TW-ENV-5) | now |
 | `PLATFORM_FEE_PERCENT` | no | Your fee, from `0` to `99` with up to 2 decimals, e.g. `1`. Required | now |
-| `PLATFORM_WALLET_SECRET_KEY` | **yes** | Platform wallet | F-04 |
-| `SETTLEMENT_RESOLVER_SECRET_KEY` | **yes** | Returns funds on cancellations | F-04 |
-| `ESCROW_ADMIN_ADDRESS` | no | Admin public address | F-04 |
+| `PLATFORM_WALLET_SECRET_KEY` | **yes** | Platform wallet | now |
+| `SETTLEMENT_RESOLVER_SECRET_KEY` | **yes** | Returns funds on cancellations | now |
+| `ESCROW_ADMIN_ADDRESS` | no | Admin public address | now |
 | `ARBITER_WALLET_ADDRESS` | no | Address of the arbiter's account. It opens the disputes section | now |
 | `TRUSTLESS_WORK_WEBHOOK_SECRET` | **yes** | `whsec_…` | F-13 |
 | `CRON_SECRET` | **yes** | Protects the scheduler route: `openssl rand -hex 32` | F-13 |
@@ -130,7 +144,7 @@ With Docker, put `docker compose exec app` before each one.
 | `pnpm test:db` | Tests that need the local database and storage. They create `p2p_test` again on each run, next to your data, write files only to the bucket `p2p-evidence-test`, and refuse a remote server or storage | now |
 | `pnpm test:links` | External links of the landing page. Needs network; runs weekly in GitHub Actions | now |
 | `pnpm db:migrate`, `pnpm db:deploy`, `pnpm db:studio` | Create/apply migrations, apply in production, browse data | now |
-| `pnpm wallets:create` | Create and fund the platform wallets | F-04 |
+| `pnpm wallets:create` | Create and fund the platform wallets (testnet only) | now |
 | `pnpm jobs:dev`, `pnpm webhooks:test` | Local scheduler; test webhook | F-13 |
 
 ## 7. Deploy

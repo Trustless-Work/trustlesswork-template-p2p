@@ -174,7 +174,7 @@ These services accept connections from your computer only. The setup is in
 ## Environment variables
 
 They live in `.env`, which Git ignores. **Never commit it and never paste a secret in an
-issue.** Today the app reads the ones of the app, the database, Cavos, the escrow asset and the arbiter.
+issue.** Today the app reads the ones of the app, the database, Cavos, the escrow asset, the arbiter and the platform wallets.
 If a required one is missing or invalid, the app stops and names it.
 
 These are the values **you** have to fill in. The first one is needed to start, the second to sign in:
@@ -184,7 +184,7 @@ These are the values **you** have to fill in. The first one is needed to start, 
 | `DATA_ENCRYPTION_KEY` | **Yes** | Run `openssl rand -base64 32`. If you lose it, saved payment details cannot be read. | **Now** |
 | `NEXT_PUBLIC_CAVOS_APP_ID` | No | Create an app at [cavos.xyz](https://cavos.xyz) and copy its App ID. Then follow the [dashboard steps](docs/guides/setup.md#cavos-dashboard) | **Sign-in** |
 | `TRUSTLESS_WORK_API_KEY` | **Yes** | [Backoffice](https://backoffice.trustlesswork.com) → **API Keys**. It is shown once. | Escrow |
-| `PLATFORM_WALLET_SECRET_KEY` | **Yes** | Printed by `pnpm wallets:create` (arrives with the escrow) | Escrow |
+| `PLATFORM_WALLET_SECRET_KEY` | **Yes** | Printed by `pnpm wallets:create`. All escrow values go together, or none | Escrow |
 | `SETTLEMENT_RESOLVER_SECRET_KEY` | **Yes** | Same command | Escrow |
 | `ESCROW_ADMIN_ADDRESS` | No | Same command | Escrow |
 | `ARBITER_WALLET_ADDRESS` | No | Wallet address of the person who resolves disputes, from the account menu | Disputes section |
