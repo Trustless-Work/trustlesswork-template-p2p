@@ -14,7 +14,8 @@ foreign orders. No answer contains XDR other than `unsignedXdr` to its signer, s
 
 `DepositStatus` = `{ step: "DEPLOY" | "FUND" | "VERIFY" | "WAIT" | null, transaction: TransactionStatus | null, contractId,
 readiness: { xlm, hasTrustline, assetBalance, problems: ("NO_XLM" | "NO_TRUSTLINE" | "NO_USDC")[] } | null (seller only),
-check: { result: "pass" | "pending" | "failed", reason } | null, deadlineAt, now }`.
+check: { result: "pass" | "pending" | "failed", reason } | null, deadlineAt, now }`. `check` is computed on every `GET` once the
+fund is confirmed (reasons: data-model "Deposit checks"); a pass moves the order to `IN_CUSTODY`.
 
 `BuiltTransaction` = `{ id, action, unsignedXdr, txHash, expiresAt }`.
 
@@ -26,7 +27,8 @@ status, approved }, roles: [{ role, address, name }], deposits: [{ from, fromNam
 viewerUrl, explorerUrl }`. `role` ∈ `approver`, `serviceProvider`, `releaseSigner`, `disputeResolver`, `receiver`, `platform`,
 `admin`, `observer`. `name` ∈ `buyer`, `seller`, `platform`, `arbiter`, `settlementResolver`, `admin`, `unknown`: addresses
 compared with the order and today's platform settings. `status`, `amount`, `balance` and deposits come from the read-model;
-roles and the milestone from the contract. A contract the read-model has not indexed yet answers `ESCROW_UNAVAILABLE`.
+roles and the milestone from the contract. `deposits` lists only those in the order's asset contract (anyone can send any
+token to an escrow), from any sender. A contract the read-model has not indexed yet answers `ESCROW_UNAVAILABLE`.
 
 | Code | Status | Endpoint | When |
 | --- | --- | --- | --- |
@@ -50,3 +52,11 @@ Any other failure of the send answers 202 with status `SUBMITTED` and `errorCode
 ends a transaction. The page keeps confirming until the hash lands, fails on the network, or expires (the time bound, minutes).
 The seller sees the reason (by `errorCode`) and that a new approval is possible once this one expires. The
 confirm route never answers an error for an unreachable network: it returns the current status.
+
+**What the client does (#51).** Server state drives every step; the client keeps no deposit state of its own.
+
+- `step` `WAIT` with `transaction.status` `SUBMITTED`: `POST …/confirm` on that transaction every 3 s until it changes.
+- `step` `WAIT` with `transaction` a `CONFIRMED` `DEPLOY`: the escrow is being recorded. Keep calling `POST …/confirm` on that
+  deploy every 3 s (each call reads the contract again) until `step` becomes `FUND`. Never ask for a new deploy.
+- `step` `VERIFY` with `check.result` `pending`: show "still confirming" and poll `GET /deposit` (or confirm the fund) every
+  3 s until `orderState` is `IN_CUSTODY`. `failed`: show the reason; the order waits for its deadline (F-06).

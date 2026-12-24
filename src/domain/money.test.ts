@@ -12,6 +12,7 @@ import {
   FIAT_DECIMALS,
   formatAmount,
   parseAmount,
+  sumAmounts,
 } from "./money"
 
 function amount(text: string): DecimalAmount {
@@ -186,5 +187,15 @@ describe("fiat to asset", () => {
       min: "9.20",
       max: "46.00",
     })
+  })
+})
+
+describe("sumAmounts", () => {
+  it("adds exactly, where floats would not", () => {
+    expect(sumAmounts([amount("0.1"), amount("0.2")])).toBe("0.3000000")
+    expect(
+      sumAmounts([amount("1.2345678"), amount("0.0000001"), amount("10")])
+    ).toBe("11.2345679")
+    expect(sumAmounts([])).toBe("0.0000000")
   })
 })

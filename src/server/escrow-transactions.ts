@@ -1,12 +1,7 @@
 import "server-only"
 
-import { Asset, Networks } from "@stellar/stellar-sdk"
-
-import {
-  buildEscrowConfig,
-  type EscrowConfig,
-  escrowMismatches,
-} from "@/domain/escrow-config"
+import type { DepositCheck } from "@/domain/deposit-verification"
+import { escrowMismatches } from "@/domain/escrow-config"
 import type { OrderRole, OrderState } from "@/domain/order"
 import {
   checkTransition,
@@ -21,11 +16,9 @@ import {
 import type { EscrowAction, EscrowTxStatus } from "@/generated/prisma/enums"
 import { ApiError } from "@/lib/api/api-error"
 import type { AuthSession } from "@/lib/auth/session"
-import { toDecimalAmount } from "@/helpers/decimal.helper"
 import { db } from "@/lib/db"
 import { actorRoleOf } from "@/lib/db/actor-role"
 import { clientEnv } from "@/lib/env"
-import { serverEnv } from "@/lib/env/server"
 import { createLogger, describeError, type Logger } from "@/lib/logger"
 import { findTransaction } from "@/lib/stellar-network"
 import {
@@ -38,6 +31,8 @@ import { trustlessWork } from "@/lib/trustless-work/client"
 import { isEscrowServiceError } from "@/lib/trustless-work/errors"
 import { isStellarContractAddress } from "@/types"
 
+import { recheckDeposit } from "./deposit-verification"
+import { expectedEscrowConfig } from "./escrow-config"
 import { transitionError } from "./order-transitions"
 
 /** The order action that each on-chain action of F-04 serves. */
@@ -58,8 +53,8 @@ export interface TransactionStatus {
   readonly errorCode: string | null
   /** Changes only after confirmation. */
   readonly orderState: OrderState
-  /** The deposit checks of #50. */
-  readonly check: null
+  /** The deposit checks (#50), on a confirmed fund; null otherwise. */
+  readonly check: DepositCheck | null
 }
 
 export type SubmitResult =
@@ -117,7 +112,8 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 export async function toStatus(
-  transaction: EscrowTransaction
+  transaction: EscrowTransaction,
+  check: DepositCheck | null = null
 ): Promise<TransactionStatus> {
   const { state } = await db.order.findUniqueOrThrow({
     where: { id: transaction.orderId },
@@ -130,7 +126,7 @@ export async function toStatus(
     txHash: transaction.txHash,
     errorCode: transaction.errorCode,
     orderState: state,
-    check: null,
+    check,
   }
 }
 
@@ -224,31 +220,12 @@ export async function confirmEscrowTransaction(
   ) {
     transaction = await recordEscrow(transaction, log)
   }
-  return toStatus(transaction)
-}
-
-/**
- * The deploy payload of this order (escrow-integration §3), from its frozen conditions and the
- * platform wallets. Null without the escrow settings. Throws `EscrowRolesError`.
- */
-export function expectedEscrowConfig(order: Order): EscrowConfig | null {
-  const wallets = serverEnv.escrow.platformAddresses
-  if (!wallets) return null
-
-  const asset = new Asset(order.assetCode, order.assetIssuer)
-  return buildEscrowConfig(
-    {
-      orderId: order.id,
-      sellerAddress: order.sellerAddress,
-      buyerAddress: order.buyerAddress,
-      assetCode: order.assetCode,
-      assetAmount: toDecimalAmount(order.assetAmount),
-      protocolFeePercent: order.protocolFeePercent.toFixed(),
-      platformFeePercent: order.platformFeePercent.toFixed(),
-    },
-    wallets,
-    asset.contractId(Networks.TESTNET)
-  )
+  const check =
+    transaction.status === "CONFIRMED" && transaction.action === "FUND"
+      ? await recheckDeposit(transaction.orderId, { requestId })
+      : null
+  // Read after the effect: the order state it may have changed.
+  return toStatus(transaction, check)
 }
 
 /**

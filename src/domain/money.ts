@@ -116,6 +116,15 @@ export function calculateAssetAmount(
   )
 }
 
+/** The exact sum, in units of 7 decimals: never floats (TW-API-6). */
+export function sumAmounts(amounts: readonly DecimalAmount[]): DecimalAmount {
+  const total = amounts.reduce(
+    (sum, amount) => sum + toAssetUnits(amount),
+    BigInt(0)
+  )
+  return toAmount(total, ASSET_DECIMALS)
+}
+
 /** Negative when `a` is smaller, zero when they are equal, positive when it is bigger. */
 export function compareAmounts(a: DecimalAmount, b: DecimalAmount): number {
   const difference = toAssetUnits(a) - toAssetUnits(b)

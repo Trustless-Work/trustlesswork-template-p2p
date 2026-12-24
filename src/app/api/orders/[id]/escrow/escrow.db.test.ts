@@ -38,6 +38,9 @@ const TODAY = {
   arbiter: ARBITER,
 }
 
+/** Testnet USDC: the issuer behind the fixture's asset contract. */
+const USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+
 const readEscrow = vi.fn()
 const readOnChainEscrow = vi.fn()
 
@@ -72,6 +75,7 @@ async function orderWithEscrow(
     sellerId: seller.userId,
     buyerAddress: BUYER,
     sellerAddress: SELLER,
+    assetIssuer: USDC_ISSUER,
     state: "IN_CUSTODY",
     version: 1,
     paymentDeadlineAt: new Date(Date.now() + 600_000),
@@ -242,6 +246,46 @@ describe("what the escrow panel shows", () => {
         "unknown",
       ])
     }
+  })
+
+  it("shows only deposits of the order's asset, also without the escrow settings", async () => {
+    const { id } = await orderWithEscrow()
+    const [real] = detailAnswer.deposits
+    if (!real) throw new Error("the fixture has a deposit")
+    const stranger = Keypair.random().publicKey()
+    const fakeToken = StrKey.encodeContract(randomBytes(32))
+    readEscrow.mockResolvedValue(
+      escrowDetailSchema.parse({
+        ...detailAnswer,
+        deposits: [
+          real,
+          {
+            ...real,
+            fromAddress: stranger,
+            amount: "1000",
+            txHash: "a".repeat(64),
+            assetInfo: { ...real.assetInfo, contractId: fakeToken },
+          },
+          {
+            ...real,
+            fromAddress: stranger,
+            amount: "0.5",
+            txHash: "b".repeat(64),
+          },
+        ],
+      })
+    )
+    vi.spyOn(serverEnv.escrow, "platformAddresses", "get").mockReturnValue(null)
+
+    const panel = (await panelOf(buyer.token, id)) as {
+      deposits: { from: string; fromName: string; amount: string }[]
+    }
+    expect(
+      panel.deposits.map(({ fromName, amount }) => [fromName, amount])
+    ).toEqual([
+      ["seller", "1.7340267"],
+      ["unknown", "0.5"],
+    ])
   })
 
   it("is read again on every request", async () => {

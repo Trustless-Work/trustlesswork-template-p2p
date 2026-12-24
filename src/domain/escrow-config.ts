@@ -59,6 +59,11 @@ export interface DeployedEscrow {
   readonly platformFee: number
   readonly trustline: { readonly address: string }
   readonly roles: EscrowRoles
+  /** Reads have `approvals.target`, not `approvalsTarget` (research §1). */
+  readonly milestones: readonly {
+    readonly description: string
+    readonly approvals: { readonly target: number }
+  }[]
 }
 
 export const MILESTONE_DESCRIPTION = "Buyer pays seller off-chain"
@@ -156,6 +161,16 @@ export function escrowMismatches(
     ["roles.platform", deployed.roles.platform === roles.platform],
     ["roles.admin", deployed.roles.admin === roles.admin],
     ["roles.observers", sameSet(deployed.roles.observers, roles.observers)],
+    [
+      "milestones",
+      deployed.milestones.length === expected.milestones.length &&
+        deployed.milestones.every(
+          (milestone, index) =>
+            milestone.description === expected.milestones[index]?.description &&
+            milestone.approvals.target ===
+              expected.milestones[index]?.approvalsTarget
+        ),
+    ],
   ]
   return checks.filter(([, matches]) => !matches).map(([field]) => field)
 }

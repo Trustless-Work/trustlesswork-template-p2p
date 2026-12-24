@@ -76,6 +76,13 @@ of the first four the app starts and deposits are off; the arbiter address alone
 disputes section. With only some, or with invalid or repeated wallets, the app does not start and
 names the variable.
 
+**Changing a platform wallet.** Orders do not store the platform wallets: every deposit check compares
+the escrow with the wallets configured now. Before you change `PLATFORM_WALLET_SECRET_KEY`,
+`SETTLEMENT_RESOLVER_SECRET_KEY`, `ESCROW_ADMIN_ADDRESS` or `ARBITER_WALLET_ADDRESS`, finish or drain the
+open deposits (orders in `CREATED` with an escrow). Otherwise a correct escrow fails its check
+(`CONFIG_MISMATCH`, an audit entry), the order stays `CREATED`, and it is cancelled at its deposit
+deadline with the balance returned to the seller.
+
 **First trade.** Use two browsers (or one normal and one private window) with two different
 accounts:
 

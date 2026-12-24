@@ -111,6 +111,9 @@ describe("escrowMismatches", () => {
     amount: "12.3456789" as DecimalAmount,
     platformFee: 1,
     trustline: { address: SAC },
+    milestones: [
+      { description: "Buyer pays seller off-chain", approvals: { target: 1 } },
+    ],
     roles: {
       ...expected.roles,
       // Order of a list does not matter.
@@ -139,6 +142,41 @@ describe("escrowMismatches", () => {
     ["amount", { amount: "12.3456788" as DecimalAmount }],
     ["platformFee", { platformFee: 2 }],
     ["trustline", { trustline: { address: "CANOTHER" } }],
+    ["milestones", { milestones: [] }],
+    [
+      "milestones",
+      {
+        milestones: [
+          {
+            description: "Buyer pays seller off-chain",
+            approvals: { target: 2 },
+          },
+        ],
+      },
+    ],
+    [
+      "milestones",
+      {
+        milestones: [
+          { description: "Something else", approvals: { target: 1 } },
+        ],
+      },
+    ],
+    [
+      "milestones",
+      {
+        milestones: [
+          {
+            description: "Buyer pays seller off-chain",
+            approvals: { target: 1 },
+          },
+          {
+            description: "Buyer pays seller off-chain",
+            approvals: { target: 1 },
+          },
+        ],
+      },
+    ],
   ])("names %s when it differs", (field, change) => {
     expect(escrowMismatches(expected, { ...deployed, ...change })).toEqual([
       field,

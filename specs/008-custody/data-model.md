@@ -52,12 +52,24 @@ Each returns `pass`, `pending` or `failed` with a reason code. All must pass (es
 
 | Code | Pass when | Otherwise |
 | --- | --- | --- |
-| `CONTRACT_MISMATCH` | Read `contractId` = `Escrow.contractId` | failed |
+| `CONTRACT_MISMATCH` | Read `contractId` (on-chain and read-model) = `Escrow.contractId` | failed |
 | `NOT_INDEXED` | Read-model answers and `lastLedgerSeq` ≥ the fund ledger | pending |
 | `ANOMALIES` | `anomalies` empty | failed |
 | `WRONG_TYPE` | `type` `single-release`, `contractVersion` `v2` | failed |
 | `ENGAGEMENT_MISMATCH` | `snapshot.engagementId` = order id | failed |
 | `CONFIG_MISMATCH` | On-chain roles, `amount`, `platformFee`, trustline (USDC SAC id), one milestone with `approvals.target` 1 equal the config of #49 | failed |
-| `DISPUTED_OR_RELEASED` | Not disputed, not released | failed |
+| `DISPUTED_OR_RELEASED` | Not disputed, not resolved, not released | failed |
 | `BALANCE_SHORT` | On-chain balance ≥ order amount | pending |
-| `SELLER_DEPOSITS_SHORT` | Σ deposits with `fromAddress` = seller ≥ order amount (all pages) | pending |
+| `SELLER_DEPOSITS_SHORT` | Σ deposits with `fromAddress` = seller **and** `assetInfo.contractId` = the USDC SAC ≥ order amount, summed exactly. Paging stops as soon as they cover the amount: sums only grow, so unread pages cannot change the answer. Other senders and other tokens neither count nor block | pending |
+| `DEPOSITS_TRUNCATED` | Replaces `SELLER_DEPOSITS_SHORT` when the seller's deposits are short in the pages read and the bound (10 pages of 200) was reached with more to read. Logged as a warning | pending |
+| `UNREADABLE` | Trustless Work answered, and the escrow settings are present | pending |
+
+**Dust that remains a risk.** The read-model returns deposits newest first (checked on testnet). Dust sent before the
+seller's fund cannot hide it: the fund is on the first page. Only more than 2000 transfers sent after the fund and before
+a check reads it can push it past the bound; the order then stays pending (`DEPOSITS_TRUNCATED`) until its deposit
+deadline. The first check runs at the confirmation of the fund, which leaves a window of seconds.
+
+The balance is the chain-authoritative `escrow-balances` read; the on-chain escrow read always says 0. All checks run;
+a failure wins over a pending one, and the first in table order is the reason. A failure is audited (`deposit.check`,
+`errorCode` `DEPOSIT_CHECK_FAILED`, metadata `reason` and `fundTransactionId`) once per fund transaction and reason:
+repeated confirmations of the same failure add nothing. Pending records nothing.

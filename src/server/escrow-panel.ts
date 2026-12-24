@@ -9,8 +9,13 @@ import { serverEnv } from "@/lib/env/server"
 import { trustlessWork } from "@/lib/trustless-work/client"
 import { isEscrowServiceError } from "@/lib/trustless-work/errors"
 import type { OnChainEscrow } from "@/lib/trustless-work/schemas"
-import type { DecimalAmount, StellarContractAddress } from "@/types"
+import {
+  type DecimalAmount,
+  isDecimalAmount,
+  type StellarContractAddress,
+} from "@/types"
 
+import { escrowAssetContractId } from "./escrow-config"
 import { findOrder } from "./orders"
 
 const VIEWER_URL = "https://viewer.trustlesswork.com"
@@ -127,7 +132,14 @@ export async function readEscrowPanel(
       where: { orderId },
       select: {
         contractId: true,
-        order: { select: { buyerAddress: true, sellerAddress: true } },
+        order: {
+          select: {
+            buyerAddress: true,
+            sellerAddress: true,
+            assetCode: true,
+            assetIssuer: true,
+          },
+        },
       },
     }),
   ])
@@ -143,6 +155,7 @@ export async function readEscrowPanel(
     )
   }
   const nameOf = namerOf(escrow.order, serverEnv.escrow.platformAddresses)
+  const asset = escrowAssetContractId(escrow.order)
 
   return {
     exists: true,
@@ -161,13 +174,20 @@ export async function readEscrowPanel(
       address,
       name: nameOf(address),
     })),
-    deposits: detail.deposits.map((deposit) => ({
-      from: deposit.fromAddress,
-      fromName: nameOf(deposit.fromAddress),
-      amount: deposit.amount,
-      txHash: deposit.txHash,
-      at: deposit.ledgerClosedAt,
-    })),
+    // Anyone can send any token to an escrow: only the order's asset is shown as an amount of it.
+    deposits: detail.deposits.flatMap(({ amount, assetInfo, ...deposit }) =>
+      assetInfo.contractId === asset && isDecimalAmount(amount)
+        ? [
+            {
+              from: deposit.fromAddress,
+              fromName: nameOf(deposit.fromAddress),
+              amount,
+              txHash: deposit.txHash,
+              at: deposit.ledgerClosedAt,
+            },
+          ]
+        : []
+    ),
     depositsHasMore: detail.depositsHasMore,
     viewerUrl: `${VIEWER_URL}/${contractId}`,
     explorerUrl: contractUrl(contractId),

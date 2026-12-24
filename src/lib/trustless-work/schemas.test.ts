@@ -62,6 +62,20 @@ describe("escrowDetailSchema", () => {
     expect(escrowDetailSchema.parse(body).escrow.type).toBe("multi-release")
   })
 
+  it("reads a deposit of another token with more decimals: it must not break the read", () => {
+    const [first] = detailFixture.deposits
+    const other = {
+      ...first,
+      amount: "0.000000000000000001",
+      assetInfo: { ...first?.assetInfo, contractId: `C${"A".repeat(55)}` },
+    }
+    const body = { ...detailFixture, deposits: [first, other] }
+
+    expect(escrowDetailSchema.parse(body).deposits[1]?.amount).toBe(
+      "0.000000000000000001"
+    )
+  })
+
   it("refuses a deposit with the SDK's asset string instead of assetInfo", () => {
     const deposits = detailFixture.deposits.map((deposit) => ({
       ...deposit,

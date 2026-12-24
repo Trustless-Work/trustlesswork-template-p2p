@@ -71,10 +71,10 @@ Depends on #47 (T011) and #48 (T019, T022). Files: `src/domain/escrow-config.ts`
 Depends on #49 (T025, T028). Files: `src/domain/deposit-verification.ts`, `src/server/deposit-verification.ts`,
 `src/server/escrow-transactions.ts` (fund effect) and tests.
 
-- [ ] T031 `verifyDeposit` (pure): one test per check of data-model, plus partial funding, third-party funding (counts nothing, blocks nothing), excess, anomalies and a lagging indexer (pending, not failed) (Done when 1, FR-024, FR-025, FR-027)
-- [ ] T032 `recheckDeposit(orderId, { requestId })` and the fund effect: reads (all deposit pages), verify, audit `DEPOSIT_CHECK_FAILED`, on pass `moveOrder(DEPOSIT_VERIFIED)` with the `FUND` transaction; db tests: payment deadline set on entering custody, confirmed after the deadline but sent before → custody, repeated confirmation moves once (FR-015, FR-024, FR-026, FR-028)
-- [ ] T033 Test that no answer before or after this step contains payment details, and that `IN_CUSTODY` is unreachable without `recheckDeposit` (Done when 2; showing them is F-05 #68, spec Clarifications)
-- [ ] T034 Gate (Done when 3)
+- [x] T031 `verifyDeposit` (pure): one test per check of data-model, plus partial funding, third-party funding (counts nothing, blocks nothing), excess, anomalies and a lagging indexer (pending, not failed) (Done when 1, FR-024, FR-025, FR-027)
+- [x] T032 `recheckDeposit(orderId, { requestId })` and the fund effect: reads (all deposit pages), verify, audit `DEPOSIT_CHECK_FAILED`, on pass `moveOrder(DEPOSIT_VERIFIED)` with the `FUND` transaction; db tests: payment deadline set on entering custody, confirmed after the deadline but sent before → custody, repeated confirmation moves once (FR-015, FR-024, FR-026, FR-028)
+- [x] T033 Test that no answer before or after this step contains payment details, and that `IN_CUSTODY` is unreachable without `recheckDeposit` (Done when 2; showing them is F-05 #68, spec Clarifications)
+- [x] T034 Gate (Done when 3)
 
 ## #51 Build the deposit flow in the order room
 
