@@ -186,6 +186,38 @@ describe("withRequest", () => {
     })
   })
 
+  describe("a route whose own record replaces the entry", () => {
+    it.each([
+      ["a success", () => new Response(null, { status: 204 })],
+      ["a refusal", () => new Response(null, { status: 401 })],
+      [
+        "a thrown rejection",
+        () => {
+          throw new ApiError(413, "FILE_TOO_LARGE", "Too large")
+        },
+      ],
+      [
+        "an error",
+        () => {
+          throw new Error("lost connection")
+        },
+      ],
+    ])("writes no entry for %s, and still logs it", async (_, handler) => {
+      const response = await withRequest({ ...OPTIONS, audit: false }, handler)(
+        new Request("http://localhost/api/hook", { method: "POST" }),
+        undefined
+      )
+
+      expect(audited).not.toHaveBeenCalled()
+      expect(logged()).toContainEqual(
+        expect.objectContaining({
+          event: "request.end",
+          status: response.status,
+        })
+      )
+    })
+  })
+
   it("keeps the real result when the audit entry cannot be written", async () => {
     audited.mockRejectedValue(new Error("planted connection string"))
 

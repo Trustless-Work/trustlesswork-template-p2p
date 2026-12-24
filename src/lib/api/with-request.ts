@@ -17,6 +17,8 @@ interface RequestOptions {
   readonly action: string
   /** Name of the Prisma model. */
   readonly entityType: string
+  /** False only where the route's own record replaces the entry, and a refusal must write nothing. */
+  readonly audit?: boolean
 }
 
 interface RequestAudit {
@@ -79,7 +81,7 @@ function toErrorResult(
  * entry per mutating request. It does not check session, origin or role: the route does.
  */
 export function withRequest<TContext, TRequest extends Request = Request>(
-  { action, entityType }: RequestOptions,
+  { action, entityType, audit = true }: RequestOptions,
   handler: RouteHandler<TRequest, TContext>
 ): (request: TRequest, context: TContext) => Promise<Response> {
   return async (request, context) => {
@@ -131,7 +133,11 @@ export function withRequest<TContext, TRequest extends Request = Request>(
     const outcome = outcomeOf(response.status)
 
     const alreadyRecorded = recorded && outcome === "SUCCESS"
-    if (MUTATING_METHODS.includes(request.method) && !alreadyRecorded) {
+    if (
+      audit &&
+      MUTATING_METHODS.includes(request.method) &&
+      !alreadyRecorded
+    ) {
       try {
         await writeAuditLog({
           requestId,
