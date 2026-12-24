@@ -7,7 +7,18 @@ import { sign } from "@/lib/webhooks/standard-webhooks"
 
 vi.mock("@/lib/api/audit-log", () => ({ writeAuditLog: vi.fn() }))
 const storeEvent = vi.fn()
-vi.mock("@/server/webhook-inbox", () => ({ storeEvent }))
+const processEvent = vi.fn()
+vi.mock("@/server/webhook-inbox", () => ({ storeEvent, processEvent }))
+const reconcileOrder = vi.fn()
+vi.mock("@/server/reconciliation", () => ({ reconcileOrder }))
+/** `after` keeps its callbacks here: the answer is sent before any of them runs. */
+const scheduled: (() => Promise<void>)[] = []
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: (callback: () => Promise<void>) => {
+    scheduled.push(callback)
+  },
+}))
 
 const SECRET = `whsec_${randomBytes(24).toString("base64")}`
 const OTHER_SECRET = `whsec_${randomBytes(24).toString("base64")}`
@@ -84,6 +95,8 @@ beforeEach(async () => {
     result: "created",
     status: "RECEIVED",
   })
+  processEvent.mockReset().mockResolvedValue("processed")
+  scheduled.length = 0
   logged = []
   for (const level of ["info", "warn", "error"] as const) {
     vi.spyOn(console, level).mockImplementation((line: string) => {
@@ -131,6 +144,52 @@ describe("POST /api/webhooks/trustless-work", () => {
     storeEvent.mockResolvedValue({ result: "duplicate", status: "RECEIVED" })
 
     expect((await deliver()).status).toBe(200)
+    expect(scheduled).toHaveLength(0)
+  })
+
+  it("processes a new event after the answer, with the reconciliation (T010)", async () => {
+    let finish = () => {}
+    processEvent.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve
+      })
+    )
+
+    const response = await deliver()
+
+    // Answered while nothing has run yet: the answer never waits for processing.
+    expect(response.status).toBe(204)
+    expect(processEvent).not.toHaveBeenCalled()
+    expect(scheduled).toHaveLength(1)
+
+    const running = scheduled[0]?.()
+    expect(processEvent).toHaveBeenCalledExactlyOnceWith("evt_route_1", {
+      requestId: response.headers.get("x-request-id"),
+      reconcile: reconcileOrder,
+    })
+    finish()
+    await running
+  })
+
+  it.each([
+    ["an ignored event", { result: "created", status: "IGNORED" }],
+    ["a duplicate", { result: "duplicate", status: "RECEIVED" }],
+  ])("schedules no processing for %s", async (_, stored) => {
+    storeEvent.mockResolvedValue(stored)
+
+    await deliver()
+
+    expect(scheduled).toHaveLength(0)
+  })
+
+  it("logs a processing error without its message, leaving the event for the scheduler", async () => {
+    processEvent.mockRejectedValue(new Error("planted connection string"))
+
+    await deliver()
+    await scheduled[0]?.()
+
+    expect(logged.join("\n")).toContain('"event":"webhook.process_error"')
+    expect(logged.join("\n")).not.toContain("planted")
   })
 
   it("answers 503 and stores nothing when no secret is configured", async () => {

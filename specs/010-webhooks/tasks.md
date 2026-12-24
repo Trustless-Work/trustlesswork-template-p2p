@@ -29,7 +29,7 @@ No dependency. Reuses `src/lib/api/read-limited-body.ts` (#63) unchanged. Files:
 Depends on #54 (same route). Files: `src/server/webhook-inbox.ts`, the route, `docs/engineering/escrow-integration.md` §8.
 
 - [x] T009 `storeEvent`: resolve `orderId` (escrow, then a `DEPLOY` transaction's `contractId`); `IGNORED` at insert for another network, no order, `funded`, `milestone_approved`, `ttl_extended`, unknown type; unique id → `"duplicate"`; db test: the same event twice → one row (Done when 1, FR-009, FR-011)
-- [ ] T010 Route: insert before answering, `204` new / `200` duplicate, then `after(() => processEvent(id))` (FR-010)
+- [x] T010 Route: insert before answering, `204` new / `200` duplicate, then `after(() => processEvent(id))` (FR-010)
 - [x] T011 `processEvent`: claim by `attempts` compare-and-set; coalesce (`reconciledAt` ≥ `receivedAt` → `PROCESSED` with no call; reconciled < 10 s ago → left `RECEIVED`); end `PROCESSED` or `FAILED` with a stable `lastError` code (≤ 200 chars, no upstream text); stop at 10 attempts with an `alert: true` log. Db tests: an error leaves the row ready for retry; a claim lost in a crash is retried; two claimers → one runs; 20 deposit events for one order → one reconciliation (Done when 2, FR-010, FR-030)
 - [x] T012 Test: `data.escrow` is never stored, even when present and large (FR-009, `OD-T20`)
 - [x] T013 Gate (Done when 3)
@@ -38,18 +38,18 @@ Depends on #54 (same route). Files: `src/server/webhook-inbox.ts`, the route, `d
 
 Depends on #55 and on **#50 merged** (`recheckDeposit`). Files: `src/server/reconciliation.ts`, `src/lib/trustless-work/{client,schemas}.ts` + fixtures, `src/server/webhook-inbox.ts`, docs.
 
-- [ ] T014 **Testnet spike** (throwaway escrows deployed through the beta API with harness keypairs, as `specs/008-custody/research.md` §1; script in `../reports/webhooks/harness/`; aborts unless the `.env` check passes; no app write). Capture the event rows and webhook raw kinds of: a dispute by the buyer and by the seller, a resolve, a milestone status change, an update by a throwaway admin. Confirm who may sign `dispute`. Record them in `research.md` §4 and as fixtures. Kinds that cannot be produced are written down as not seen (FR-012)
-- [ ] T015 Adapter `readEscrowEvents(contractId, cursor)` with a Zod schema from the live rows, all pages, and recorded fixtures (FR-012)
-- [ ] T016 `reconcileOrder` steps 1, 2 and 4: confirm pending transactions with `confirmEscrowTransaction`; deposit through `recheckDeposit` while `CREATED` (FR-001, FR-012, FR-013)
+- [x] T014 **Testnet spike** (throwaway escrows deployed through the beta API with harness keypairs, as `specs/008-custody/research.md` §1; script in `../reports/webhooks/harness/`; aborts unless the `.env` check passes; no app write). Capture the event rows and webhook raw kinds of: a dispute by the buyer and by the seller, a resolve, a milestone status change, an update by a throwaway admin. Confirm who may sign `dispute`. Record them in `research.md` §4 and as fixtures. Kinds that cannot be produced are written down as not seen (FR-012)
+- [x] T015 Adapter `readEscrowEvents(contractId, cursor)` with a Zod schema from the live rows, all pages, and recorded fixtures (FR-012)
+- [x] T016 `reconcileOrder` steps 1, 2 and 4: confirm pending transactions with `confirmEscrowTransaction`; deposit through `recheckDeposit` while `CREATED` (FR-001, FR-012, FR-013)
   > Note from #55 for T016 and T032: write `Escrow.reconciledAt` only when a reconciliation **finished well**, and write
   > the time it **started**. `processEvent` marks an event received before `reconciledAt` as covered, with no call. A
   > value written after a failed reconciliation would mark those events processed and lose them.
-- [ ] T017 `processEvent` dispatch for every type of escrow-integration §8, through `reconcileOrder` (including `updated`/`milestones_managed`, whose alert comes only from the events read); a test per type, including `funded` ignored and `deposited` acted on (Done when 1, FR-012, TW-WH-9)
-- [ ] T018 Db test: a webhook and the page confirm the same `FUND` at the same moment → one history entry (Done when 2, FR-003)
-- [ ] T019 Db test: the same events in any order, and repeated → the same final state and history (FR-003, TW-WH-6)
-- [ ] T020 Test: no event path writes the frozen order conditions (FR-014, BR-07)
-- [ ] T021 Docs: `escrow-integration.md` §8 (one routine; kind → step mapping from T014)
-- [ ] T022 Gate (Done when 3)
+- [x] T017 `processEvent` dispatch for every type of escrow-integration §8, through `reconcileOrder` (including `updated`/`milestones_managed`, whose alert comes only from the events read); a test per type, including `funded` ignored and `deposited` acted on (Done when 1, FR-012, TW-WH-9)
+- [x] T018 Db test: a webhook and the page confirm the same `FUND` at the same moment → one history entry (Done when 2, FR-003)
+- [x] T019 Db test: the same events in any order, and repeated → the same final state and history (FR-003, TW-WH-6)
+- [x] T020 Test: no event path writes the frozen order conditions (FR-014, BR-07)
+- [x] T021 Docs: `escrow-integration.md` §8 (one routine; kind → step mapping from T014)
+- [x] T022 Gate (Done when 3)
 
 ## #57 Record money movements
 

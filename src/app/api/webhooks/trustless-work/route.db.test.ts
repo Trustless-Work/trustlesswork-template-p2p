@@ -8,6 +8,15 @@ import { db } from "@/lib/db"
 import { createOrder } from "@/lib/db/testing/records"
 import { sign } from "@/lib/webhooks/standard-webhooks"
 
+/** `after` outside a running server: kept, so the answer is checked before any processing. */
+const scheduled: (() => Promise<void>)[] = []
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: (callback: () => Promise<void>) => {
+    scheduled.push(callback)
+  },
+}))
+
 const SECRET = `whsec_${randomBytes(24).toString("base64")}`
 const URL = "http://localhost:3000/api/webhooks/trustless-work"
 const MARKER = "escrow-copy-marker"

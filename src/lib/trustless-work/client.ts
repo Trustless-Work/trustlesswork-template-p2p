@@ -22,7 +22,9 @@ import {
   buildTransactionSchema,
   deployBuildSchema,
   depositsPageSchema,
+  eventsPageSchema,
   type EscrowDepositsPage,
+  type EscrowEventsPage,
   type EscrowDetail,
   escrowBalancesSchema,
   escrowDetailSchema,
@@ -77,6 +79,10 @@ export interface TrustlessWorkAdapter {
     contractId: StellarContractAddress,
     cursor?: string
   ): Promise<EscrowDepositsPage>
+  readEscrowEvents(
+    contractId: StellarContractAddress,
+    cursor?: string
+  ): Promise<EscrowEventsPage>
   readOnChainEscrow(contractId: StellarContractAddress): Promise<OnChainEscrow>
   readOnChainBalance(contractId: StellarContractAddress): Promise<DecimalAmount>
 }
@@ -270,6 +276,15 @@ export function createTrustlessWorkAdapter({
       call("readEscrowDeposits", depositsPageSchema, () =>
         rest(
           `/escrows/${id(contractId)}/deposits?limit=200` +
+            (cursor ? `&cursor=${id(cursor)}` : "")
+        )
+      )
+    ),
+    // Oldest first, so a page cut by a later event never hides an earlier one.
+    readEscrowEvents: configured("readEscrowEvents", (contractId, cursor) =>
+      call("readEscrowEvents", eventsPageSchema, () =>
+        rest(
+          `/escrows/${id(contractId)}/events?limit=100&order=asc` +
             (cursor ? `&cursor=${id(cursor)}` : "")
         )
       )

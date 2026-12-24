@@ -1,3 +1,5 @@
+import { after } from "next/server"
+
 import { ApiError } from "@/lib/api/api-error"
 import { readLimitedBody } from "@/lib/api/read-limited-body"
 import { withRequest } from "@/lib/api/with-request"
@@ -7,7 +9,9 @@ import {
   isFreshTimestamp,
   verifySignature,
 } from "@/lib/webhooks/standard-webhooks"
-import { storeEvent } from "@/server/webhook-inbox"
+import { describeError } from "@/lib/logger"
+import { reconcileOrder } from "@/server/reconciliation"
+import { processEvent, storeEvent } from "@/server/webhook-inbox"
 
 /** About 10× the largest escrow object seen (research.md §1). */
 const MAX_BODY_BYTES = 65_536
@@ -25,15 +29,15 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * The event is stored before the answer, so a 2xx means "stored", never "processed" (FR-010).
  * No audit row: a refusal writes nothing at all (FR-007), so an unsigned flood cannot grow the
  * append-only `AuditLog`, and the `WebhookEvent` row is already the record of an accepted delivery.
- * Processing after the answer is wired by #56, which brings the reconciliation it needs: until
- * then every stored event waits, `RECEIVED`, for the scheduler.
+ * Processing runs after the answer (`after`, best effort): the answer never waits for it, and
+ * what it leaves `RECEIVED` or `FAILED` is retried by the scheduler (#58).
  */
 export const POST = withRequest(
   { action: "webhook.receive", entityType: "WebhookEvent", audit: false },
   async (
     request,
     _context: RouteContext<"/api/webhooks/trustless-work">,
-    { log }
+    { log, requestId }
   ) => {
     const reject = (status: number, step: string) => {
       log.warn("webhook.rejected", { step })
@@ -99,6 +103,19 @@ export const POST = withRequest(
       status,
       result,
     })
+    if (result === "created" && status === "RECEIVED") {
+      after(async () => {
+        try {
+          await processEvent(row.id, { requestId, reconcile: reconcileOrder })
+        } catch (error) {
+          // The row stays RECEIVED: the scheduler retries it.
+          log.warn("webhook.process_error", {
+            eventId: row.id,
+            ...describeError(error),
+          })
+        }
+      })
+    }
     return empty(result === "created" ? 204 : 200)
   }
 )

@@ -195,12 +195,45 @@ configured network with all `escrow.*` events (TW-WH-1).
    `after()` is best effort (TW-WH-7, `specs/010-webhooks/research.md` §2). Each attempt claims
    the row by comparing `attempts`; an event a later reconciliation already covered is marked
    processed without any call.
-4. Process: find the order by `contractId`, **fetch the current state** from Trustless Work,
-   then hand it to the same confirmation step as §6.5. The event is only a signal, so late
-   or unordered deliveries are harmless (TW-WH-6). Webhooks never bypass the domain.
+4. Process: **one routine for every type**, `reconcileOrder` (`src/server/reconciliation.ts`),
+   the same one the scheduler runs. The event is only a signal: its type and hash choose
+   nothing, so late, repeated or unordered deliveries lead to the same reads (TW-WH-6).
+   - Steps 1–2: confirm the order's `BUILT`/`SUBMITTED` transactions by hash, and a `CONFIRMED`
+     deploy whose `Escrow` is not recorded yet (`confirmEscrowTransaction`, §6.5), which runs their
+     effect (deploy → escrow, fund → §7). While that escrow is missing the run is not finished.
+   - Step 3: read every page of `GET /escrows/{contractId}/events`, oldest first. Events of the
+     order's own transactions, `tw_init`, `tw_fund` and `tw_ms_approve`, and signers with no role
+     in the order are skipped. Any other event is an outside action for #59's check; until it
+     exists the event is kept under watch, never accepted.
+   - Step 4: deposits. `CREATED` → the deposit checks (§7); later → the trail's `DEPOSIT` rows,
+     order's asset only, whole transactions.
+   - The run **finishes well** only when no source lagged: no transaction still open, no deposit
+     check waiting for the read-model (a short balance read from the chain counts as finished),
+     no confirmed deploy without its `Escrow`, no read cut by its bound, no outside action unjudged, and every webhook it would cover names
+     a transaction one of its reads showed. Only then `Escrow.reconciledAt` gets the start time,
+     and the event is `PROCESSED`. Otherwise the event is `FAILED` `RECONCILE_PENDING`, left for
+     the scheduler. Webhooks never bypass the domain.
+   - **Limit:** the events and the trail are read from the first page on every run, at most 20
+     pages of 100 each (`MAX_EVENT_PAGES`, `MAX_TRAIL_PAGES`). There is no stored cursor, so what
+     lies past the bound is never read: such an order never finishes well and its events end in
+     `retries_exhausted`. An order escrow has a handful of events; a stored cursor is for later.
 5. When a movement of funds is confirmed, record it in `MoneyMovement`
    ([`data-model.md`](data-model.md) §3): payouts and fees from the Horizon effects of the
    confirmed transaction, in the order's asset only; deposits from the Trustless Work trail.
+
+Kinds of the events read, measured on testnet (T014, `specs/010-webhooks/research.md` §4). `actor`
+is null on every row; the signer is in `payload`:
+
+| Kind | Signer field | Escrow step |
+| --- | --- | --- |
+| `tw_init` | — | `DEPLOY` |
+| `tw_fund` | `funder` | `FUND` (deposits: step 4) |
+| `tw_ms_change` | `serviceProvider` | `MARK_PAID` (F-05) |
+| `tw_dispute` | `signer` | `DISPUTE` |
+| `tw_disp_resolve` | `disputeResolver` | `RESOLVE_DISPUTE` |
+| `tw_ms_approve` + `tw_release` (same transaction) | `approver`, `releaseSigner` | `APPROVE_AND_RELEASE` |
+| `tw_withdraw` | — | `WITHDRAW_EXCESS` |
+| `tw_update`, `tw_ms_manage` | `admin` | none: never allowed (BR-07) |
 
 | Event | Effect |
 | --- | --- |

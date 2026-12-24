@@ -12,6 +12,8 @@ import buildFixture from "./fixtures/build.json"
 import buildDeployFixture from "./fixtures/build-deploy.json"
 import balancesFixture from "./fixtures/escrow-balances.json"
 import depositsFixture from "./fixtures/escrow-deposits.json"
+import eventsFixture from "./fixtures/escrow-events.json"
+import adminEventsFixture from "./fixtures/escrow-events-admin.json"
 import detailFixture from "./fixtures/escrow-detail.json"
 import onChainFixture from "./fixtures/onchain-escrow.json"
 import authMissing from "./fixtures/problem-auth-credential-missing.json"
@@ -482,6 +484,58 @@ describe("the reads the SDK lacks", () => {
     expect(request(fetchMock).url).toBe(
       `${BASE}/escrows/${CONTRACT}/deposits?limit=200&cursor=next%2Fpage`
     )
+  })
+
+  it("reads a page of escrow events, oldest first, from the live rows (T014)", async () => {
+    const fetchMock = recorded({ status: 200, body: eventsFixture })
+
+    const page = await adapter(fetchMock).readEscrowEvents(
+      CONTRACT,
+      "next/page"
+    )
+
+    expect(request(fetchMock).url).toBe(
+      `${BASE}/escrows/${CONTRACT}/events?limit=100&order=asc&cursor=next%2Fpage`
+    )
+    expect(page.data.map(({ kind }) => kind)).toEqual([
+      "tw_init",
+      "tw_fund",
+      "tw_ms_change",
+      "tw_dispute",
+      "tw_disp_resolve",
+    ])
+    expect(page.data[3]).toMatchObject({
+      actor: null,
+      ledgerSeq: 6425092,
+      payload: { signer: expect.stringMatching(/^G/) },
+    })
+  })
+
+  it("reads the admin's update and milestone events (T014)", async () => {
+    const fetchMock = recorded({ status: 200, body: adminEventsFixture })
+
+    const page = await adapter(fetchMock).readEscrowEvents(CONTRACT)
+
+    expect(request(fetchMock).url).toBe(
+      `${BASE}/escrows/${CONTRACT}/events?limit=100&order=asc`
+    )
+    expect(page.data.map(({ kind }) => kind)).toContain("tw_update")
+    expect(page.data.map(({ kind }) => kind)).toContain("tw_ms_manage")
+  })
+
+  it("refuses an events page whose ledger is not a number", async () => {
+    const [first] = eventsFixture.data
+    const fetchMock = recorded({
+      status: 200,
+      body: { ...eventsFixture, data: [{ ...first, ledgerSeq: "soon" }] },
+    })
+
+    await expect(
+      adapter(fetchMock).readEscrowEvents(CONTRACT)
+    ).rejects.toMatchObject({
+      kind: "unexpected",
+      operation: "readEscrowEvents",
+    })
   })
 
   it("TW-API-6: reads on-chain numbers as 7-decimal amounts", async () => {

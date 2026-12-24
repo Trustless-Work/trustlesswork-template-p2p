@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Order } from "@/generated/prisma/client"
 import { db } from "@/lib/db"
 import { createEscrowTransaction, createOrder } from "@/lib/db/testing/records"
-import type { InboxRow } from "@/lib/webhooks/envelope.schema"
+import {
+  type InboxRow,
+  KNOWN_EVENT_TYPES,
+} from "@/lib/webhooks/envelope.schema"
 import { EscrowServiceError } from "@/lib/trustless-work/errors"
 
 import {
@@ -150,7 +153,8 @@ describe("storeEvent", () => {
 })
 
 describe("processEvent", () => {
-  const reconcileOk = () => vi.fn<ReconcileOrder>().mockResolvedValue()
+  const COMPLETE = { complete: true }
+  const reconcileOk = () => vi.fn<ReconcileOrder>().mockResolvedValue(COMPLETE)
 
   it("leaves an event ready for the scheduler while nothing can reconcile (before #56)", async () => {
     await withEscrow()
@@ -206,7 +210,7 @@ describe("processEvent", () => {
       .mockRejectedValueOnce(
         new EscrowServiceError({ kind: "timeout", operation: "readEscrow" })
       )
-      .mockResolvedValueOnce()
+      .mockResolvedValueOnce(COMPLETE)
 
     expect(await processEvent(id, { ...OPTIONS, reconcile })).toBe("failed")
     const failed = await find(id)
@@ -252,7 +256,7 @@ describe("processEvent", () => {
     await withEscrow()
     const id = await stored()
     const reconcile = vi.fn<ReconcileOrder>(
-      () => new Promise((resolve) => setTimeout(resolve, 50))
+      () => new Promise((resolve) => setTimeout(() => resolve(COMPLETE), 50))
     )
 
     const results = await Promise.all([
@@ -263,6 +267,80 @@ describe("processEvent", () => {
     expect(results.sort()).toEqual(["processed", "skipped"])
     expect(reconcile).toHaveBeenCalledOnce()
     expect(await find(id)).toMatchObject({ status: "PROCESSED", attempts: 1 })
+  })
+
+  describe("every type of escrow-integration §8 (T017)", () => {
+    const NO_ACTION = [
+      "escrow.funded",
+      "escrow.milestone_approved",
+      "escrow.ttl_extended",
+    ]
+
+    it.each(KNOWN_EVENT_TYPES.filter((type) => !NO_ACTION.includes(type)))(
+      "%s → one reconciliation of its order; the type adds nothing else",
+      async (type) => {
+        await withEscrow()
+        const id = await stored({ type })
+        const reconcile = reconcileOk()
+
+        expect(await processEvent(id, { ...OPTIONS, reconcile })).toBe(
+          "processed"
+        )
+        expect(reconcile).toHaveBeenCalledExactlyOnceWith(order.id, OPTIONS)
+      }
+    )
+
+    it.each(NO_ACTION)(
+      "%s is stored ignored and never reconciles (TW-WH-9)",
+      async (type) => {
+        await withEscrow()
+        const id = await stored({ type })
+        const reconcile = reconcileOk()
+
+        expect(await find(id)).toMatchObject({ status: "IGNORED" })
+        expect(await processEvent(id, { ...OPTIONS, reconcile })).toBe(
+          "skipped"
+        )
+        expect(reconcile).not.toHaveBeenCalled()
+      }
+    )
+  })
+
+  it("keeps an event whose reconciliation saw a source not up to date yet (#56)", async () => {
+    await withEscrow()
+    const id = await stored()
+    const reconcile = vi
+      .fn<ReconcileOrder>()
+      .mockResolvedValueOnce({ complete: false })
+      .mockResolvedValueOnce(COMPLETE)
+
+    expect(await processEvent(id, { ...OPTIONS, reconcile })).toBe("failed")
+    expect(await find(id)).toMatchObject({
+      status: "FAILED",
+      attempts: 1,
+      lastError: "RECONCILE_PENDING",
+      processedAt: null,
+    })
+
+    expect(await processEvent(id, { ...OPTIONS, reconcile })).toBe("processed")
+    expect(await find(id)).toMatchObject({ status: "PROCESSED", attempts: 2 })
+  })
+
+  it("alerts when an event stays not up to date for every attempt", async () => {
+    await withEscrow()
+    const id = await stored()
+    await db.webhookEvent.update({
+      where: { id },
+      data: { status: "FAILED", attempts: MAX_ATTEMPTS - 1 },
+    })
+    const reconcile = vi
+      .fn<ReconcileOrder>()
+      .mockResolvedValue({ complete: false })
+
+    expect(await processEvent(id, { ...OPTIONS, reconcile })).toBe("failed")
+    expect(logged.join("\n")).toMatch(
+      /"alert":true.*"lastError":"RECONCILE_PENDING".*"event":"webhook.retries_exhausted"/
+    )
   })
 
   it("stops retrying after the last attempt and raises an alert", async () => {
@@ -323,6 +401,7 @@ describe("processEvent", () => {
         where: { orderId },
         data: { reconciledAt: new Date() },
       })
+      return COMPLETE
     })
 
     const results = []

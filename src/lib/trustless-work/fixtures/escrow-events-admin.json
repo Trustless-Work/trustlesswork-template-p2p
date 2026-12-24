@@ -1,0 +1,139 @@
+{
+  "data": [
+    {
+      "kind": "tw_init",
+      "actor": null,
+      "ledgerSeq": "6425116",
+      "txHash": "a258ef6c286f836ba97899b506182da0c13b307ba9b993fe6f83f5df0b6a4ca7",
+      "ledgerClosedAt": "2026-12-24T21:53:59.000Z",
+      "topics": ["tw_init", "e2e-webhook-process-spike-3-1798149234936"],
+      "payload": {
+        "amount": "1",
+        "receiver": "GBKJA3PPXFSF3XYODFP2DFPTAZWLBAYA3CRFNWEEXFCY6SWVSN4VUFFZ",
+        "trustline": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+        "platformFee": "1"
+      }
+    },
+    {
+      "kind": "tw_update",
+      "actor": null,
+      "ledgerSeq": "6425118",
+      "txHash": "d78ac08d6f7ab923f8af8366feb93f07f44a738c24f9337304967b55b01429ff",
+      "ledgerClosedAt": "2026-12-24T21:54:09.000Z",
+      "topics": ["tw_update", "e2e-webhook-process-spike-3-1798149246763"],
+      "payload": {
+        "admin": "GBFHYXUQ4ZDFTX4MM7HPNWTOP6O66SLGAXOUXS3HFZWBTQEPCOHU3VVK",
+        "changes": {
+          "roles": false,
+          "title": true,
+          "amount": false,
+          "trustline": false,
+          "newAmount": "10000000",
+          "oldAmount": "10000000",
+          "description": false,
+          "platformFee": false,
+          "engagementId": true,
+          "receiverMemo": false,
+          "newPlatformFee": 100,
+          "oldPlatformFee": 100
+        }
+      }
+    },
+    {
+      "kind": "tw_ms_manage",
+      "actor": null,
+      "ledgerSeq": "6425120",
+      "txHash": "94ab0d48d0aa6da861fb6fda1ef44fdab0da43dbc6c555b6cb2072f340c8025c",
+      "ledgerClosedAt": "2026-12-24T21:54:19.000Z",
+      "topics": ["tw_ms_manage", "e2e-webhook-process-spike-3-1798149246763"],
+      "payload": {
+        "added": [],
+        "admin": "GBFHYXUQ4ZDFTX4MM7HPNWTOP6O66SLGAXOUXS3HFZWBTQEPCOHU3VVK",
+        "updated": [
+          {
+            "index": 0,
+            "newDescriptionHash": {
+              "0": 205,
+              "1": 124,
+              "2": 86,
+              "3": 162,
+              "4": 91,
+              "5": 43,
+              "6": 57,
+              "7": 101,
+              "8": 211,
+              "9": 22,
+              "10": 226,
+              "11": 100,
+              "12": 147,
+              "13": 30,
+              "14": 23,
+              "15": 140,
+              "16": 1,
+              "17": 56,
+              "18": 29,
+              "19": 172,
+              "20": 142,
+              "21": 57,
+              "22": 251,
+              "23": 46,
+              "24": 20,
+              "25": 24,
+              "26": 84,
+              "27": 80,
+              "28": 12,
+              "29": 142,
+              "30": 214,
+              "31": 63
+            }
+          }
+        ],
+        "addedCount": 0,
+        "updatedCount": 1
+      }
+    },
+    {
+      "kind": "tw_fund",
+      "actor": null,
+      "ledgerSeq": "6425122",
+      "txHash": "5aa4c60cb0220a34405726b126d3ce7ed748d8743f47a623e5cc46596a5e179a",
+      "ledgerClosedAt": "2026-12-24T21:54:29.000Z",
+      "topics": ["tw_fund", "e2e-webhook-process-spike-3-1798149246763"],
+      "payload": {
+        "amount": "1",
+        "funder": "GB3YD3A3ACBLMUECEMU55W4W2H35FY52CRKWDART24IP3MLBM6Y4PKJG",
+        "fundedTotal": "10000000"
+      }
+    },
+    {
+      "kind": "tw_ms_approve",
+      "actor": null,
+      "ledgerSeq": "6425124",
+      "txHash": "0edab64ea813daee143aa1305f2a086005cdfa17ddec856222e9c86ab99fbe08",
+      "ledgerClosedAt": "2026-12-24T21:54:39.000Z",
+      "topics": ["tw_ms_approve", "e2e-webhook-process-spike-3-1798149246763"],
+      "payload": {
+        "approver": "GB3YD3A3ACBLMUECEMU55W4W2H35FY52CRKWDART24IP3MLBM6Y4PKJG",
+        "milestoneIndices": [0]
+      }
+    },
+    {
+      "kind": "tw_release",
+      "actor": null,
+      "ledgerSeq": "6425124",
+      "txHash": "0edab64ea813daee143aa1305f2a086005cdfa17ddec856222e9c86ab99fbe08",
+      "ledgerClosedAt": "2026-12-24T21:54:39.000Z",
+      "topics": ["tw_release", "e2e-webhook-process-spike-3-1798149246763"],
+      "payload": {
+        "amount": "1",
+        "receiver": "GBKJA3PPXFSF3XYODFP2DFPTAZWLBAYA3CRFNWEEXFCY6SWVSN4VUFFZ",
+        "netAmount": "9870000",
+        "platformFee": "1000",
+        "releaseSigner": "GB3YD3A3ACBLMUECEMU55W4W2H35FY52CRKWDART24IP3MLBM6Y4PKJG",
+        "trustlessWorkFee": "30000"
+      }
+    }
+  ],
+  "hasMore": false,
+  "nextCursor": null
+}
