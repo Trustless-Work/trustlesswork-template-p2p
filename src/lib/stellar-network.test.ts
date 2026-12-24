@@ -3,11 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { http, HttpError } from "@/lib/http"
 
 import { hasEnoughXlm, isWalletReady } from "@/helpers/wallet-readiness.helper"
-import { fundWithFriendbot, readWallet } from "./stellar-network"
+import {
+  findTransaction,
+  fundWithFriendbot,
+  readWallet,
+} from "./stellar-network"
 
 vi.mock("@/lib/http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/http")>()),
-  http: { get: vi.fn() },
+  http: { get: vi.fn(), post: vi.fn() },
 }))
 
 const asset = { code: "USDC", issuer: "GISSUER" }
@@ -95,5 +99,112 @@ describe("fundWithFriendbot", () => {
       new HttpError("x", { kind: "rate_limited", status: 429 })
     )
     await expect(fundWithFriendbot("GA")).rejects.toThrow()
+  })
+})
+
+describe("findTransaction", () => {
+  const HASH =
+    "d5423b6258b1c78a3e8d19f7a18dc99dc491c854f875274fd13c46449f9fbb43"
+  const since = new Date("2026-12-24T08:57:00.000Z")
+  // Shapes of live testnet answers (2026-12-24), without the XDR fields.
+  const rpcAnswer = (result: object) => ({
+    jsonrpc: "2.0",
+    id: 1,
+    result: {
+      latestLedger: 6415977,
+      latestLedgerCloseTime: "1798103544",
+      oldestLedger: 6295018,
+      oldestLedgerCloseTime: "1797498744",
+      txHash: HASH,
+      applicationOrder: 0,
+      feeBump: false,
+      ...result,
+    },
+  })
+
+  it("asks Stellar RPC once, and reads status, ledger and the window", async () => {
+    vi.mocked(http.post).mockResolvedValue(
+      rpcAnswer({ status: "SUCCESS", ledger: 6415793, createdAt: "1798102624" })
+    )
+
+    expect(await findTransaction(HASH, since)).toEqual({
+      source: "rpc",
+      status: "SUCCESS",
+      ledger: 6415793,
+      closedAt: new Date(1798102624 * 1000),
+      latestLedgerCloseTime: new Date(1798103544 * 1000),
+      oldestLedgerCloseTime: new Date(1797498744 * 1000),
+    })
+    expect(http.post).toHaveBeenCalledOnce()
+    expect(vi.mocked(http.post).mock.calls[0][1]).toMatchObject({
+      method: "getTransaction",
+      params: { hash: HASH },
+    })
+    expect(http.get).not.toHaveBeenCalled()
+  })
+
+  it("keeps a not found inside the window of the node on RPC", async () => {
+    vi.mocked(http.post).mockResolvedValue(
+      rpcAnswer({ status: "NOT_FOUND", ledger: 0, createdAt: "0" })
+    )
+
+    expect(await findTransaction(HASH, since)).toMatchObject({
+      source: "rpc",
+      status: "NOT_FOUND",
+      ledger: null,
+      closedAt: null,
+    })
+    expect(http.get).not.toHaveBeenCalled()
+  })
+
+  it("outside retention, reads the Horizon root and then the hash", async () => {
+    const old = new Date("2026-12-01T00:00:00.000Z")
+    vi.mocked(http.post).mockResolvedValue(
+      rpcAnswer({ status: "NOT_FOUND", ledger: 0, createdAt: "0" })
+    )
+    vi.mocked(http.get)
+      .mockResolvedValueOnce({
+        history_latest_ledger_closed_at: "2026-12-24T09:12:24Z",
+      })
+      .mockRejectedValueOnce(
+        new HttpError("Not found", { kind: "not_found", status: 404 })
+      )
+
+    expect(await findTransaction(HASH, old)).toEqual({
+      source: "horizon",
+      found: null,
+      latestLedgerCloseTime: new Date("2026-12-24T09:12:24Z"),
+    })
+    expect(vi.mocked(http.get).mock.calls.map(([url]) => url)).toEqual([
+      "https://horizon-testnet.stellar.org",
+      `https://horizon-testnet.stellar.org/transactions/${HASH}`,
+    ])
+
+    vi.mocked(http.get)
+      .mockResolvedValueOnce({
+        history_latest_ledger_closed_at: "2026-12-24T09:12:24Z",
+      })
+      .mockResolvedValueOnce({
+        successful: true,
+        ledger: 6415793,
+        created_at: "2026-12-24T08:57:04Z",
+      })
+    expect(await findTransaction(HASH, old)).toMatchObject({
+      found: { successful: true, ledger: 6415793 },
+    })
+  })
+
+  it("throws when RPC is down or answers an error", async () => {
+    vi.mocked(http.post).mockRejectedValueOnce(
+      new HttpError("down", { kind: "network", status: null })
+    )
+    await expect(findTransaction(HASH, since)).rejects.toThrow()
+
+    vi.mocked(http.post).mockResolvedValueOnce({
+      jsonrpc: "2.0",
+      id: 1,
+      error: { code: -32600, message: "invalid" },
+    })
+    await expect(findTransaction(HASH, since)).rejects.toThrow()
   })
 })

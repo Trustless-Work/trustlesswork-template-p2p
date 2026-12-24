@@ -227,9 +227,9 @@ arrived in time, and after any webhook outage (TW-WH-7).
   strings to numbers for writes, on-chain numbers to strings with `toFixed(7)`, both
   refused at or above 10^8.
 - Errors become `EscrowServiceError` with `kind` (`rejected`, `rate_limited`, `timeout`,
-  `unavailable`, `unexpected`), `status`, `code`, `traceId`, `retryAfterSeconds` and, for
-  `send-transaction`, `outcomeUnknown` (it may have reached the network: resolve by hash,
-  TW-TX-8). The SDK drops response headers, so the adapter reads non-2xx answers in its
+  `unavailable`, `unexpected`), `status`, `code`, `traceId` and `retryAfterSeconds`. Only
+  a 429 of `send-transaction` is known not to be relayed; after any other failure the fate
+  is found by hash (TW-TX-8), and a refusal never ends a transaction. The SDK drops response headers, so the adapter reads non-2xx answers in its
   own `fetch`. A message for people is chosen by `code`; raw upstream bodies never reach
   the client (`BFF_SECURITY.mdc`).
 - Trustless Work cannot look a transaction up by hash (TW-TX-8): unknown outcomes are

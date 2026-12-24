@@ -158,7 +158,6 @@ describe("a build: buildDeploy", () => {
       status: 422,
       code: "ESCROW_RECEIVER_TRUSTLINE_MISSING",
       traceId: trustlineMissing.traceId,
-      outcomeUnknown: false,
     })
     expect(error.message).not.toContain(trustlineMissing.detail)
   })
@@ -286,7 +285,7 @@ describe("a submit: sendTransaction", () => {
     })
   })
 
-  it("a 429 was not relayed: outcome known, Retry-After kept", async () => {
+  it("a 429: rate limited, Retry-After kept", async () => {
     const error = await failure(
       adapter(
         recorded({
@@ -302,11 +301,10 @@ describe("a submit: sendTransaction", () => {
       status: 429,
       traceId: tooManyRequests.traceId,
       retryAfterSeconds: 3,
-      outcomeUnknown: false,
     })
   })
 
-  it("a refusal before the network: outcome known", async () => {
+  it("a refusal before the network: its code", async () => {
     const error = await failure(
       adapter(recorded({ status: 422, body: feeBumpRejected })).sendTransaction(
         SIGNED_XDR
@@ -316,11 +314,10 @@ describe("a submit: sendTransaction", () => {
     expect(error).toMatchObject({
       kind: "rejected",
       code: "STELLAR_TX_FEE_BUMP_REJECTED",
-      outcomeUnknown: false,
     })
   })
 
-  it("a 4xx that may have landed: outcome unknown", async () => {
+  it("a 4xx that may have landed: its code and trace", async () => {
     const error = await failure(
       adapter(recorded({ status: 422, body: tooLate })).sendTransaction(
         SIGNED_XDR
@@ -331,29 +328,28 @@ describe("a submit: sendTransaction", () => {
       kind: "rejected",
       code: "STELLAR_TX_TOO_LATE",
       traceId: tooLate.traceId,
-      outcomeUnknown: true,
     })
   })
 
-  it("a timeout after sending: outcome unknown", async () => {
+  it("a timeout after sending", async () => {
     const error = await failure(
       adapter(hanging, { timeoutMs: 20 }).sendTransaction(SIGNED_XDR)
     )
 
-    expect(error).toMatchObject({ kind: "timeout", outcomeUnknown: true })
+    expect(error).toMatchObject({ kind: "timeout" })
   })
 
-  it("an unexpected success shape: outcome unknown", async () => {
+  it("an unexpected success shape", async () => {
     const error = await failure(
       adapter(
         recorded({ status: 200, body: { txHash: "nope" } })
       ).sendTransaction(SIGNED_XDR)
     )
 
-    expect(error).toMatchObject({ kind: "unexpected", outcomeUnknown: true })
+    expect(error).toMatchObject({ kind: "unexpected" })
   })
 
-  it("a network failure: unavailable, outcome unknown", async () => {
+  it("a network failure: unavailable", async () => {
     const error = await failure(
       adapter(
         vi.fn<typeof fetch>().mockRejectedValue(new TypeError("fetch failed"))
@@ -363,7 +359,6 @@ describe("a submit: sendTransaction", () => {
     expect(error).toMatchObject({
       kind: "unavailable",
       status: null,
-      outcomeUnknown: true,
     })
   })
 
@@ -376,7 +371,6 @@ describe("a submit: sendTransaction", () => {
     expect(error).toMatchObject({
       kind: "unavailable",
       code: "TRUSTLESS_WORK_NOT_CONFIGURED",
-      outcomeUnknown: false,
     })
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -417,7 +411,6 @@ describe("a read: readEscrow", () => {
       status,
       code,
       traceId: body.traceId,
-      outcomeUnknown: false,
     })
   })
 
