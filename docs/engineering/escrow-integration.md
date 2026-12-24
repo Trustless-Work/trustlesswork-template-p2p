@@ -62,7 +62,7 @@ Built by the server from the frozen order conditions; the seller only signs it.
 | `title` | `P2P order <orderId>` |
 | `description` | Fixed, non-personal summary: asset amount and fee percentages. |
 | `amount` | Order asset amount (token units) |
-| `platformFee` | Order's `platformFeePercent` snapshot (`OD-B13`), at most 2 decimals (basis points on-chain, TW-API-7) |
+| `platformFee` | Order's `platformFeePercent` snapshot (`OD-B13`): a whole percent from 0 to 99, because the deploy refuses decimals (TW-API-7; basis points on-chain). Orders frozen earlier with decimals keep them, and their deposit answers `502 ESCROW_CONFIG_REJECTED` |
 | `trustline` | Configured asset (Testnet USDC, `OD-T08`) |
 | `roles.receiver` | Buyer wallet |
 | `roles.serviceProviders` | `[buyer]` |
