@@ -32,7 +32,7 @@ last-reconciled time. Tracks epic #53 and sub-issues #54–#60.
 - **Constraints**: no body, header, signature or XDR in logs. 2xx well under 15 s. No float math for money.
 - **Scale/Scope**: 2 routes, 1 routine, 2 scripts, 7 sub-issues.
 
-No `NEEDS CLARIFICATION`. Owner decisions D-1 and D-2 have safe defaults (`research.md` §9).
+No `NEEDS CLARIFICATION`. The owner's answers are `OD-B16`, `OD-B17`, `OD-B19` and `OD-B20`.
 
 **Facts re-checked for this plan (2026-12-24)**
 
@@ -145,23 +145,23 @@ Re-checked after design: no violations.
 
 - `classifyOutsideAction({ step, signer, order, platform, at, verifiers })` (pure) → `{ accept: OrderAction }`,
   `{ skip }` (stranger, deposit, TTL, approval) or `{ alert: code, hold: boolean }`. `hold` is true only for effects that
-  move money or change a role, or come from our keys (`research.md` §7). This one rule follows the owner's answer on the
-  hold scope (§9).
+  move money or change a role, or come from our keys (`research.md` §7). This one rule is `OD-B19`.
   - The signer role comes from the frozen addresses and the platform addresses.
   - It uses `checkTransition` at `at` = ledger close time.
   - Only steps in `verifiers` can be accepted.
   - F-13 registers `FUND` (through `recheckDeposit`) and `DISPUTE` by a party (on-chain escrow reads disputed).
 - `adoptTransaction(…)`: inserts the `CONFIRMED` row of `data-model.md`. A unique `txHash` race is re-read, not failed.
 - `raiseIntegrityAlert`: an audit row, plus `holdAt`/`holdCode` (only if null) when `hold`, in one DB transaction.
-- If the owner picks D-2 (b): `scripts/orders-lift-hold.ts` + `pnpm orders:lift-hold <orderId> --reason <text>` clears the
-  hold and writes a `HOLD_LIFTED` audit row (T047a). It is not built otherwise.
+- `scripts/orders-lift-hold.ts` + `pnpm orders:lift-hold <orderId> --reason <text>` clears the
+  hold and writes a `HOLD_LIFTED` audit row (T047a, `OD-B20`).
 - Guards: `moveOrder` refuses a held order (`409 ORDER_ON_HOLD`); `storeBuilt` refuses the same. `confirmEscrowTransaction`
   catches the refusal: the transaction and its money stay recorded and the order does not move.
 - Runbook: `docs/guides/operations.md` §Integrity alerts.
   - Find alerts: `AuditLog` `INTEGRITY_ALERT`, or `Order.holdAt` not null.
   - Open the transaction in the explorer and compare it with the order and §5.
   - Contact the parties. Do not move the order by hand, and never edit `state`.
-  - Record the outcome as an audit note. Lifting the hold waits for owner decision D-2.
+  - Record the outcome as an audit note. Lift the hold with the command only after
+    the chain was checked (`OD-B20`).
 
 ### Tooling (#60) — `scripts/webhooks-test.ts`, docs
 

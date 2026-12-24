@@ -42,7 +42,7 @@ Nothing else is stored: no escrow balance, role, milestone, event payload or `da
 | `ESCROW_CHANGED` | `updated` or `milestones_managed`, confirmed from the events read (BR-07) | Yes |
 | `MONEY_MISMATCH` | A recipient or an amount in the order's asset differs from `src/domain/money.ts`, or a settled order's deposits ≠ other movements (only when the trail is complete and the asset balance is 0) | No |
 
-The hold scope follows the recommendation of `research.md` §9, which is pending the owner. A stranger can trigger none of
+The hold scope is `OD-B19`. A stranger can trigger none of
 these (`research.md` §7).
 
 ## Webhook event states
@@ -59,8 +59,8 @@ effect shows up.
 
 ## Hold
 
-- Set once by the first holding alert. In this feature, code never clears it unless the owner picks D-2 (b): then
-  `pnpm orders:lift-hold` clears it and writes a `HOLD_LIFTED` audit row (`research.md` §9).
+- Set once by the first holding alert. Only `pnpm orders:lift-hold` clears it, with a
+  `HOLD_LIFTED` audit row (`OD-B20`).
 - `moveOrder` refuses a held order with `409 ORDER_ON_HOLD`, and so does every build of a new transaction.
 - `confirmEscrowTransaction` still settles a sent transaction by the network rule and records its money. Its effect on the
   order is skipped and logged (FR-023).
