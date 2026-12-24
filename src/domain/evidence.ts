@@ -1,15 +1,89 @@
 // Evidence files: what is accepted and how it is named (docs/engineering/evidence.md §3).
 // Pure and browser-safe: only Uint8Array and strings, so the uploader reuses it (#66).
+import type { OrderRole, OrderState } from "./order"
 import { INVISIBLE } from "./plain-text"
 
 /** 4 MiB per file. */
 export const MAX_FILE_BYTES = 4 * 1024 * 1024
 /** Files per person, order and context. Texts are not counted. */
 export const MAX_FILES = 5
-export const MAX_BANK_REFERENCE_LENGTH = 120
-export const MAX_NOTE_LENGTH = 1000
 /** `Evidence.fileName` is `VarChar(120)`: characters, as PostgreSQL counts them. */
 export const MAX_FILE_NAME_LENGTH = 120
+
+export const EVIDENCE_CONTEXTS = ["PAYMENT_RECEIPT", "DISPUTE"] as const
+export type EvidenceContext = (typeof EVIDENCE_CONTEXTS)[number]
+
+export const EVIDENCE_KINDS = ["FILE", "BANK_REFERENCE", "NOTE"] as const
+export type EvidenceKind = (typeof EVIDENCE_KINDS)[number]
+export type EvidenceTextKind = Exclude<EvidenceKind, "FILE">
+
+/** Who can read the order: its parties, or the arbiter of a disputed one. */
+export type EvidenceReader = OrderRole | "arbiter"
+
+export type SubmitProblem = "EVIDENCE_NOT_ALLOWED" | "ORDER_STATE_NOT_ALLOWED"
+
+interface SubmitRule {
+  readonly submitters: readonly OrderRole[]
+  readonly state: OrderState
+  readonly kinds: readonly EvidenceKind[]
+  /** The dispute of the order must exist and be undecided. */
+  readonly needsOpenDispute: boolean
+}
+
+/** data-model.md "Who may submit": B-5 (`OD-B14`), B-8 and S-7 (`OD-B07`, BR-15). */
+const SUBMIT_RULES: Readonly<Record<EvidenceContext, SubmitRule>> = {
+  PAYMENT_RECEIPT: {
+    submitters: ["buyer"],
+    state: "IN_CUSTODY",
+    kinds: ["FILE", "BANK_REFERENCE"],
+    needsOpenDispute: false,
+  },
+  DISPUTE: {
+    submitters: ["buyer", "seller"],
+    state: "IN_DISPUTE",
+    kinds: ["FILE", "BANK_REFERENCE", "NOTE"],
+    needsOpenDispute: true,
+  },
+}
+
+export const TEXT_LIMITS: Readonly<
+  Record<EvidenceTextKind, { readonly min: number; readonly max: number }>
+> = {
+  BANK_REFERENCE: { min: 1, max: 120 },
+  NOTE: { min: 1, max: 1000 },
+}
+
+/** Why this reader cannot submit in this context now, or null. The arbiter never submits (A-1). */
+export function findSubmitProblem({
+  context,
+  reader,
+  state,
+  disputeOpen,
+}: {
+  readonly context: EvidenceContext
+  readonly reader: EvidenceReader
+  readonly state: OrderState
+  /** A dispute of the order exists and has no decision. */
+  readonly disputeOpen: boolean
+}): SubmitProblem | null {
+  const rule = SUBMIT_RULES[context]
+  if (reader === "arbiter" || !rule.submitters.includes(reader)) {
+    return "EVIDENCE_NOT_ALLOWED"
+  }
+  if (state !== rule.state || (rule.needsOpenDispute && !disputeOpen)) {
+    return "ORDER_STATE_NOT_ALLOWED"
+  }
+  return null
+}
+
+export function kindsFor(context: EvidenceContext): readonly EvidenceKind[] {
+  return SUBMIT_RULES[context].kinds
+}
+
+/** Files a person can still add, given those already submitted in the context. */
+export function filesLeft(submitted: number): number {
+  return Math.max(0, MAX_FILES - submitted)
+}
 
 export const EVIDENCE_FILE_TYPES = [
   "image/jpeg",

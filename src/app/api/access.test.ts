@@ -54,3 +54,21 @@ describe("every endpoint", () => {
     }
   )
 })
+
+describe("evidence (FR-016)", () => {
+  const evidenceRoutes = Object.entries(routes).filter(([file]) =>
+    file.startsWith("./orders/[id]/evidence/")
+  )
+
+  it("is found by this test", () => {
+    expect(evidenceRoutes.map(([file]) => file)).toContain(
+      "./orders/[id]/evidence/route.ts"
+    )
+  })
+
+  it.each(evidenceRoutes)("%s cannot change or delete it", (_, route) => {
+    expect(Object.keys(route)).not.toEqual(
+      expect.arrayContaining([expect.stringMatching(/^(PUT|PATCH|DELETE)$/)])
+    )
+  })
+})

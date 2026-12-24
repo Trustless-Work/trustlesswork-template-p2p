@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto"
 
 import type { Offer, Order, User } from "@/generated/prisma/client"
 import type {
+  DisputeUncheckedCreateInput,
   EscrowTransactionUncheckedCreateInput,
   EvidenceUncheckedCreateInput,
   MoneyMovementUncheckedCreateInput,
@@ -141,6 +142,21 @@ export async function createMovement(
       txHash: uniqueHash(),
       ledgerSeq: BigInt(1),
       occurredAt: new Date(),
+      ...overrides,
+    },
+  })
+}
+
+export function createDispute(
+  order: Order,
+  overrides: Partial<DisputeUncheckedCreateInput> = {}
+) {
+  return db.dispute.create({
+    data: {
+      orderId: order.id,
+      reason: "PARTY_DISPUTE",
+      openedByRole: "BUYER",
+      openedById: order.buyerId,
       ...overrides,
     },
   })
