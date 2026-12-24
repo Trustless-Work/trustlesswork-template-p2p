@@ -38,15 +38,17 @@ file: { name, mimeType, sizeBytes, sha256 } | null }`. Oldest first. No storage 
 
 Role, state and limit are checked again under the order lock: a request that passed the first check can still get the 409.
 
+If the save fails after the file was stored, the server looks the row up under the order lock. When the row exists (the commit went through and its answer was lost) the answer is 201 with that item; otherwise the original error is the answer.
+
 ## Headers of the file
 
 | Header | Value |
 | --- | --- |
 | `Content-Type` | stored `mimeType` |
-| `Content-Length` | stored `sizeBytes` |
+| `Content-Length` | stored `sizeBytes` in the handler's answer; Next 16 drops it on the wire and sends the body chunked (research) |
 | `Content-Disposition` | `inline` (images) or `attachment` (PDF); `filename="<ascii>"; filename*=UTF-8''<encoded>` |
 | `X-Content-Type-Options` | `nosniff` |
-| `Content-Security-Policy` | `sandbox` |
+| `Content-Security-Policy` | `sandbox` (also set in `next.config.ts`, whose headers win over the route's) |
 | `Cache-Control` | `private, no-store` |
 
 A missing object answers 500 and logs `evidence.object_missing`; storage down answers 503 `STORAGE_UNAVAILABLE`.
