@@ -1,0 +1,169 @@
+{
+  "escrow": {
+    "network": "testnet",
+    "contractId": "CDSLTSYKNNIKMX67VZNAVRLTRBCTTJ5NP6KHPLKPNCRPTKK2RCSVPDM3",
+    "type": "single-release",
+    "contractVersion": "v2",
+    "apiVersion": null,
+    "status": "released",
+    "anomalies": [],
+    "amount": "1.2340206",
+    "balance": "0",
+    "asset": {
+      "name": "USDC",
+      "address": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "decimals": 7,
+      "resolved": true
+    },
+    "lastLedgerSeq": "6416183",
+    "createdAt": "2026-12-24T09:28:00.209Z",
+    "updatedAt": "2026-12-24T09:29:36.872Z",
+    "firstLedgerClosedAt": "2026-12-24T09:27:59.000Z",
+    "lastLedgerClosedAt": "2026-12-24T09:29:34.000Z",
+    "snapshot": {
+      "title": "e2e-custody-fees escrow 1",
+      "description": "1.2340206 USDC, protocol fee 0.3 %, platform fee 1 %",
+      "engagementId": "e2e-custody-fees-1-1798104469973",
+      "roles": {
+        "admin": "GB523Q5UNYQ2W7YQ5BEQHWM25HQX4JZB5GQNPPWO7FRIWRGDPSW6XC2A",
+        "platform": "GB7TQW4FBSNVZIWYW5M7DP5Z6JTFTXX7GOWNUGM6JJQ7YX5M2O2GNXEU",
+        "receiver": "GB7734Z3XAJUTYYNOIFF32LFLZIOCDL4D53XSVFZGH7NTKHW3VK4RT4A",
+        "approvers": [
+          "GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H"
+        ],
+        "observers": [],
+        "releaseSigners": [
+          "GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H"
+        ],
+        "disputeResolvers": [
+          "GDG52IC4YKER5XGQDVGIS6TLVBNHG2DNEI2RJGOQQOFX2ES7MLWV23KA",
+          "GDJSTKZQHENQ3NIR74KKZ666WVHRZXG2XFANKAWUL3VGRFTEEJ6PYGPJ"
+        ],
+        "serviceProviders": [
+          "GB7734Z3XAJUTYYNOIFF32LFLZIOCDL4D53XSVFZGH7NTKHW3VK4RT4A"
+        ]
+      },
+      "trustline": {
+        "address": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+      },
+      "amount": "1.2340206",
+      "platformFee": "1",
+      "milestones": [
+        {
+          "status": "pending",
+          "evidence": "",
+          "approvals": {
+            "target": 1,
+            "approvedBy": [
+              "GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H"
+            ],
+            "approvalCount": 1
+          },
+          "description": "Buyer pays seller off-chain"
+        }
+      ],
+      "dispute": {
+        "reason": "",
+        "resolved": false,
+        "isDisputed": false
+      },
+      "released": true
+    }
+  },
+  "events": [
+    {
+      "kind": "tw_init",
+      "actor": null,
+      "ledgerSeq": "6416164",
+      "txHash": "7cc570a1b6d7b23e9770b3b1165a238eaae614c440e2b4e31dff8f607a45370d",
+      "ledgerClosedAt": "2026-12-24T09:27:59.000Z",
+      "topics": ["tw_init", "e2e-custody-fees-1-1798104469973"],
+      "payload": {
+        "amount": "1.2340206",
+        "receiver": "GB7734Z3XAJUTYYNOIFF32LFLZIOCDL4D53XSVFZGH7NTKHW3VK4RT4A",
+        "trustline": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+        "platformFee": "1"
+      }
+    },
+    {
+      "kind": "tw_fund",
+      "actor": null,
+      "ledgerSeq": "6416166",
+      "txHash": "95751e2e7bb8d7bee06d3c808a705edbdb4efbcf6dffd214aa899efb572c8957",
+      "ledgerClosedAt": "2026-12-24T09:28:09.000Z",
+      "topics": ["tw_fund", "e2e-custody-fees-1-1798104469973"],
+      "payload": {
+        "amount": "1.7340267",
+        "funder": "GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H",
+        "fundedTotal": "17340267"
+      }
+    },
+    {
+      "kind": "tw_ms_approve",
+      "actor": null,
+      "ledgerSeq": "6416168",
+      "txHash": "b8c833564311033bfab0ec5d68f4e5579569f197645f5fccc3946f8994432d3d",
+      "ledgerClosedAt": "2026-12-24T09:28:19.000Z",
+      "topics": ["tw_ms_approve", "e2e-custody-fees-1-1798104469973"],
+      "payload": {
+        "approver": "GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H",
+        "milestoneIndices": [0]
+      }
+    },
+    {
+      "kind": "tw_release",
+      "actor": null,
+      "ledgerSeq": "6416168",
+      "txHash": "b8c833564311033bfab0ec5d68f4e5579569f197645f5fccc3946f8994432d3d",
+      "ledgerClosedAt": "2026-12-24T09:28:19.000Z",
+      "topics": ["tw_release", "e2e-custody-fees-1-1798104469973"],
+      "payload": {
+        "amount": "1.2340206",
+        "receiver": "GB7734Z3XAJUTYYNOIFF32LFLZIOCDL4D53XSVFZGH7NTKHW3VK4RT4A",
+        "netAmount": "12179784",
+        "platformFee": "1234.02",
+        "releaseSigner": "GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H",
+        "trustlessWorkFee": "37020"
+      }
+    },
+    {
+      "kind": "tw_withdraw",
+      "actor": null,
+      "ledgerSeq": "6416170",
+      "txHash": "3633eba850d326faae368be0efb309ac0e9acd31932f940187a360b230702b61",
+      "ledgerClosedAt": "2026-12-24T09:28:29.000Z",
+      "topics": ["tw_withdraw", "e2e-custody-fees-1-1798104469973"],
+      "payload": {
+        "platformFee": "500",
+        "distributions": [
+          {
+            "amount": "0.4935061",
+            "address": "GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H"
+          }
+        ],
+        "disputeResolver": "GDJSTKZQHENQ3NIR74KKZ666WVHRZXG2XFANKAWUL3VGRFTEEJ6PYGPJ",
+        "trustlessWorkFee": "15000"
+      }
+    }
+  ],
+  "eventsHasMore": false,
+  "deposits": [
+    {
+      "fromAddress": "GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H",
+      "assetInfo": {
+        "name": "USDC",
+        "address": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+        "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+        "decimals": 7,
+        "resolved": true
+      },
+      "amount": "1.7340267",
+      "txHash": "95751e2e7bb8d7bee06d3c808a705edbdb4efbcf6dffd214aa899efb572c8957",
+      "ledgerSeq": "6416166",
+      "ledgerClosedAt": "2026-12-24T09:28:09.000Z"
+    }
+  ],
+  "depositsHasMore": false,
+  "depositsTotal": 1
+}

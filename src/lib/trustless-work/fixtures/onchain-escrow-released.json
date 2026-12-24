@@ -1,0 +1,54 @@
+{
+  "type": "single-release",
+  "contractId": "CDSLTSYKNNIKMX67VZNAVRLTRBCTTJ5NP6KHPLKPNCRPTKK2RCSVPDM3",
+  "contractBaseId": "CD4UZWN7MRMW7B6C74F6ES4YMKTZGGN6UBRSDCA5QKNQSRZYS6EPTZEQ",
+  "engagementId": "e2e-custody-fees-1-1798104469973",
+  "title": "e2e-custody-fees escrow 1",
+  "description": "1.2340206 USDC, protocol fee 0.3 %, platform fee 1 %",
+  "amount": 1.2340206,
+  "balance": 0,
+  "platformFee": 1,
+  "receiverMemo": 0,
+  "trustline": {
+    "address": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "symbol": "USDC"
+  },
+  "roles": {
+    "approvers": ["GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H"],
+    "serviceProviders": [
+      "GB7734Z3XAJUTYYNOIFF32LFLZIOCDL4D53XSVFZGH7NTKHW3VK4RT4A"
+    ],
+    "platform": "GB7TQW4FBSNVZIWYW5M7DP5Z6JTFTXX7GOWNUGM6JJQ7YX5M2O2GNXEU",
+    "releaseSigners": [
+      "GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H"
+    ],
+    "disputeResolvers": [
+      "GDG52IC4YKER5XGQDVGIS6TLVBNHG2DNEI2RJGOQQOFX2ES7MLWV23KA",
+      "GDJSTKZQHENQ3NIR74KKZ666WVHRZXG2XFANKAWUL3VGRFTEEJ6PYGPJ"
+    ],
+    "receiver": "GB7734Z3XAJUTYYNOIFF32LFLZIOCDL4D53XSVFZGH7NTKHW3VK4RT4A",
+    "admin": "GB523Q5UNYQ2W7YQ5BEQHWM25HQX4JZB5GQNPPWO7FRIWRGDPSW6XC2A",
+    "observers": []
+  },
+  "milestones": [
+    {
+      "description": "Buyer pays seller off-chain",
+      "status": "pending",
+      "evidence": "",
+      "approvals": {
+        "target": 1,
+        "approvalCount": 1,
+        "approvedBy": [
+          "GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H"
+        ]
+      }
+    }
+  ],
+  "dispute": {
+    "isDisputed": false,
+    "reason": "",
+    "resolved": false
+  },
+  "released": true
+}
