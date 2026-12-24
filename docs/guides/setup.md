@@ -179,8 +179,8 @@ decisions are open (`OD-T13` key custody, `OD-T17` network fees).
 The catalog is one file, [`src/domain/payment-method.ts`](../../src/domain/payment-method.ts). The form, the API and the lists
 read it: nothing else changes.
 
-1. Add the method to `PAYMENT_METHODS`: a code, a name, its currencies and its fields. Each field has a label, how to clean
-   what people paste, and what makes it invalid.
+1. Add the method to `PAYMENT_METHODS`: a code, a name, its currencies and its fields. Each field has a label, a valid example for
+   its placeholder, how to clean what people paste, and what makes it invalid.
 2. Set `identifiedBy` to the field that people recognize the account by. Lists show it masked.
 3. For a new currency, add it to `FIAT_CURRENCIES` too.
 4. Add its valid and invalid examples to `payment-method.test.ts`.

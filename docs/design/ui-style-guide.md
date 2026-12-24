@@ -123,6 +123,9 @@ Rule: **one single primary button per view.**
 - Comfortable minimum height: **3.375 rem**.
 - `field` background; on focus it becomes `raised`.
 - Visible focus with a soft accent ring (`ring-primary/30`) or a 1 px accent outline.
+- **Every input and textarea has a `placeholder`:** an example of the value (`e.g. My savings account`, `0.00`) or what
+  leaving it empty means (`Any amount`). It never replaces the label or the hint, and never carries a rule the person needs
+  while typing.
 
 ### 5.3 Choice options
 
@@ -243,6 +246,8 @@ These piece types apply to graphic and marketing pieces. Product screens inside 
 - The content is at most `max-w-6xl` wide and starts with one `headline`.
 
 ---
+- Moving between sections moves neither the navigation nor the title: the scrollbar space is always reserved, and a button
+  next to a title does not make its row taller.
 
 ## 7. States and interaction
 
