@@ -237,10 +237,12 @@ model OfferPaymentMethod {
 
 /// Conditions are frozen at creation (BR-07); only the operational block changes.
 model Order {
-  id       String @id @default(uuid(7)) @db.Uuid
-  offerId  String @db.Uuid
-  buyerId  String @db.Uuid
-  sellerId String @db.Uuid
+  id             String @id @default(uuid(7)) @db.Uuid
+  offerId        String @db.Uuid
+  buyerId        String @db.Uuid
+  sellerId       String @db.Uuid
+  /// Made by the browser: a repeated request does not create two orders.
+  idempotencyKey String @unique @db.Uuid
 
   // Frozen conditions
   buyerAddress             String  @db.VarChar(56)

@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import { type DecimalAmount, isDecimalAmount } from "@/types"
 
 import {
+  calculateAssetAmount,
+  fiatLimits,
   ASSET_DECIMALS,
   calculateFiatAmount,
   calculateSettlement,
@@ -153,5 +155,36 @@ describe("compareAmounts", () => {
     ["9999999999999.0000001", "9999999999999.0000002", -1],
   ])("compares %s with %s", (a, b, result) => {
     expect(compareAmounts(amount(a), amount(b))).toBe(result)
+  })
+})
+
+describe("fiat to asset", () => {
+  const value = (text: string) => text as DecimalAmount
+
+  it("rounds down, and gives back the same fiat", () => {
+    const bought = calculateAssetAmount(value("10"), value("0.92"))
+
+    expect(bought).toBe("10.8695652")
+    expect(calculateFiatAmount(bought, value("0.92"))).toBe("10.00")
+  })
+
+  it("keeps the limits inside the offer", () => {
+    const [min, max, price] = [value("10"), value("50.01"), value("0.3333")]
+    const limits = fiatLimits(min, max, price)
+
+    expect(limits).toEqual({ min: "3.34", max: "16.66" })
+    expect(
+      compareAmounts(calculateAssetAmount(limits.min, price), min)
+    ).toBeGreaterThanOrEqual(0)
+    expect(
+      compareAmounts(calculateAssetAmount(limits.max, price), max)
+    ).toBeLessThanOrEqual(0)
+  })
+
+  it("keeps exact limits", () => {
+    expect(fiatLimits(value("10"), value("50"), value("0.92"))).toEqual({
+      min: "9.20",
+      max: "46.00",
+    })
   })
 })

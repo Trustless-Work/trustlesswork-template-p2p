@@ -57,3 +57,34 @@ describe("src/domain import rule", () => {
     }
   )
 })
+
+describe("order writer rule (BR-16)", () => {
+  const WRITES = [
+    'export const run = (tx) => tx.order.update({ data: { state: "COMPLETED" } })',
+    "export const run = (db) => db.order.updateMany({})",
+    "export const run = (db) => db.order.create({})",
+    "export const run = (db) => db.orderTransition.create({})",
+    "export const run = (db) => db.offer.update({ data: { orders: { update: {} } } })",
+    'export const run = (db) => db.$executeRaw`UPDATE "Order" SET "state" = 1`',
+  ]
+
+  it.each(WRITES)("rejects %s", async (code) => {
+    expect(await lintRules(code, "src/server/example.ts")).toContain(
+      "no-restricted-syntax"
+    )
+  })
+
+  it("allows its only writer, and reads anywhere", async () => {
+    for (const code of WRITES) {
+      expect(await lintRules(code, "src/server/order-transitions.ts")).toEqual(
+        []
+      )
+    }
+    expect(
+      await lintRules(
+        "export const run = (db) => db.order.findMany({ include: { transitions: true } })",
+        "src/server/example.ts"
+      )
+    ).toEqual([])
+  })
+})

@@ -1,0 +1,214 @@
+import "server-only"
+
+import type { Actor, OrderState } from "@/domain/order"
+import {
+  checkTransition,
+  deadlineOnEntering,
+  escrowStepOf,
+  isFinalState,
+  type OrderAction,
+  type OrderActor,
+  type TransitionProblem,
+} from "@/domain/order-state-machine"
+import type { Order, Prisma } from "@/generated/prisma/client"
+import { ApiError } from "@/lib/api/api-error"
+import { db } from "@/lib/db"
+import { actorRoleOf } from "@/lib/db/actor-role"
+
+/** Everything an order has from the first moment, without what this file decides. */
+type OrderConditions = Omit<
+  Prisma.OrderUncheckedCreateInput,
+  | "id"
+  | "state"
+  | "version"
+  | "settlementIntent"
+  | "settlementIntentAt"
+  | "depositDeadlineAt"
+  | "paymentDeadlineAt"
+  | "confirmationDeadlineAt"
+  | "closedAt"
+  | "createdAt"
+  | "updatedAt"
+>
+
+interface OrderOpening {
+  readonly role: Extract<Actor, "buyer" | "seller">
+  readonly userId: string
+  readonly requestId: string
+}
+
+export interface OrderMove {
+  readonly orderId: string
+  readonly action: OrderAction
+  /** Who started it, also when the platform confirms it later. */
+  readonly actor: OrderActor
+  readonly requestId: string
+  /** The confirmed transaction that proves it, when the action has an on-chain step. */
+  readonly escrowTransactionId?: string
+}
+
+interface MovedOrder {
+  readonly state: OrderState
+  /** False when this escrow transaction had already moved the order. */
+  readonly isNew: boolean
+}
+
+const PROBLEMS: Readonly<
+  Record<TransitionProblem, { readonly status: number; readonly text: string }>
+> = {
+  TRANSITION_NOT_ALLOWED: {
+    status: 409,
+    text: "The order does not allow this in its state",
+  },
+  ACTOR_NOT_ALLOWED: { status: 403, text: "This person cannot do this" },
+  SETTLEMENT_PENDING: { status: 409, text: "The order is being cancelled" },
+  DEADLINE_PASSED: { status: 409, text: "The time for this is over" },
+  DEADLINE_NOT_REACHED: { status: 409, text: "There is still time" },
+  DECLARATION_MISSING: {
+    status: 409,
+    text: "The buyer must declare that no money was sent",
+  },
+}
+
+/** Creates the order with its first history entry, in the transaction that takes the liquidity. */
+export async function insertOrder(
+  tx: Prisma.TransactionClient,
+  conditions: OrderConditions,
+  { role, userId, requestId }: OrderOpening
+): Promise<Order> {
+  const now = new Date()
+  const { depositDeadlineAt } = deadlineOnEntering(
+    "CREATED",
+    now,
+    conditions.paymentWindowMinutes
+  )
+  if (!depositDeadlineAt) throw new Error("A new order needs a deadline")
+
+  const order = await tx.order.create({
+    data: { ...conditions, createdAt: now, depositDeadlineAt },
+  })
+  await tx.orderTransition.create({
+    data: {
+      orderId: order.id,
+      sequence: order.version,
+      toState: order.state,
+      actorRole: actorRoleOf(role),
+      actorId: userId,
+      reason: "OFFER_ACCEPTED",
+      requestId,
+    },
+  })
+  return order
+}
+
+async function findMoved(
+  client: Prisma.TransactionClient,
+  { orderId, escrowTransactionId }: OrderMove
+): Promise<MovedOrder | null> {
+  if (escrowTransactionId === undefined) return null
+
+  const entry = await client.orderTransition.findFirst({
+    where: { orderId, escrowTransactionId },
+    select: { order: { select: { state: true } } },
+  })
+  return entry && { state: entry.order.state, isNew: false }
+}
+
+async function move(
+  tx: Prisma.TransactionClient,
+  request: OrderMove
+): Promise<MovedOrder | null> {
+  const { orderId: id, action, actor, requestId, escrowTransactionId } = request
+  const moved = await findMoved(tx, request)
+  if (moved) return moved
+
+  const order = await tx.order.findUnique({
+    where: { id },
+    include: { cancellationDeclaration: { select: { id: true } } },
+  })
+  if (!order) {
+    throw new ApiError(404, "ORDER_NOT_FOUND", "This order does not exist")
+  }
+
+  const { step, isRequired } = escrowStepOf(action, order.state)
+  const proof =
+    escrowTransactionId === undefined
+      ? null
+      : await tx.escrowTransaction.findFirst({
+          where: {
+            id: escrowTransactionId,
+            orderId: id,
+            action: step,
+            status: "CONFIRMED",
+          },
+        })
+  const now = new Date()
+  const result = checkTransition(order, {
+    action,
+    actor,
+    // What was sent in time counts, even if the network confirms it later.
+    at: proof?.submittedAt ?? now,
+    hasDeclaration: order.cancellationDeclaration !== null,
+  })
+  if ("problem" in result) {
+    const { status, text } = PROBLEMS[result.problem]
+    throw new ApiError(status, result.problem, text)
+  }
+  if (!proof && (isRequired || escrowTransactionId !== undefined)) {
+    // BR-01: never on the word of whoever calls.
+    throw new Error(`${action} needs its confirmed escrow transaction`)
+  }
+
+  const { to } = result
+  const version = order.version + 1
+  const { count } = await tx.order.updateMany({
+    where: { id, version: order.version },
+    data: {
+      state: to,
+      version,
+      ...deadlineOnEntering(to, now, order.paymentWindowMinutes),
+      ...(isFinalState(to) && { closedAt: now }),
+    },
+  })
+  if (count === 0) return null
+
+  await tx.orderTransition.create({
+    data: {
+      orderId: id,
+      sequence: version,
+      fromState: order.state,
+      toState: to,
+      actorRole: actorRoleOf(actor.role),
+      actorId: actor.role === "platform" ? null : actor.userId,
+      reason: action,
+      escrowTransactionId,
+      requestId,
+    },
+  })
+  if (to === "CANCELLED") {
+    await tx.offer.update({
+      where: { id: order.offerId },
+      data: { availableAmount: { increment: order.assetAmount } },
+    })
+  }
+  return { state: to, isNew: true }
+}
+
+/**
+ * The only way to change the state of an order (BR-16). State, version, deadlines, history and
+ * returned liquidity change together or not at all. The caller has already checked the session and,
+ * for the arbiter, that they are the arbiter.
+ */
+export async function moveOrder(request: OrderMove): Promise<MovedOrder> {
+  const result =
+    (await db.$transaction((tx) => move(tx, request))) ??
+    // Somebody was faster: it can be this same confirmation, from another source.
+    (await findMoved(db, request))
+  if (result) return result
+
+  throw new ApiError(
+    409,
+    "ORDER_CHANGED",
+    "The order changed meanwhile. Look at it again"
+  )
+}
