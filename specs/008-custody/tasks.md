@@ -14,16 +14,16 @@ No dependency. Files: `package.json`, `pnpm-lock.yaml`, `src/lib/trustless-work/
 `src/lib/env/server-env-schema.ts` (two keys), `src/lib/env/server.ts`, `eslint.config.mjs`, `docs/platforms/trustless-work.md`,
 `docs/engineering/escrow-integration.md`.
 
-- [ ] T001 Install `@trustless-work/escrow-js@1.0.0-beta.4` exactly; add optional `TRUSTLESS_WORK_API_URL` (default beta host) and `TRUSTLESS_WORK_API_KEY` to the server env (FR-001, FR-005)
-- [ ] T002 [P] `amounts.ts`: decimal string ↔ API number, `toFixed(7)`, refuse ≥ 10^8 or non-finite, with tests (FR-004)
-- [ ] T003 [P] `schemas.ts`: Zod for build, deploy build, send-transaction (three shapes), read-model detail, deposits page, on-chain escrow, balances, Problem Details; fixtures from the live answers of research §1 (FR-002)
-- [ ] T004 `errors.ts`: `EscrowServiceError` kinds (`rejected`, `rate_limited`, `timeout`, `unavailable`, `unexpected`), `code`, `traceId`, user message by `code` (FR-003)
-- [ ] T005 `client.ts` (`server-only`): the functions of plan §Adapter, `timeoutMs` 15 s, REST `fetch` for single-release approve-and-release and the three reads the SDK lacks (FR-001, FR-005)
-- [ ] T006 Tests with recorded answers for success, 4xx, 429, timeout and an unexpected shape, for a build, a submit and a read (Done when 1)
-- [ ] T007 Test that importing the adapter where `server-only` rejects fails, as `src/lib/db/index.test.ts`; ESLint `no-restricted-imports` of `@cavos/kit` escrow exports, with a test (FR-006, Done when 2)
-- [ ] T008 **Testnet fee measurements (G-11, TW-FEE-5)**: script `../reports/custody-adapter/harness/fee-spike.ts` of research §3 (throwaway seller, buyer, admin and arbiter keypairs with USDC from the DEX path of research §1, no faucet; the platform wallet and settlement resolver of T014, read from `.env` without printing); record balances and hashes; update TW-FEE-3, TW-FEE-5, G-11; if rounding differs, fix `src/domain/money.ts` with a test; if withdraw charges fees, report to the PM for the owner (FR-007, SC-006). Depends on T014. **Blocks closing the epic, not the other issues.**
-- [ ] T009 Update `docs/platforms/trustless-work.md` and `escrow-integration.md` §7, §9 with research §1 (pin, `approvals.target`, SAC trustline, numbers in on-chain reads, no default timeout, no hash lookup, Horizon) (FR-005)
-- [ ] T010 Gate (Done when 3)
+- [x] T001 Install `@trustless-work/escrow-js@1.0.0-beta.4` exactly; add optional `TRUSTLESS_WORK_API_URL` (default beta host) and `TRUSTLESS_WORK_API_KEY` to the server env (FR-001, FR-005)
+- [x] T002 [P] `amounts.ts`: decimal string ↔ API number, `toFixed(7)`, refuse ≥ 10^8 or non-finite, with tests (FR-004)
+- [x] T003 [P] `schemas.ts`: Zod for build, deploy build, send-transaction (three shapes), read-model detail, deposits page, on-chain escrow, balances, Problem Details; fixtures from the live answers of research §1 (FR-002)
+- [x] T004 `errors.ts`: `EscrowServiceError` kinds (`rejected`, `rate_limited`, `timeout`, `unavailable`, `unexpected`), `code`, `traceId`, user message by `code` (FR-003)
+- [x] T005 `client.ts` (`server-only`): the functions of plan §Adapter, `timeoutMs` 15 s, REST `fetch` for single-release approve-and-release and the three reads the SDK lacks (FR-001, FR-005)
+- [x] T006 Tests with recorded answers for success, 4xx, 429, timeout and an unexpected shape, for a build, a submit and a read (Done when 1)
+- [x] T007 Test that importing the adapter where `server-only` rejects fails, as `src/lib/db/index.test.ts`; ESLint `no-restricted-imports` of `@cavos/kit` escrow exports, with a test (FR-006, Done when 2)
+- [x] T008 **Testnet fee measurements (G-11, TW-FEE-5)**: script `../reports/custody-adapter/harness/fee-spike.ts` of research §3 (throwaway seller, buyer, admin and arbiter keypairs with USDC from the DEX path of research §1, no faucet; the platform wallet and settlement resolver of T014, read from `.env` without printing); record balances and hashes; update TW-FEE-3, TW-FEE-5, G-11; if rounding differs, fix `src/domain/money.ts` with a test; if withdraw charges fees, report to the PM for the owner (FR-007, SC-006). Depends on T014. **Blocks closing the epic, not the other issues.**
+- [x] T009 Update `docs/platforms/trustless-work.md` and `escrow-integration.md` §7, §9 with research §1 (pin, `approvals.target`, SAC trustline, numbers in on-chain reads, no default timeout, no hash lookup, Horizon) (FR-005)
+- [x] T010 Gate (Done when 3)
 
 ## #47 Create the platform wallets
 

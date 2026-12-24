@@ -1,74 +1,55 @@
 {
-  "txHash": "3389e9f0f1a65f19736cacf544c2e825313e8447f569233bb8db39aa607c8889",
-  "ledger": 6407079,
-  "contractId": "CA2UD6HGKUUT63EDZKRPBBUR4D2QPUXTLUSMEMCHVY4DU5ZGBXAQJUAT",
+  "txHash": "7cc570a1b6d7b23e9770b3b1165a238eaae614c440e2b4e31dff8f607a45370d",
+  "ledger": 6416164,
+  "contractId": "CDSLTSYKNNIKMX67VZNAVRLTRBCTTJ5NP6KHPLKPNCRPTKK2RCSVPDM3",
   "escrow": {
-    "network": "testnet",
-    "contractId": "CA2UD6HGKUUT63EDZKRPBBUR4D2QPUXTLUSMEMCHVY4DU5ZGBXAQJUAT",
-    "type": "single-release",
-    "contractVersion": "v2",
-    "apiVersion": null,
-    "status": "active",
-    "anomalies": [],
-    "amount": "1",
-    "balance": "1",
-    "asset": {
-      "name": "USDC",
-      "address": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
-      "decimals": 7,
-      "resolved": true
-    },
-    "lastLedgerSeq": "6407085",
-    "createdAt": "2026-12-23T20:50:55.184Z",
-    "updatedAt": "2026-12-23T20:51:25.939Z",
-    "firstLedgerClosedAt": "2026-12-23T20:50:53.000Z",
-    "lastLedgerClosedAt": "2026-12-23T20:51:23.000Z",
-    "snapshot": {
-      "title": "e2e-identity spike",
-      "description": "Spike F-01",
-      "engagementId": "e2e-identity-1798059039897",
-      "roles": {
-        "admin": "GBJXYNFTFSFD2GFKQ6HEHINKBUND4LAQ5J4P4AADSOC47DN7DU55OIVP",
-        "platform": "GDJNNT6DCIETEKWEXUNEUYTJXA4UQCB672PIPAUPURIY7Z73I3TV3SDT",
-        "receiver": "GA6NTRUOMSO5LKSU7WCS3QM6VJ6NMXWO64F6WRZV56RPPV6KWJ5HLYJB",
-        "approvers": [
-          "GAISZS57X2XZCIVCHUPDUN6SVX4CDLYH2Y5CBHLEM42T4RT46Y2FGZJJ"
-        ],
-        "observers": [],
-        "releaseSigners": [
-          "GAISZS57X2XZCIVCHUPDUN6SVX4CDLYH2Y5CBHLEM42T4RT46Y2FGZJJ"
-        ],
-        "disputeResolvers": [
-          "GBCCFS4H55BV52M5TAYHB5DZ2HIRKW6J4JRMFXLCHH2JRE6NMCOKTLAP"
-        ],
-        "serviceProviders": [
-          "GA6NTRUOMSO5LKSU7WCS3QM6VJ6NMXWO64F6WRZV56RPPV6KWJ5HLYJB"
-        ]
-      },
-      "trustline": {
-        "address": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
-      },
-      "amount": "1",
-      "platformFee": "1",
-      "milestones": [
-        {
-          "status": "pending",
-          "evidence": "",
-          "approvals": {
-            "target": 1,
-            "approvedBy": [],
-            "approvalCount": 0
-          },
-          "description": "Payment confirmed"
-        }
+    "contractBaseId": "CD4UZWN7MRMW7B6C74F6ES4YMKTZGGN6UBRSDCA5QKNQSRZYS6EPTZEQ",
+    "signer": "GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H",
+    "engagementId": "e2e-custody-fees-1-1798104469973",
+    "title": "e2e-custody-fees escrow 1",
+    "description": "1.2340206 USDC, protocol fee 0.3 %, platform fee 1 %",
+    "amount": 1.2340206,
+    "balance": 0,
+    "platformFee": 1,
+    "roles": {
+      "approvers": ["GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H"],
+      "serviceProviders": [
+        "GB7734Z3XAJUTYYNOIFF32LFLZIOCDL4D53XSVFZGH7NTKHW3VK4RT4A"
       ],
-      "dispute": {
-        "reason": "",
-        "resolved": false,
-        "isDisputed": false
-      },
-      "released": false
+      "platform": "GB7TQW4FBSNVZIWYW5M7DP5Z6JTFTXX7GOWNUGM6JJQ7YX5M2O2GNXEU",
+      "releaseSigners": [
+        "GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H"
+      ],
+      "disputeResolvers": [
+        "GDG52IC4YKER5XGQDVGIS6TLVBNHG2DNEI2RJGOQQOFX2ES7MLWV23KA",
+        "GDJSTKZQHENQ3NIR74KKZ666WVHRZXG2XFANKAWUL3VGRFTEEJ6PYGPJ"
+      ],
+      "receiver": "GB7734Z3XAJUTYYNOIFF32LFLZIOCDL4D53XSVFZGH7NTKHW3VK4RT4A",
+      "admin": "GB523Q5UNYQ2W7YQ5BEQHWM25HQX4JZB5GQNPPWO7FRIWRGDPSW6XC2A",
+      "observers": []
+    },
+    "milestones": [
+      {
+        "description": "Buyer pays seller off-chain",
+        "status": "pending",
+        "evidence": "",
+        "approvals": {
+          "target": 1,
+          "approvalCount": 0,
+          "approvedBy": []
+        }
+      }
+    ],
+    "dispute": {
+      "isDisputed": false,
+      "reason": "",
+      "resolved": false
+    },
+    "released": false,
+    "type": "single-release",
+    "trustline": {
+      "address": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "symbol": "USDC"
     }
   }
 }

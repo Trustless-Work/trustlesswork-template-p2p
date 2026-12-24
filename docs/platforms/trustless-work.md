@@ -39,7 +39,7 @@ Primary sources: [Developer guide](https://docs.trustlesswork.com/trustless-work
 | TW-API-4 | Optional attribution headers: `X-TW-Platform: <platformId>` (numeric string) and `X-TW-Subject: <subjectId>` (end-user subject of that platform). Reads can filter by both. |
 | TW-API-5 | Errors are RFC 9457 Problem Details: `type`, `title`, `status`, `code`, `detail`, `instance`, `traceId`, optional `extensions`. **Branch on `code`** (stable), never on `detail`. Keep `traceId` for support. |
 | TW-API-6 | Read-model amounts are **decimal strings** in token units (`"250.5"`). **On-chain reads** (on-chain escrow, `escrow-balances`) send **JSON numbers** (`"balance": 1`). Write payloads take **numbers** in token units (`250.5`). |
-| TW-API-7 | `platformFee` is a **percent** in the API (`1` = 1 %) and **basis points** on-chain. |
+| TW-API-7 | `platformFee` is a **percent** in the API (`1` = 1 %) and **basis points** on-chain. **The deploy endpoint accepts only whole percents**: `1.5` answers `400 BAD_REQUEST` "platformFee must be an integer number" (testnet, 2026-12-24). |
 | TW-API-8 | Lists use keyset pagination: `{ data, hasMore, nextCursor }`, `limit` 1–200 (default 50), opaque `cursor`. |
 | TW-API-9 | Rate limiting surfaces as `429 TOO_MANY_REQUESTS`, "transport-level": the request was not processed. v2 publishes **no numeric limit** (the 50 req/60 s figure is v1 only) and documents **no `Retry-After` header** ("back off and retry after a delay", checked 2026-12-24). |
 
@@ -80,7 +80,7 @@ An escrow's `roles` object. Lists hold **up to 5 addresses, no duplicates**.
 | --- | --- |
 | TW-TX-1 | Sign the XDR **exactly as returned**: `txHash` matches the executed transaction only then. Re-preparing (re-simulating) it changes the hash. |
 | TW-TX-2 | `deploy` returns the future `contractId` **upfront** (the service generates the salt). It is stable even if the wallet re-prepares the transaction; use it for correlation. |
-| TW-TX-3 | `send-transaction` has three mutually exclusive responses (the docs give no example bodies). Branch on `code` when present, else on `contractId`: plain call → `{ txHash, ledger, code: "STELLAR_TX_SUBMITTED", message }` · deploy success → `{ txHash, ledger, contractId, escrow }` · deploy with lagging indexer → `{ txHash, ledger, code: "STELLAR_TX_SUBMITTED_INDEXER_LAGGING", message }` (the transaction **is** on the ledger; poll reads). |
+| TW-TX-3 | `send-transaction` has three mutually exclusive responses (the docs give no example bodies; seen on testnet 2026-12-24: the deploy answer's `escrow` is the **on-chain** shape, with `contractBaseId`, `signer` and number amounts, and plain calls carry a human `message` such as "The escrow has been funded."). Branch on `code` when present, else on `contractId`: plain call → `{ txHash, ledger, code: "STELLAR_TX_SUBMITTED", message }` · deploy success → `{ txHash, ledger, contractId, escrow }` · deploy with lagging indexer → `{ txHash, ledger, code: "STELLAR_TX_SUBMITTED_INDEXER_LAGGING", message }` (the transaction **is** on the ledger; poll reads). |
 | TW-TX-4 | A rejected build (business rule or contract precondition found by simulation) returns `4xx` with the on-chain error in `code`; nothing is charged beyond the failed simulation. |
 | TW-TX-5 | Archived contract state returns `409 STELLAR_STATE_ARCHIVED` with a `restoreXdr`: sign and submit the restore **alone**, then retry. |
 | TW-TX-6 | **Fee-bump envelopes are rejected** by `send-transaction` (`422 STELLAR_TX_FEE_BUMP_REJECTED`): submit the inner transaction as built. The signer is the source account and pays the network fee in XLM (`STELLAR_TX_INSUFFICIENT_BALANCE`, `STELLAR_TX_NO_SOURCE_ACCOUNT`). |
@@ -231,9 +231,9 @@ Source: [Getting started](https://docs.trustlesswork.com/trustless-work/v2-en/es
 | --- | --- |
 | TW-FEE-1 | Trustless Work protocol fee: **0.3 %**. |
 | TW-FEE-2 | `platformFee`: optional percent set at deploy, paid to `roles.platform`. |
-| TW-FEE-3 | Both fees are deducted **on-chain on release and on dispute resolution**. Behavior on `withdraw-remaining-funds` is undocumented. |
+| TW-FEE-3 | Both fees are deducted **on-chain on release, on dispute resolution and on `withdraw-remaining-funds`**. The last one is undocumented and was measured on testnet (2026-12-24, `specs/008-custody/research.md` §3): withdrawing 0.5000061 USDC to one address paid 0.0015000 protocol fee and 0.0050000 platform fee, and the address got 0.4935061. The protocol fee goes to `GDDL743M3SOW6GN4HOAKU5ACA7QN36ERFBXNHY5BS7HOR2DPOSGMRCYF` on testnet; the platform fee to `roles.platform`. |
 | TW-FEE-4 | Ceiling: the API rejects platform + protocol fee > 100 % (`PLATFORM_FEE_TOO_HIGH`); the contract rejects `platformFee` > 99 % (`ESCROW_PLATFORM_FEE_TOO_HIGH`). |
-| TW-FEE-5 | The contract calculates each fee as `amount × basis points / 10000` in integer units, rounded **down** separately, and the receiver gets the remainder. Read on 2026-12-23 in the public **v1** source (`Trustless-Work-Smart-Escrow`, `modules/fee/calculator.rs`). The v2 docs give the same formula without rounding and the v2 source was not found: **verify with a real release in F-04**. |
+| TW-FEE-5 | The contract calculates each fee as `amount × basis points / 10000` in integer units (7 decimals), rounded **down** separately, and the receiver gets the remainder. First read in the public **v1** source; **verified on v2 testnet on 2026-12-24** with amounts whose fee fractions tell down, up and half-up apart for both fees (research §3): for example 1.2340206 USDC gave protocol 0.0037020 (exact 0.00370206**18**), platform 0.0123402 (exact 0.0123402**06**) and receiver 1.2179784. `src/domain/money.ts` matches every measured case. |
 
 ## 10. Errors to handle
 

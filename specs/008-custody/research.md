@@ -79,3 +79,34 @@ balance before and after, by Horizon. It runs with the platform wallet and settl
   them on money that is not principal: an owner question (BR-02).
 
 Testnet USDC for the throwaway seller: friendbot XLM, a trustline and a `pathPaymentStrictSend` XLM → USDC on the testnet DEX (§1). The Circle faucet only if the path is gone.
+
+### Results (2026-12-24, testnet)
+
+Script `../reports/custody-fees/harness/fee-spike.ts`, through the app's adapter (`createTrustlessWorkAdapter`) for deploy,
+fund, approve-and-release, send and reads; `withdraw-remaining-funds` through the SDK with the same configuration (the adapter
+has no withdraw). Throwaway seller `GDZSKLQB…V576H` and buyer `GB7734Z3…RT4A`; platform wallet `GB7TQW4F…GNXEU` and settlement
+resolver `GDJSTKZQ…YGPJ` from `.env` (#47); arbiter and admin as addresses only. Platform fee **1 %**: the API refused `1.5`
+("platformFee must be an integer number", TW-API-7). The amounts of the plan (1.0000001) give whole fees and cannot tell rounding
+rules apart; these do, for both fees (fee fraction above and below one half for each):
+
+| Step | Hash | Protocol fee (exact) | Platform fee (exact) | To the receiver |
+| --- | --- | --- | --- | --- |
+| Escrow 1 `CDSLTSYK…VPDM3`: deploy 1.2340206 | `7cc570a1…370d` | — | — | — |
+| fund 1.7340267 (0.5000061 excess) | `95751e2e…8957` | — | — | escrow 1.7340267 |
+| approve-and-release (single-release REST) | `b8c83356…2d3d` | 0.0037020 (0.0037020618) | 0.0123402 (0.012340206) | buyer 1.2179784; escrow left 0.5000061 |
+| withdraw-remaining-funds 0.5000061 → seller (resolver) | `3633eba8…2b61` | 0.0015000 (0.0015000183) | 0.0050000 (0.005000061) | seller 0.4935061; escrow 0 |
+| Escrow 2 `CCCKFVGB…ZLPF`: deploy 2.3450061 | `518b9d11…b309` | — | — | — |
+| fund 2.3450061 | `3870f8bb…167b` | — | — | escrow 2.3450061 |
+| approve-and-release | `7bf79d18…06bc` | 0.0070350 (0.0070350183) | 0.0234500 (0.023450061) | buyer 2.3145211; escrow 0 |
+
+Network fees in XLM, paid by the signer, apart from escrow fees: deploy 0.0181448, fund 0.0122908, approve-and-release 0.0021262,
+withdraw 0.0017787 (settlement resolver).
+
+- **TW-FEE-5**: every fee is rounded **down** on its own and the receiver gets the remainder, as `calculateSettlement`; up and
+  half-up are refuted for both fees. `src/domain/money.ts` unchanged.
+- **G-11 / TW-FEE-3**: `withdraw-remaining-funds` charges **both** fees, rounded down. Returning an excess to the seller (F-05
+  #71) costs the seller 0.3 % + the platform fee of the excess: an owner question (BR-02).
+- Single-release `approve-and-release-milestones` by REST works as documented: one transaction approved and released.
+- The platform wallet and settlement resolver of #47 work in real escrows (platform received fees; resolver signed withdraw).
+- Real build and send answers match the shapes of the adapter; the deploy send answer carries the **on-chain** escrow
+  (`contractBaseId`, `signer`, number amounts), not the read-model summary. Fixtures updated.

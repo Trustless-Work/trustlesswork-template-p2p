@@ -250,7 +250,7 @@ arrived in time, and after any webhook outage (TW-WH-7).
 | G-08 | v2 is testnet only and unaudited (TW-ENV-1). | Testnet USDC only. | `OD-T08` (resolved) |
 | G-09 | Server hot keys can freeze or redirect disputed funds (TW-ROLE-5). | §2 mitigations; mainnet custody pending. | `OD-T13` |
 | G-10 | SDK approve-and-release documented as multi-release only (TW-SDK-4). | REST fallback in the adapter (§9). | F-05 plan |
-| G-11 | Fee behavior on `withdraw-remaining-funds` undocumented (TW-FEE-3). | Verify on testnet before F-04 ships. | F-04 plan |
+| G-11 | `withdraw-remaining-funds` charges **both fees** (measured on testnet 2026-12-24, TW-FEE-3): returning an excess to the seller costs them 0.3 % + the platform fee of that excess, rounded down like a release. | Owner decision on the excess return of F-05 (#71) under BR-02 (the excess is not principal). | F-04 research §3, F-05 |
 | G-13 | Users have no XLM for network fees (TW-TX-6, CV-11). | Friendbot during onboarding on testnet; mainnet pending. | `OD-T16`, `OD-T17` |
 | G-14 | A user can sign and submit a role action directly on Stellar, outside the app (for example, a seller releasing before the payment notice). | Reconciliation compares chain and order. An effect the §5 table does not allow raises an integrity alert for the operator; the state is never forced. | F-13 |
 | G-15 | A buyer who accepts and cancels repeatedly makes the seller pay fees on each return (`OD-B12`). | Fees shown before the deposit. Review limits in the F-06 spec. | F-06 |
