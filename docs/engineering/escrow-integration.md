@@ -187,7 +187,8 @@ configured network with all `escrow.*` events (TW-WH-1).
    then hand it to the same confirmation step as §6.5. The event is only a signal, so late
    or unordered deliveries are harmless (TW-WH-6). Webhooks never bypass the domain.
 5. When a movement of funds is confirmed, record it in `MoneyMovement`
-   ([`data-model.md`](data-model.md) §3).
+   ([`data-model.md`](data-model.md) §3): payouts and fees from the Horizon effects of the
+   confirmed transaction, in the order's asset only; deposits from the Trustless Work trail.
 
 | Event | Effect |
 | --- | --- |
@@ -250,7 +251,7 @@ arrived in time, and after any webhook outage (TW-WH-7).
 | G-08 | v2 is testnet only and unaudited (TW-ENV-1). | Testnet USDC only. | `OD-T08` (resolved) |
 | G-09 | Server hot keys can freeze or redirect disputed funds (TW-ROLE-5). | §2 mitigations; mainnet custody pending. | `OD-T13` |
 | G-10 | SDK approve-and-release documented as multi-release only (TW-SDK-4). | REST fallback in the adapter (§9). | F-05 plan |
-| G-11 | `withdraw-remaining-funds` charges **both fees** (measured on testnet 2026-12-24, TW-FEE-3): returning an excess to the seller costs them 0.3 % + the platform fee of that excess, rounded down like a release. | The seller bears them and is told before depositing (BR-02 v1.3.0, `OD-B17`). | F-04 research §3, F-05 |
+| G-11 | `withdraw-remaining-funds` charges **both fees** (measured on testnet 2026-12-24, TW-FEE-3): returning an excess to the seller costs them 0.3 % + the platform fee of that excess, rounded down like a release. Both fees are recorded as `PROTOCOL_FEE` and `PLATFORM_FEE` rows of the withdraw (F-13 #57): without them the ledger is short by those fees. | The seller bears them and is told before depositing (BR-02 v1.3.0, `OD-B17`). | F-04 research §3, F-05 |
 | G-13 | Users have no XLM for network fees (TW-TX-6, CV-11). | Friendbot during onboarding on testnet; mainnet pending. | `OD-T16`, `OD-T17` |
 | G-14 | A user can sign and submit a role action directly on Stellar, outside the app (for example, a seller releasing before the payment notice). | Reconciliation compares chain and order. An effect the §5 table does not allow raises an integrity alert for the operator; the state is never forced. | F-13 |
 | G-15 | A buyer who accepts and cancels repeatedly makes the seller pay fees on each return (`OD-B12`). | Fees shown before the deposit. Review limits in the F-06 spec. | F-06 |

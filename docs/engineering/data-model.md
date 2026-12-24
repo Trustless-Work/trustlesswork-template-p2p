@@ -61,6 +61,27 @@ Every question about an order must be answerable from the database plus a `txHas
 | Who tried something forbidden? | `AuditLog` with `outcome = REJECTED` |
 | What did one request touch? | `requestId`, shared by `AuditLog`, `OrderTransition`, `EscrowTransaction` and server logs |
 
+**Where `MoneyMovement` rows come from (F-13 #57, `specs/010-webhooks/research.md` §3).** Only the order's asset
+counts; any other token is never a row.
+
+- **Payouts, returns, excess and fees**: Horizon effects of the confirmed transaction, written in the same DB transaction
+  that confirms an `APPROVE_AND_RELEASE`, `RESOLVE_DISPUTE` or `WITHDRAW_EXCESS`. Only `account_credited` effects whose
+  `asset_code` and `asset_issuer` are the order's, summed per recipient and checked to the stroop against
+  `calculateSettlement` (`src/domain/money-movements.ts`). Effects not readable yet leave the transaction open. A mismatch
+  still confirms the transaction (the network has spoken) and writes no row; it is logged `money.mismatch`, and the
+  `MONEY_MISMATCH` alert comes with #59. `DEPLOY` and `FUND` never read effects, so a Horizon outage cannot stop a
+  deposit.
+- **Deposits**: the Trustless Work deposits trail, only entries whose `assetInfo.contractId` is the order's asset contract,
+  from any sender, one row per escrow and `txHash` (entries summed). The verifying deposit's rows are written with the
+  `DEPOSIT_VERIFIED` move. That read stops once the seller is covered, so the last ledger read is left out when pages remain
+  (a transaction can continue on the next page, and `skipDuplicates` would keep a partial sum for good); a later full read
+  records it.
+- **Rows a stranger can cause never break a write.** `skipDuplicates` skips only unique-key conflicts, and any other
+  constraint failure fails the whole DB transaction (custody or confirmation). So no row is built with an amount of 0 (a
+  transfer of 0 is valid on Stellar), a sum beyond DECIMAL(20,7), an address that is no account or contract, or a close
+  time that is no date. Such deposit entries are left out. In a payout, a credit of 0 is ignored and any other such credit
+  is a mismatch (confirmed, no row).
+
 **Log rules.** Server logs are structured JSON with `requestId`, `orderId`, `contractId` and
 `txHash`. Never log secrets, cookies, signed or unsigned XDR, payment details, chat text or
 evidence content. `AuditLog.metadata` follows the same rule. `src/lib/redact.ts` enforces it, and

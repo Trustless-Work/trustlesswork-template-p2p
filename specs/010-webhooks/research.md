@@ -252,11 +252,6 @@ A release before the payment notice fails `checkTransition`, so it raises the al
 
 Tests (T041) prove each row, and that a stranger's deposit, a foreign token or a TTL extension never raises an alert.
 
-**Risk outside F-13, for #50.** #50 reads at most `MAX_DEPOSIT_PAGES` (10) of the deposits trail and answers "pending" when
-it is truncated. A stranger who sends more than 10 pages of dust before the seller deposits keeps the deposit "pending"
-forever, and blocks custody. F-13 only skips the money balance check while the trail is incomplete (never an alert). The
-limit belongs to #50.
-
 ## 8. Where the hold lives
 
 Options, given that the state table is closed:
