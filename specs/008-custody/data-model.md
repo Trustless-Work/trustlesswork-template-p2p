@@ -40,6 +40,7 @@ Nothing else is stored: no balance, role, milestone, deposit or flag (`OD-T19`).
 | A `SUBMITTED` transaction | `WAIT` (confirming), also after the deadline |
 | `CONFIRMED` `FUND` | `VERIFY` (re-run the checks), also after the deadline: it was sent in time |
 | Deadline passed, or settling | none |
+| No `Escrow`, a `CONFIRMED` `DEPLOY` | `WAIT`: its escrow is being recorded (read on-chain at each confirmation); never a second deploy |
 | No `Escrow` | `DEPLOY` (reuse a live `BUILT` deploy) |
 | `Escrow`, no `CONFIRMED` `FUND` | `FUND` (reuse a live `BUILT` fund) |
 

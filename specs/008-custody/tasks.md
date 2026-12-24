@@ -59,12 +59,12 @@ Depends on #46 (T005). T017–T018 can start at once. Files: `src/lib/stellar-tr
 Depends on #47 (T011) and #48 (T019, T022). Files: `src/domain/escrow-config.ts`, `src/domain/deposit.ts`,
 `src/server/deposit.ts`, `src/app/api/orders/[id]/deposit/route.ts`, `src/server/escrow-transactions.ts` (deploy effect) and tests.
 
-- [ ] T025 [P] `buildEscrowConfig` (pure) exactly escrow-integration §3, nothing personal; snapshot test of the payload; tests of the role invariants (TW-ROLE-1/2/3) (Done when 1, FR-018)
-- [ ] T026 [P] `nextDepositStep` (pure), tests for every row of data-model "Deposit steps" (FR-022)
-- [ ] T027 `GET/POST /api/orders/[id]/deposit`: seller only, `checkTransition(DEPOSIT_VERIFIED)` for actor and time, readiness (XLM ≥ `MINIMUM_XLM`, trustline, USDC ≥ amount), escrow settings present, build deploy or fund (fund only with a confirmed `Escrow`), `storeBuilt`; map `ESCROW_RECEIVER_TRUSTLINE_MISSING`; db tests incl. deposit after the deadline refused at build and at submit (Done when 3, FR-019, FR-020, FR-023)
-- [ ] T028 Deploy effect in `confirmEscrowTransaction`: on-chain read of the predicted `contractId`, create `Escrow` (reference only), link the `DEPLOY` row; db tests: lagging indexer, confirm twice, never two escrows (FR-021, FR-022)
-- [ ] T029 db test: fund built and rejected (left `BUILT`, then expired), later fund rebuilt on the same `Escrow` (Done when 2, FR-022)
-- [ ] T030 Gate (Done when 4)
+- [x] T025 [P] `buildEscrowConfig` (pure) exactly escrow-integration §3, nothing personal; snapshot test of the payload; tests of the role invariants (TW-ROLE-1/2/3) (Done when 1, FR-018)
+- [x] T026 [P] `nextDepositStep` (pure), tests for every row of data-model "Deposit steps" (FR-022)
+- [x] T027 `GET/POST /api/orders/[id]/deposit`: seller only, `checkTransition(DEPOSIT_VERIFIED)` for actor and time, readiness (XLM ≥ `MINIMUM_XLM`, trustline, USDC ≥ amount), escrow settings present, build deploy or fund (fund only with a confirmed `Escrow`), `storeBuilt`; map `ESCROW_RECEIVER_TRUSTLINE_MISSING`; db tests incl. deposit after the deadline refused at build and at submit (Done when 3, FR-019, FR-020, FR-023)
+- [x] T028 Deploy effect in `confirmEscrowTransaction`: on-chain read of the predicted `contractId`, create `Escrow` (reference only), link the `DEPLOY` row; db tests: lagging indexer, confirm twice, never two escrows (FR-021, FR-022)
+- [x] T029 db test: fund built and rejected (left `BUILT`, then expired), later fund rebuilt on the same `Escrow` (Done when 2, FR-022)
+- [x] T030 Gate (Done when 4)
 
 ## #50 Verify the deposit
 
