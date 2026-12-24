@@ -158,8 +158,11 @@ on-chain balances, see `platforms/trustless-work.md` §6), not only the read-mod
 - [ ] The escrow's `contractId` is the one returned by this order's `deploy`.
 - [ ] `anomalies` is empty; `type` is `single-release`; `contractVersion` is `v2`.
 - [ ] `snapshot.engagementId` equals the order id.
-- [ ] Roles, `amount`, `platformFee`, trustline asset and the single milestone
-      (`approvalsTarget` 1) equal §3 exactly.
+- [ ] Roles, `amount`, `platformFee`, trustline asset and the single milestone equal §3
+      exactly, read from the on-chain escrow: the trustline is the asset's SAC contract id
+      (Testnet USDC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`), not the
+      issuer, and the milestone's target is `approvals.target` 1 (reads have no
+      `approvalsTarget`). On-chain amounts arrive as numbers (TW-API-6).
 - [ ] Not disputed, not released.
 - [ ] On-chain balance ≥ order amount.
 - [ ] Deposits **from the seller wallet** add up to at least the order amount. Transfers from
@@ -205,16 +208,33 @@ arrived in time, and after any webhook outage (TW-WH-7).
 
 ## 9. Server adapter
 
-- One server-only module in `src/lib/trustless-work/` wraps `@trustless-work/escrow-js`
-  (`OD-T10`): one `TrustlessWorkClient` with `baseURL` and `apiKey` from `serverEnv`.
-  Features call it only from route handlers or server code, never from the browser.
+- One server-only module in `src/lib/trustless-work/` (`client.ts` imports `server-only`)
+  wraps `@trustless-work/escrow-js`, pinned to exactly `1.0.0-beta.4` (`OD-T10`,
+  TW-SDK-8): one `TrustlessWorkClient` with `baseURL` (`TRUSTLESS_WORK_API_URL`, beta by
+  default) and `apiKey` (`TRUSTLESS_WORK_API_KEY`) from `serverEnv.trustlessWork`, and a
+  **15 s timeout**, because the SDK has none (TW-SDK-2). Features call it only from route
+  handlers or server code, never from the browser.
 - The React SDK `@trustless-work/escrow` is **not used**: it puts the API key in the
-  browser (TW-SDK-7, `ENV.mdc`).
-- If the installed SDK lacks single-release `approveAndReleaseMilestones` (TW-SDK-4), the
-  adapter calls `POST /escrow/single-release/v2/approve-and-release-milestones` with the
-  same client configuration.
-- Errors are normalized with `toTrustlessWorkError()` and mapped by `code` to typed
-  domain errors; raw upstream bodies never reach the client (`BFF_SECURITY.mdc`).
+  browser (TW-SDK-7, `ENV.mdc`). Nor are the escrow helpers of `@cavos/kit`
+  (`TrustlessWorkEscrow`, `deployEscrow`, …): ESLint rejects their import.
+- The SDK lacks single-release `approveAndReleaseMilestones` (TW-SDK-4) and the on-chain
+  escrow, `escrow-balances` and deposits reads (TW-SDK-5): the adapter calls
+  `POST /escrow/single-release/v2/approve-and-release-milestones`,
+  `GET /escrow/single-release/v2/{contractId}`, `…/escrow-balances` and
+  `GET /escrows/{contractId}/deposits` with its own `fetch`, same base URL, key and timeout.
+- Every answer is checked with a Zod schema written from live answers (SDK types lag the
+  API); an unexpected shape fails safely. Amounts are converted only here: app decimal
+  strings to numbers for writes, on-chain numbers to strings with `toFixed(7)`, both
+  refused at or above 10^8.
+- Errors become `EscrowServiceError` with `kind` (`rejected`, `rate_limited`, `timeout`,
+  `unavailable`, `unexpected`), `status`, `code`, `traceId`, `retryAfterSeconds` and, for
+  `send-transaction`, `outcomeUnknown` (it may have reached the network: resolve by hash,
+  TW-TX-8). The SDK drops response headers, so the adapter reads non-2xx answers in its
+  own `fetch`. A message for people is chosen by `code`; raw upstream bodies never reach
+  the client (`BFF_SECURITY.mdc`).
+- Trustless Work cannot look a transaction up by hash (TW-TX-8): unknown outcomes are
+  resolved on Stellar RPC `getTransaction`, Horizon only outside its retention
+  (`specs/008-custody/research.md` §2).
 
 ## 10. Known risks
 
