@@ -234,7 +234,7 @@ and extending its TTL, which anyone can do. Who may sign `dispute` is checked li
 | Any action by the platform wallet, settlement resolver or admin not sent by the app | ours | Never | Alert **and hold** (`PLATFORM_KEY_OUTSIDE_APP`) |
 | `updated`, `milestones_managed` | admin (ours) | Never (BR-07) | Alert **and hold** (`ESCROW_CHANGED`), confirmed from the events read, not from the webhook alone |
 
-The hold scope applies the recommendation of §9 and is pending the owner. A hold means the escrow's money, roles or
+The hold scope is `OD-B19` (§9). A hold means the escrow's money, roles or
 configuration moved in a way the order cannot express. An effect that moves no money and changes no role raises the alert
 only. `MONEY_MISMATCH` (our record against the chain) is alert-only too.
 
@@ -268,7 +268,10 @@ Options, given that the state table is closed:
 3. No migration: the block is derived from the audit log. That puts a control decision on a log, and every guard would need
    one more query.
 
-## 9. Decisions for the owner (not assumed)
+## 9. Decisions of the owner
+
+**Answered on 2026-12-24:** the recommended hold scope (`OD-B19`), D-1 (a) and D-2 (b) (`OD-B20`), whole platform fee percents
+(`OD-B16`), and the seller bears the fees of a returned excess (`OD-B17`). The analysis below is kept as the reason.
 
 **Why D-1 and D-2 weigh together.** Suppose nothing automatic runs on a held order (D-1 a) and a hold can never be lifted
 (D-2 a). Then whoever can cause a hold can freeze the escrow until an operator acts.
@@ -330,6 +333,3 @@ platform's keys. A buyer cannot. A stranger can cause neither a hold nor an aler
   Recommendation: **(b)**. It costs one script, one audit row and one db test in #59 (T047a), and it is built only if the
   owner chooses it. It is the way out of a false positive, and of a hold whose money question the parties have settled. If
   the owner keeps the literal #59 scope, (b) is needed in any case, for the reason under D-1.
-
-- Still waiting, untouched by this spec: whole platform fee percents only; who pays the fees when an excess is returned
-  (G-11).

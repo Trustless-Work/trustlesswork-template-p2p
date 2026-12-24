@@ -91,7 +91,7 @@ T040–T045 need nothing else. T046 depends on #56. Files: `prisma/**`, `src/dom
 - [ ] T044 `raiseIntegrityAlert(…, { hold })`: audit row, plus the hold when `hold` (first holding alert wins), in one DB transaction; `ESCROW_CHANGED` with hold when the events read shows `updated` or `milestones_managed` (FR-022, FR-024)
 - [ ] T045 Hold guards: `moveOrder` and `storeBuilt` refuse with `409 ORDER_ON_HOLD`; `confirmEscrowTransaction` keeps the transaction and money and skips the move; db tests (FR-023)
 - [ ] T046 `reconcileOrder` step 3; db tests: a direct buyer dispute → `IN_DISPUTE` with an adopted `DISPUTE`; a direct release in `IN_CUSTODY` → alert, hold, state unchanged, its money rows recorded (Done when 1, SC-006, FR-015)
-- [ ] T047a **Only if the owner picks D-2 (b)**: `scripts/orders-lift-hold.ts` + `pnpm orders:lift-hold <orderId> --reason <text>`: clears `holdAt`/`holdCode`, writes a `HOLD_LIFTED` audit row, never sets a state; db test (`research.md` §9)
+- [ ] T047a `scripts/orders-lift-hold.ts` + `pnpm orders:lift-hold <orderId> --reason <text>`: clears `holdAt`/`holdCode`, writes a `HOLD_LIFTED` audit row, never sets a state; db test (`research.md` §9)
 - [ ] T047 Runbook `docs/guides/operations.md` §Integrity alerts + `docs/README.md` index; `escrow-integration.md` §10 G-14 (FR-025)
 - [ ] T048 Gate (Done when 2)
 
@@ -142,7 +142,7 @@ Depends on #54 (#55 for the duplicate answer). Files: `scripts/webhooks-test.ts`
 
 ## Analyze (2026-12-24)
 
-31 requirements, 54 tasks (T047a only if D-2 (b)). Every requirement has a task, every task cites a requirement or a Done when, and every Done when
+31 requirements, 54 tasks. Every requirement has a task, every task cites a requirement or a Done when, and every Done when
 of #53–#60 has a task. No constitution conflict. Findings, fixed before handing over:
 
 1. #57 says "payouts from the confirmed transaction", but TW event payload fees use mixed units (`research.md` §3). The source
@@ -150,7 +150,7 @@ of #53–#60 has a task. No constitution conflict. Findings, fixed before handin
 2. #55 "respond first, process after" with `after()` alone would lose an event on a crash: the row is written before the
    answer, and the scheduler retries (T010, T011, `research.md` §2).
 3. #59 "block further actions" had no storage without a new state: hold columns plus a guard in `moveOrder` and builds
-   (T040, T045). Lifting a hold is owner decision D-2, so it is not built.
+   (T040, T045). Lifting a hold is T047a (`OD-B20`).
 4. Raw kinds of dispute, resolve, status change and update were not observed live: spike T014 comes before the mapping (T015,
    T017). The plan must not guess them.
 5. The deposit rows need #50's move: T026 is ordered after #50 and touches its file only to add rows.
@@ -176,7 +176,6 @@ Second pass after the PM review (2026-12-24), fixed:
     429 with `Retry-After`, and open orders first, closed ones hourly (FR-030; T032).
 12. A Horizon outage could stop deposits. `DEPLOY` and `FUND` no longer read effects, with a test (FR-029; T025).
 13. Hold scope: a buyer could freeze the seller's funds with one out-of-time status change. Now only effects that move money
-    or change control hold; the recommendation is pending the owner (`research.md` §9; FR-022, FR-031; T041).
+    or change control hold; approved by the owner (`OD-B19`; FR-022, FR-031; T041).
 
-Left as is: D-1 (time limits during a hold) is applied as "nothing automatic" until the owner decides. It only binds F-06 and
-F-07 tick steps.
+Nothing automatic runs on a held order (`OD-B20`). This binds the tick steps of F-06 and F-07.

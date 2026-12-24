@@ -13,10 +13,8 @@ and never lose one, even if webhooks fail.
 
 ### Session 2026-12-24
 
-Two business questions are open and belong to the owner (listed in `research.md` §9 with options). Nothing in this spec
-depends on the answers already waiting for the owner (whole platform fee percents only; who pays the fees when an excess is
-returned, G-11): the money record writes what the chain did, whatever the answer. The other gaps had a reasonable default,
-taken without asking. They are open to correction in review:
+The owner answered the business questions on 2026-12-24 (`OD-B16`, `OD-B17`, `OD-B19`, `OD-B20`; options in `research.md`
+§9). The other gaps had a reasonable default, taken without asking. They are open to correction in review:
 
 - Q: May an event move an order? → A: No. An event is only a signal that something may have happened on an escrow. The order
   moves only after the platform reads the chain itself, through the same confirmation that the page uses (`OD-T11`, `OD-T20`).
@@ -29,14 +27,13 @@ taken without asking. They are open to correction in review:
   by the same person, at that moment, would have been allowed in the app, and the platform knows how to verify that kind of
   action. Then it is confirmed as if the app had sent it. Anything else raises an integrity alert. The order is also put on
   hold only when the effect moved money, changed a role or the escrow's configuration, or came from the platform's own
-  keys. This scope is recommended and pending the owner (`research.md` §9).
+  keys (`OD-B19`).
 - Q: Why not hold on every alert, as #59 reads literally? → A: Then a buyer could freeze the seller's money with one direct
   status change out of time: the hold would stop the timeout that returns the seller's funds. An effect that moves no money
   and changes no role raises the alert only, and the order keeps its rules and time limits.
 - Q: What does "on hold" mean, given that the state table is closed (business-context §5)? → A: The order keeps its state.
   Nobody can start a new action on it, and the platform moves it no further, until an operator reviews it. The hold is a
-  mark on the order, never a new state. Whether the time limits keep running during a hold is an owner decision
-  (`research.md` §9, D-1); until decided, no automatic action runs on a held order.
+  mark on the order, never a new state. No automatic action runs on a held order, time limits included (`OD-B20`).
 - Q: Can a stranger cause an alert or a hold? → A: Never. Anyone can send tokens to an escrow or extend its life, but those
   are ignored or counted as excess. Only tokens of the order's asset count as money; any other token is ignored everywhere.
   Every action that changes an escrow needs a role's signature.
@@ -233,8 +230,8 @@ A developer without a tunnel sends signed test events to the local app; with a t
 - **FR-015**: Every deposit, payout to the buyer, return to the seller, excess return, protocol fee and platform fee of an
   order's escrow MUST be recorded once, by transaction and kind, with the amount the chain shows (BR-02, data-model §3).
 - **FR-016**: The movements of a confirmed transaction MUST be recorded in the same database transaction that confirms it.
-- **FR-017**: Fees charged when the remaining funds are withdrawn MUST be recorded as fees (G-11), whatever the owner decides
-  about who pays them.
+- **FR-017**: Fees charged when the remaining funds are withdrawn MUST be recorded as fees (G-11). The seller
+  bears them (`OD-B17`).
 - **FR-018**: For a settled order, deposits MUST equal the sum of all other movements. A difference MUST raise an alert,
   never a hold.
 - **FR-028**: Only the order's asset MUST count as money, in deposits and in payouts. Any other token MUST never create a
@@ -256,7 +253,7 @@ A developer without a tunnel sends signed test events to the local app; with a t
   state and moment and the platform can verify that kind of effect; then it MUST be confirmed through FR-001 (G-14, §5).
 - **FR-022**: Otherwise the platform MUST record an integrity alert in the audit log. It MUST also put the order on hold,
   keeping its state, when the effect moved money, changed a role or the configuration, or came from the platform's keys
-  (business-context §5 closed, BR-03; scope pending the owner, `research.md` §9).
+  (business-context §5 closed, BR-03; `OD-B19`).
 - **FR-031**: Someone who holds no role in an order MUST never be able to cause an alert or a hold on it.
 - **FR-023**: On hold, no new action MUST start and the platform MUST move the order no further; sent transactions are still
   settled by the network and their money recorded.
@@ -299,5 +296,5 @@ A developer without a tunnel sends signed test events to the local app; with a t
 ## Out of Scope
 
 Webhooks sent by this app to others; email or push notifications (#53). The actions of F-05, F-06 and F-07 and their
-verifiers (they plug into what this feature builds, `plan.md` §Plug-ins). A screen for alerts; how a held order ends is an
-owner decision (`research.md` §9, D-2).
+verifiers (they plug into what this feature builds, `plan.md` §Plug-ins). A screen for alerts:
+the operator uses the runbook and the lift-hold command (`OD-B20`).

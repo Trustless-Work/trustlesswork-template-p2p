@@ -33,6 +33,6 @@
 
 - Trustless Work, Standard Webhooks, testnet and the Backoffice path are domain facts of this template (RD-05, `OD-T05`,
   `OD-T08`, TW-WH-1), not implementation choices.
-- Twelve defaults were taken in `/speckit.clarify` without asking the owner; they are listed in the spec. Two owner decisions
-  (D-1, D-2) have safe defaults in `research.md` §9; two earlier ones stay open and do not affect this spec.
+- Twelve defaults were taken in `/speckit.clarify` without asking the owner; they are listed in the spec. The owner's
+  decisions are answered: `OD-B16`, `OD-B17`, `OD-B19`, `OD-B20`.
 - `/speckit.analyze` result: see the end of `tasks.md`.
