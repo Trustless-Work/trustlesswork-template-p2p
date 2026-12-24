@@ -331,3 +331,100 @@ describe("at the same time", () => {
     expect(after.availableAmount.toFixed()).toBe("50")
   })
 })
+
+describe("a held order (#59, FR-023)", () => {
+  const holdNow = (order: Order) =>
+    db.order.update({
+      where: { id: order.id },
+      data: { holdAt: new Date(), holdCode: "PLATFORM_KEY_OUTSIDE_APP" },
+    })
+
+  it("refuses every move with 409 ORDER_ON_HOLD and changes nothing", async () => {
+    const order = await inCustody()
+    await holdNow(order)
+    const escrowTransactionId = await proofOf(order, "DISPUTE")
+
+    await expect(
+      move(order, {
+        action: "PARTY_DISPUTE",
+        actor: buyerOf(order),
+        escrowTransactionId,
+      })
+    ).rejects.toMatchObject({ status: 409, code: "ORDER_ON_HOLD" })
+    await expect(
+      move(order, { action: "PAYMENT_TIMEOUT", actor: PLATFORM })
+    ).rejects.toMatchObject({ code: "ORDER_ON_HOLD" })
+    expect(await read(order)).toMatchObject({
+      state: "IN_CUSTODY",
+      version: 1,
+      transitions: [],
+    })
+  })
+
+  it("a hold set at the same moment cannot be bypassed: the move waits on the row and refuses", async () => {
+    const order = await inCustody()
+    const escrowTransactionId = await proofOf(order, "DISPUTE")
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let markLocked = () => {}
+    const locked = new Promise<void>((resolve) => (markLocked = resolve))
+    const holding = db.$transaction(
+      async (tx) => {
+        await tx.order.update({
+          where: { id: order.id },
+          data: { holdAt: new Date(), holdCode: "RACE" },
+        })
+        markLocked()
+        await gate
+      },
+      { timeout: 10_000 }
+    )
+    await locked
+
+    // The move reads the order before the hold commits, then waits for its row.
+    const moving = move(order, {
+      action: "PARTY_DISPUTE",
+      actor: buyerOf(order),
+      escrowTransactionId,
+    })
+    const outcome = moving.then(
+      () => "moved",
+      (error: { code?: string }) => error.code
+    )
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    release()
+    await holding
+
+    expect(await outcome).toBe("ORDER_ON_HOLD")
+    expect(await read(order)).toMatchObject({
+      state: "IN_CUSTODY",
+      version: 1,
+      holdCode: "RACE",
+      transitions: [],
+    })
+  })
+
+  it("a move that committed first stands; the hold comes after it", async () => {
+    const order = await inCustody()
+    const escrowTransactionId = await proofOf(order, "DISPUTE")
+    await move(order, {
+      action: "PARTY_DISPUTE",
+      actor: buyerOf(order),
+      escrowTransactionId,
+    })
+    await holdNow(order)
+
+    expect(await read(order)).toMatchObject({
+      state: "IN_DISPUTE",
+      holdCode: "PLATFORM_KEY_OUTSIDE_APP",
+    })
+    // The same confirmation again is the past, not a new move: still answered.
+    await expect(
+      move(order, {
+        action: "PARTY_DISPUTE",
+        actor: buyerOf(order),
+        escrowTransactionId,
+      })
+    ).resolves.toMatchObject({ state: "IN_DISPUTE", isNew: false })
+  })
+})

@@ -210,7 +210,7 @@ describe("a confirmed payout records its money from Horizon effects (FR-015, FR-
     expect(await movements()).toHaveLength(3)
   })
 
-  it("a mismatch confirms the transaction (the network has spoken), writes no row and logs it", async () => {
+  it("a mismatch confirms the transaction, writes no row and alerts once, without a hold", async () => {
     vi.spyOn(serverEnv.escrow, "platformAddresses", "get").mockReturnValue({
       platform: StrKey.encodeEd25519PublicKey(randomBytes(32)),
       settlementResolver: StrKey.encodeEd25519PublicKey(randomBytes(32)),
@@ -220,13 +220,40 @@ describe("a confirmed payout records its money from Horizon effects (FR-015, FR-
     const release = await payout("APPROVE_AND_RELEASE")
 
     expect(await confirm(release)).toMatchObject({ status: "CONFIRMED" })
+    // The same fact read again, by webhook or tick: one alert row for good (append-only).
+    await db.escrowTransaction.update({
+      where: { id: release.id },
+      data: { status: "SUBMITTED" },
+    })
+    await Promise.all([confirm(release), confirm(release)])
+
     expect(await movements()).toEqual([])
+    const alerts = await db.auditLog.findMany({
+      where: { entityId: order.id, action: "INTEGRITY_ALERT" },
+    })
+    expect(alerts).toMatchObject([
+      {
+        entityType: "Order",
+        outcome: "ERROR",
+        errorCode: "MONEY_MISMATCH",
+        actorRole: "PLATFORM",
+        metadata: {
+          txHash: release.txHash,
+          reason: "UNKNOWN_RECIPIENT",
+          hold: false,
+        },
+      },
+    ])
+    expect(
+      await db.order.findUniqueOrThrow({ where: { id: order.id } })
+    ).toMatchObject({ holdAt: null, holdCode: null, state: "PAYMENT_MARKED" })
     const logged = vi
       .mocked(console.error)
       .mock.calls.map(([line]) => String(line))
-      .find((line) => line.includes('"event":"money.mismatch"'))
-    expect(logged).toContain('"alertCode":"MONEY_MISMATCH"')
-    expect(logged).toContain('"reason":"UNKNOWN_RECIPIENT"')
+      .filter((line) => line.includes('"event":"integrity.alert"'))
+    expect(logged).toHaveLength(1)
+    expect(logged[0]).toContain('"alert":true')
+    expect(logged[0]).toContain('"alertCode":"MONEY_MISMATCH"')
   })
 
   it("a failed payout reads no effects and writes no row", async () => {

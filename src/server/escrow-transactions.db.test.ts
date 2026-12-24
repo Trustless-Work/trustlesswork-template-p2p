@@ -784,3 +784,82 @@ describe("traces", () => {
     }
   })
 })
+
+describe("a held order (#59, FR-023)", () => {
+  const holdNow = () =>
+    db.order.update({
+      where: { id: order.id },
+      data: { holdAt: new Date(), holdCode: "PLATFORM_KEY_OUTSIDE_APP" },
+    })
+
+  it("builds nothing", async () => {
+    await holdNow()
+
+    await expect(build()).rejects.toMatchObject({
+      status: 409,
+      code: "ORDER_ON_HOLD",
+    })
+    expect(
+      await db.escrowTransaction.count({ where: { orderId: order.id } })
+    ).toBe(0)
+  })
+
+  it("a hold set at the same moment: the build waits for the lock and refuses", async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let markLocked = () => {}
+    const locked = new Promise<void>((resolve) => (markLocked = resolve))
+    const holding = db.$transaction(
+      async (tx) => {
+        await tx.order.update({
+          where: { id: order.id },
+          data: { holdAt: new Date(), holdCode: "RACE" },
+        })
+        markLocked()
+        await gate
+      },
+      { timeout: 10_000 }
+    )
+    await locked
+    const outcome = build().then(
+      () => "built",
+      (error: { code?: string }) => error.code
+    )
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    release()
+    await holding
+
+    expect(await outcome).toBe("ORDER_ON_HOLD")
+    expect(
+      await db.escrowTransaction.count({ where: { orderId: order.id } })
+    ).toBe(0)
+  })
+
+  it("a transaction built before the hold is not sent after it", async () => {
+    const { transaction } = await build()
+    await holdNow()
+
+    expect(
+      await answer(
+        await submit(transaction.id, signed(transaction.unsignedXdr ?? "")),
+        409
+      )
+    ).toMatchObject({ code: "ORDER_ON_HOLD" })
+    expect(sendTransaction).not.toHaveBeenCalled()
+    expect(await rowOf(transaction.id)).toMatchObject({ status: "BUILT" })
+  })
+
+  it("a sent transaction still settles by the network rule", async () => {
+    const { transaction } = await build()
+    await answer(
+      await submit(transaction.id, signed(transaction.unsignedXdr ?? "")),
+      202
+    )
+    await holdNow()
+    vi.mocked(findTransaction).mockResolvedValue(landed())
+
+    expect(
+      await confirmEscrowTransaction(transaction.id, { requestId: "test" })
+    ).toMatchObject({ status: "CONFIRMED", orderState: "CREATED" })
+  })
+})
