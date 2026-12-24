@@ -64,7 +64,7 @@ export const PaymentAccountForm = ({
             onMethodChange={actions.chooseMethod}
           />
         )}
-        {method?.fields.map(({ name, label, hint, inputMode }) => (
+        {method?.fields.map(({ name, label, hint, example, inputMode }) => (
           <FormField
             key={`${method.code}-${name}`}
             control={form.control}
@@ -77,6 +77,7 @@ export const PaymentAccountForm = ({
                     inputMode={inputMode}
                     autoComplete="off"
                     spellCheck={false}
+                    placeholder={`e.g. ${example}`}
                     {...field}
                   />
                 </FormControl>
@@ -93,7 +94,11 @@ export const PaymentAccountForm = ({
             <FormItem>
               <FormLabel>Label</FormLabel>
               <FormControl>
-                <Input autoComplete="off" {...field} />
+                <Input
+                  autoComplete="off"
+                  placeholder="e.g. My savings account"
+                  {...field}
+                />
               </FormControl>
               <FormDescription>
                 To tell your accounts apart. Only you see it.

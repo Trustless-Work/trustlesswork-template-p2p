@@ -52,6 +52,7 @@ export const OfferFields = ({ assetCode, currency }: OfferFieldsProps) => {
               <FormControl>
                 <Input
                   inputMode="decimal"
+                  placeholder="0.00"
                   autoComplete="off"
                   maxLength={40}
                   className="font-mono"

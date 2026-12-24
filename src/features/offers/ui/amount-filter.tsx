@@ -45,6 +45,7 @@ export const AmountFilter = ({
       <Input
         id={id}
         inputMode="decimal"
+        placeholder="Any amount"
         autoComplete="off"
         maxLength={40}
         value={text}
