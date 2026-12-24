@@ -5,10 +5,8 @@ import { useSearchParams } from "next/navigation"
 
 import type { OfferDirection } from "@/domain/offer"
 import { findPaymentMethod } from "@/domain/payment-method"
-import {
-  type MarketFilters,
-  readMarketFilters,
-} from "@/lib/schemas/market-filters.schema"
+import { changeAddress } from "@/helpers/query.helper"
+import { readMarketFilters } from "@/lib/schemas/market-filters.schema"
 
 /** What the person wants to do. The offers they need go in the other direction. */
 export type MarketTab = "buy" | "sell"
@@ -16,18 +14,6 @@ export type MarketTab = "buy" | "sell"
 const OFFERS_OF_TAB: Readonly<Record<MarketTab, OfferDirection>> = {
   buy: "SELL",
   sell: "BUY",
-}
-
-type Changes = Partial<Record<"tab" | keyof MarketFilters, string | undefined>>
-
-function changeAddress(changes: Changes): void {
-  const params = new URLSearchParams(window.location.search)
-  for (const [name, value] of Object.entries(changes)) {
-    if (value === undefined) params.delete(name)
-    else params.set(name, value)
-  }
-  const query = params.size > 0 ? `?${params}` : ""
-  window.history.replaceState(null, "", window.location.pathname + query)
 }
 
 /** The tab and the filters live in the address: a link or a reload shows the same offers. */

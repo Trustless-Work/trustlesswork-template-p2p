@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 
+import { FilterMenu } from "@/components/shared/filter-menu"
 import { Button } from "@/components/ui/button"
 import {
   FIAT_CURRENCIES,
@@ -11,7 +12,6 @@ import {
 
 import type { useMarketFilters } from "../hooks/use-market-filters"
 import { AmountFilter } from "./amount-filter"
-import { FilterMenu } from "./filter-menu"
 
 interface MarketFiltersProps {
   assetCode: string

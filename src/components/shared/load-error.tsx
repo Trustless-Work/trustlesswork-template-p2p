@@ -3,15 +3,17 @@
 import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
 
-interface OffersErrorProps {
+interface LoadErrorProps {
+  /** For example `the offers`. */
+  what: string
   isRetrying: boolean
   onRetry: () => unknown
 }
 
-export const OffersError = ({ isRetrying, onRetry }: OffersErrorProps) => (
+export const LoadError = ({ what, isRetrying, onRetry }: LoadErrorProps) => (
   <Notice
     variant="error"
-    title="We could not read the offers"
+    title={`We could not read ${what}`}
     action={
       <Button
         variant="outline"

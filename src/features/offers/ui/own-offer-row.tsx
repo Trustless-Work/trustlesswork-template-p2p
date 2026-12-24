@@ -3,9 +3,10 @@
 import { useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { amountText, methodsText } from "@/helpers/trade-text.helper"
 
 import type { OwnOffer } from "../schemas/offer-response.schema"
-import { amountText, limitsText, methodsText } from "../utils/offer-text"
+import { limitsText } from "../utils/offer-text"
 import { OfferSituationChip } from "./offer-situation-chip"
 import { WithdrawOffer } from "./withdraw-offer"
 

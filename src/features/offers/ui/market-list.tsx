@@ -1,5 +1,6 @@
 "use client"
 
+import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Chip } from "@/components/ui/chip"
 import {
@@ -10,9 +11,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { amountText, methodsText } from "@/helpers/trade-text.helper"
 
 import type { Offer } from "../schemas/offer-response.schema"
-import { amountText, limitsText, methodsText } from "../utils/offer-text"
+import { limitsText } from "../utils/offer-text"
 
 export const MARKET_COLUMNS = [
   "Trader",
@@ -35,7 +37,39 @@ const Trader = ({ offer: { author, isOwn } }: { offer: Offer }) => (
   </div>
 )
 
-const MarketCard = ({ offer }: { offer: Offer }) => {
+type AcceptOffer = (offer: Offer) => void
+
+const AcceptButton = ({
+  offer,
+  onAccept,
+}: {
+  offer: Offer
+  onAccept: AcceptOffer
+}) => {
+  const { author, assetCode, price, fiatCurrency } = offer
+  if (offer.isOwn) return null
+  const verb = offer.direction === "SELL" ? "Buy" : "Sell"
+  const trader = author.displayName ?? author.shortAddress
+
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      aria-label={`${verb} ${assetCode}: ${trader}, ${amountText(price, fiatCurrency)}`}
+      onClick={() => onAccept(offer)}
+    >
+      {verb}
+    </Button>
+  )
+}
+
+const MarketCard = ({
+  offer,
+  onAccept,
+}: {
+  offer: Offer
+  onAccept?: AcceptOffer
+}) => {
   const { price, fiatCurrency, availableAmount, assetCode } = offer
   const details = [
     { label: "Limits", value: limitsText(offer), isData: true },
@@ -70,17 +104,24 @@ const MarketCard = ({ offer }: { offer: Offer }) => {
           </div>
         ))}
       </dl>
+      {onAccept && <AcceptButton offer={offer} onAccept={onAccept} />}
     </Card>
   )
 }
 
 /** Cards on a phone and a table from `md`, with the same data. */
-export const MarketList = ({ offers }: { offers: readonly Offer[] }) => (
+export const MarketList = ({
+  offers,
+  onAccept,
+}: {
+  offers: readonly Offer[]
+  onAccept?: AcceptOffer
+}) => (
   <>
     <ul className="flex flex-col gap-4 md:hidden">
       {offers.map((offer) => (
         <li key={offer.id}>
-          <MarketCard offer={offer} />
+          <MarketCard offer={offer} onAccept={onAccept} />
         </li>
       ))}
     </ul>
@@ -91,6 +132,11 @@ export const MarketList = ({ offers }: { offers: readonly Offer[] }) => (
             {MARKET_COLUMNS.map((column) => (
               <TableHead key={column}>{column}</TableHead>
             ))}
+            {onAccept && (
+              <TableHead>
+                <span className="sr-only">Accept</span>
+              </TableHead>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -110,6 +156,11 @@ export const MarketList = ({ offers }: { offers: readonly Offer[] }) => (
               <TableCell className="font-mono whitespace-nowrap">
                 {offer.paymentWindowMinutes} min
               </TableCell>
+              {onAccept && (
+                <TableCell className="text-end">
+                  <AcceptButton offer={offer} onAccept={onAccept} />
+                </TableCell>
+              )}
             </TableRow>
           ))}
         </TableBody>

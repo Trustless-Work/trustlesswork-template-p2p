@@ -2,10 +2,9 @@
 
 import { Notice } from "@/components/ui/notice"
 import { ASSET_DECIMALS, compareAmounts, parseAmount } from "@/domain/money"
+import { amountText } from "@/helpers/trade-text.helper"
 import { useWalletReadiness } from "@/hooks/use-wallet-readiness"
 import type { EscrowAsset } from "@/types"
-
-import { amountText } from "../utils/offer-text"
 
 interface BalanceWarningProps {
   address: string

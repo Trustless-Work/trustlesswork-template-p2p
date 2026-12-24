@@ -1,27 +1,39 @@
 "use client"
 
+import { useState } from "react"
 import { Store01Icon } from "@hugeicons/core-free-icons"
 import Link from "next/link"
 
+import { LoadError } from "@/components/shared/load-error"
+import { LoadMore } from "@/components/shared/load-more"
 import { NoData } from "@/components/shared/no-data"
 import { buttonVariants } from "@/components/ui/button"
 import { ChoiceGroup, ChoiceOption } from "@/components/ui/choice-option"
 
 import { type MarketTab, useMarketFilters } from "../hooks/use-market-filters"
 import { useMarketOffers } from "../hooks/use-offers"
-import { LoadMore } from "../ui/load-more"
+import type { Offer } from "../schemas/offer-response.schema"
 import { MarketFilters } from "../ui/market-filters"
 import { MarketList } from "../ui/market-list"
 import { MarketListSkeleton } from "../ui/market-list-skeleton"
-import { OffersError } from "../ui/offers-error"
+
+type RenderAccept = (offer: Offer, onClose: () => void) => React.ReactNode
 
 const TABS = [
   { value: "buy", label: "Buy", text: "People who sell" },
   { value: "sell", label: "Sell", text: "People who buy" },
 ] as const
 
-export const MarketView = ({ assetCode }: { assetCode: string }) => {
+interface MarketViewProps {
+  assetCode: string
+  /** What opens to accept an offer. Undefined when this person cannot trade. */
+  renderAccept?: RenderAccept
+}
+
+export const MarketView = ({ assetCode, renderAccept }: MarketViewProps) => {
   const market = useMarketFilters()
+  // Out of the list: it stays open if the offer leaves the market meanwhile.
+  const [accepting, setAccepting] = useState<Offer | null>(null)
   const { tab, direction, filters, hasFilters } = market
   const { data, isError, isFetching, refetch, ...pages } = useMarketOffers(
     direction,
@@ -60,12 +72,11 @@ export const MarketView = ({ assetCode }: { assetCode: string }) => {
       </ChoiceGroup>
       <MarketFilters assetCode={assetCode} market={market} />
       <p className="text-sm text-muted-foreground">
-        {people} {assetCode}, newest first. Accepting an offer is not built yet:
-        feature F-03 adds it.
+        {people} {assetCode}, newest first.
       </p>
       {offers ? (
         offers.length > 0 ? (
-          <MarketList offers={offers} />
+          <MarketList offers={offers} onAccept={renderAccept && setAccepting} />
         ) : (
           <NoData
             icon={Store01Icon}
@@ -80,11 +91,20 @@ export const MarketView = ({ assetCode }: { assetCode: string }) => {
           />
         )
       ) : isError ? (
-        <OffersError isRetrying={isFetching} onRetry={refetch} />
+        <LoadError
+          what="the offers"
+          isRetrying={isFetching}
+          onRetry={refetch}
+        />
       ) : (
         <MarketListSkeleton />
       )}
-      {offers && <LoadMore {...pages} />}
+      {offers && <LoadMore what="offers" {...pages} />}
+      {accepting &&
+        renderAccept?.(accepting, () => {
+          setAccepting(null)
+          void refetch()
+        })}
     </div>
   )
 }
