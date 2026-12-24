@@ -69,8 +69,8 @@ export const LandingView = () => (
           </div>
           <div className="max-w-2xl text-sm text-muted-foreground">
             <p>
-              Work in progress. The local environment, sign-in, the test
-              wallet, offers and orders are ready. {NOT_BUILT_YET}
+              Work in progress. The local environment, sign-in, the test wallet,
+              offers, orders and the escrow deposit are ready. {NOT_BUILT_YET}
             </p>
             <TextLink href={repositoryLinks.status}>
               See what works today
@@ -132,8 +132,7 @@ export const LandingView = () => (
           <div className="flex flex-col gap-4 text-pretty">
             <p className="md:text-lg">
               Trustless Work provides the escrow, the center of this template.
-              Each order is designed to have its own contract on Stellar that
-              holds the USDC.
+              Each order has its own contract on Stellar that holds the USDC.
             </p>
             <p className="text-muted-foreground">
               The contract pays the buyer, returns the USDC to the seller or

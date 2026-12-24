@@ -17,6 +17,7 @@ const show = () =>
   render(
     <OrderRoomView
       id="o1"
+      custody="custody area"
       chat="chat area"
       escrow="escrow area"
       evidence="evidence area"
@@ -102,12 +103,23 @@ describe("order room", () => {
     ).toBe(`https://stellar.expert/explorer/testnet/tx/${HASH}`)
   })
 
+  it.each([
+    ["CREATED", "seller", true],
+    ["CREATED", "buyer", true],
+    ["IN_CUSTODY", "seller", false],
+    ["IN_DISPUTE", "arbiter", false],
+  ])("in %s the %s sees the deposit slot: %s", async (state, role, shown) => {
+    const text = await showWith({ state, role })
+    expect(text.includes("Depositcustody area")).toBe(shown)
+  })
+
   it("lists the actions that the server allows", async () => {
     const text = await showWith({
       role: "seller",
       actions: ["DEPOSIT_VERIFIED", "SELLER_CANCELLATION"],
     })
-    expect(text).toContain("DepositNot built yet: feature F-04")
+    // The deposit is the custody slot now, not a pending action.
+    expect(text).not.toContain("DepositNot built yet")
     expect(text).toContain("CancelNot built yet: feature F-06")
     cleanup()
     await showWith({ actions: [] })
