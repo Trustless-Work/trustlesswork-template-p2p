@@ -82,12 +82,12 @@ Depends on the contract only; can start with #49 using mocked services; finishes
 `src/features/custody/{schemas,services,hooks,ui,views}/deposit-*`, `src/features/orders/views/order-room-view.tsx` (+ slot),
 `src/app/(wallet)/(app)/(sections)/orders/[id]/page.tsx` (one prop), `docs/product/app-flow.md`, landing "not built yet" text.
 
-- [ ] T035 Services and hooks for `GET/POST /deposit`, submit and confirm; poll confirm every 3 s while `SUBMITTED`; schemas of the contract (FR-031)
-- [ ] T036 Seller view: three steps × preparing / approve in wallet / sending / confirming; why two approvals; messages and fixes for rejection, expiry, no XLM, no USDC, no trustline, buyer without trustline, escrow not configured; tests per message (FR-029, FR-030)
-- [ ] T037 Tests: a reload at each server step renders that step; nothing done before the server says so (Done when 1, 2, FR-031)
-- [ ] T038 Buyer view "deposit in progress", no pay instruction; `IN_CUSTODY` appears without reload (FR-032)
-- [ ] T039 Style guide, loading/empty/error, 360 px, keyboard, light/dark; review with `web-design-guidelines` and `vercel-react-best-practices` (FR-036)
-- [ ] T040 Gate (Done when 3)
+- [x] T035 Services and hooks for `GET/POST /deposit`, submit and confirm; poll confirm every 3 s while `SUBMITTED`; schemas of the contract (FR-031)
+- [x] T036 Seller view: three steps × preparing / approve in wallet / sending / confirming; why two approvals; messages and fixes for rejection, expiry, no XLM, no USDC, no trustline, buyer without trustline, escrow not configured; tests per message (FR-029, FR-030)
+- [x] T037 Tests: a reload at each server step renders that step; nothing done before the server says so (Done when 1, 2, FR-031)
+- [x] T038 Buyer view "deposit in progress", no pay instruction; `IN_CUSTODY` appears without reload (FR-032)
+- [x] T039 Style guide, loading/empty/error, 360 px, keyboard, light/dark; review with `web-design-guidelines` and `vercel-react-best-practices` (FR-036)
+- [x] T040 Gate (Done when 3)
 
 ## #52 Build the escrow panel
 

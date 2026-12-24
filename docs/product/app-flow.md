@@ -81,6 +81,17 @@ user, conditions, chat, escrow panel and history.
 
 - Every signature shows its progress: preparing → sign in wallet → sending → confirming. The
   state changes only when the server confirms it.
+- The **Deposit** area, only in `CREATED`:
+  - The seller sees three steps (create the escrow, deposit, verify), why there are two approvals, and in the current
+    step its phase: preparing, approve in your wallet, sending, confirming. Its primary button is the next approval.
+  - Each step shows only what the server confirmed, with a link to the proof on the network. A reload continues at the
+    server's step; a send whose answer is lost is read on the server first and never signed again blindly.
+  - What blocks the deposit has its own message and fix: no XLM or no trustline (wallet setup), not enough USDC
+    (faucet), a rejection or an expired approval, the buyer's missing trustline, escrow not set up.
+  - Before the approvals: deposit only through the page; anything sent on top comes back minus the protocol and
+    platform fees on that extra, with the order's percentages (`OD-B17`).
+  - The buyer sees the same steps without actions and no payment details: those appear in `IN_CUSTODY`, which shows
+    without a reload.
 - *Confirm and release* warns that it is irreversible (BR-06) and tells the seller to check
   their own bank account, not the receipt (BR-05).
 - The **escrow panel** is fetched from Trustless Work and links to the escrow viewer and the
