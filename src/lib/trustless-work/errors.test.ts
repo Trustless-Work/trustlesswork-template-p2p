@@ -3,51 +3,8 @@ import { describe, expect, it } from "vitest"
 import {
   EscrowServiceError,
   escrowErrorMessage,
-  NOT_CONFIGURED,
   parseRetryAfter,
 } from "./errors"
-
-describe("EscrowServiceError.outcomeUnknown", () => {
-  const send = (kind: EscrowServiceError["kind"], code?: string) =>
-    new EscrowServiceError({ kind, operation: "sendTransaction", code })
-
-  it.each([
-    ["rate_limited", "TOO_MANY_REQUESTS"],
-    ["rejected", "STELLAR_TX_FEE_BUMP_REJECTED"],
-    ["rejected", "STELLAR_TX_BAD_AUTH"],
-    ["rejected", "STELLAR_TX_INSUFFICIENT_BALANCE"],
-    ["rejected", "AUTH_INVALID_CREDENTIAL"],
-    ["unavailable", NOT_CONFIGURED],
-  ] as const)(
-    "research §2: a send that was not relayed (%s %s) is known",
-    (kind, code) => {
-      expect(send(kind, code).outcomeUnknown).toBe(false)
-    }
-  )
-
-  it.each([
-    ["rejected", "STELLAR_TX_BAD_SEQ"],
-    ["rejected", "STELLAR_TX_TOO_LATE"],
-    ["rejected", "STELLAR_TX_OPERATION_FAILED"],
-    ["rejected", "SOMETHING_NEW"],
-    ["unavailable", "STELLAR_TX_INTERNAL_ERROR"],
-    ["unavailable", undefined],
-    ["timeout", undefined],
-    ["unexpected", undefined],
-  ] as const)(
-    "research §2: a send that may have landed (%s %s) is unknown",
-    (kind, code) => {
-      expect(send(kind, code).outcomeUnknown).toBe(true)
-    }
-  )
-
-  it("is false for anything but a send", () => {
-    expect(
-      new EscrowServiceError({ kind: "timeout", operation: "buildFund" })
-        .outcomeUnknown
-    ).toBe(false)
-  })
-})
 
 describe("parseRetryAfter", () => {
   const now = Date.parse("2026-12-24T10:00:00Z")

@@ -21,22 +21,6 @@ export type EscrowOperation =
 /** Our own code when the API key is not configured. */
 export const NOT_CONFIGURED = "TRUSTLESS_WORK_NOT_CONFIGURED"
 
-/**
- * Codes that `send-transaction` answers from its checks before the network (research §2):
- * the transaction was not relayed. Every other failure of a send may have landed.
- */
-const REFUSED_BEFORE_NETWORK = new Set([
-  "STELLAR_INVALID_SIGNED_XDR",
-  "STELLAR_TX_UNPARSEABLE",
-  "STELLAR_TX_FEE_BUMP_REJECTED",
-  "STELLAR_TX_TOO_EARLY",
-  "STELLAR_TX_BAD_AUTH",
-  "STELLAR_TX_BAD_AUTH_EXTRA",
-  "STELLAR_TX_INSUFFICIENT_FEE",
-  "STELLAR_TX_INSUFFICIENT_BALANCE",
-  "STELLAR_TX_NO_SOURCE_ACCOUNT",
-])
-
 interface EscrowServiceErrorDetails {
   readonly kind: EscrowServiceErrorKind
   readonly operation: EscrowOperation
@@ -62,11 +46,6 @@ export class EscrowServiceError extends Error {
   readonly traceId: string | null
   /** Seconds from a `Retry-After` header; null when absent (the docs promise none). */
   readonly retryAfterSeconds: number | null
-  /**
-   * Only for `sendTransaction`: true when the transaction may have reached the network, so
-   * its fate must be found by hash (research §2). False for every other operation.
-   */
-  readonly outcomeUnknown: boolean
 
   constructor(details: EscrowServiceErrorDetails) {
     const code = details.code ?? null
@@ -82,13 +61,6 @@ export class EscrowServiceError extends Error {
     this.code = code
     this.traceId = details.traceId ?? null
     this.retryAfterSeconds = details.retryAfterSeconds ?? null
-    const notSent =
-      details.kind === "rate_limited" ||
-      code === NOT_CONFIGURED ||
-      (details.kind === "rejected" &&
-        code !== null &&
-        (REFUSED_BEFORE_NETWORK.has(code) || code.startsWith("AUTH_")))
-    this.outcomeUnknown = details.operation === "sendTransaction" && !notSent
   }
 }
 
