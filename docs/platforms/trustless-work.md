@@ -138,6 +138,7 @@ seconds). The chain is authoritative. v1's `indexer/update-from-txHash` and
 | On-chain escrow | `GET /escrow/single-release/v2/{contractId}` | Calls `get_escrow` on the contract: **chain-authoritative** for settlement checks (approvals, dispute and released flags). Amounts are numbers; `platformFee` is a percent; `trustline` is `{ address, contractId, symbol }`, the first two both the SAC id; milestones carry `approvals: { target, approvalCount, approvedBy }` (**not** `approvalsTarget`); also `contractBaseId`, `receiverMemo`. Its `balance` field is always `0`. A contract that is not an escrow answers `503 STELLAR_UNKNOWN_CONTRACT_METHOD`: unavailability, not proof. |
 | On-chain balances | `GET /escrow/single-release/v2/escrow-balances?addresses=…` | Chain-authoritative token balances, up to 20 escrows per request: `[{ address, balance, decimals }]`, `balance` a number. |
 | GraphQL | `POST /graphql` | Same filters as REST list. |
+| Escrow viewer | `https://viewer.trustlesswork.com/<contractId>` | A web page, not the API. **It reads v2 escrows:** it redirects to `/testnet/v2/<contractId>` and shows version, status, amount, balance, roles, milestones with approvals, and events (checked 2026-12-24 with two released v2 testnet escrows). |
 
 Read-model fields worth checking:
 

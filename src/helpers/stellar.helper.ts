@@ -12,3 +12,7 @@ export function transactionUrl(hash: string): string {
 export function accountUrl(address: string): string {
   return `${EXPLORER_URL}/account/${address}`
 }
+
+export function contractUrl(contractId: string): string {
+  return `${EXPLORER_URL}/contract/${contractId}`
+}

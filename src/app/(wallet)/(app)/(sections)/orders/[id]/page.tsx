@@ -1,3 +1,4 @@
+import { EscrowPanelView } from "@/features/custody/views/escrow-panel-view"
 import { OrderRoomView } from "@/features/orders/views/order-room-view"
 
 const Pending = ({ children }: { children: string }) => (
@@ -12,7 +13,7 @@ export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
     <OrderRoomView
       id={id}
       chat={<Pending>feature F-05 adds the messages.</Pending>}
-      escrow={<Pending>feature F-04 shows the Trustless Work escrow.</Pending>}
+      escrow={<EscrowPanelView orderId={id} />}
     />
   )
 }
