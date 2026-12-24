@@ -105,8 +105,8 @@ T040–T045 need nothing else. T046 depends on #56. Files: `prisma/**`, `src/dom
 
 Depends on #54 (#55 for the duplicate answer). Files: `scripts/webhooks-test.ts`, `package.json`, `docs/guides/setup.md`.
 
-- [ ] T049 `scripts/webhooks-test.ts` + `pnpm webhooks:test` with `--type`, `--contract`, `--duplicate`, `--bad-signature`, `--old-timestamp`; refuses a non-local URL; prints status codes only; tests (Done when 1, FR-026)
-- [ ] T050 `setup.md` §5: tunnel, Backoffice path `/api/webhooks/trustless-work`, secret rotation, recovery after an outage (FR-027)
+- [x] T049 `scripts/webhooks-test.ts` + `pnpm webhooks:test` with `--type`, `--contract`, `--duplicate`, `--bad-signature`, `--old-timestamp`; refuses a non-local URL; prints status codes only; tests (Done when 1, FR-026)
+- [x] T050 `setup.md` §5: tunnel, Backoffice path `/api/webhooks/trustless-work`, secret rotation, recovery after an outage (FR-027)
 - [ ] T051 E2E Part A of quickstart (harness, local and testnet reads); report with ids and hashes (epic Done when 2 and 3)
 - [ ] T052 E2E Part B, real delivery: **needs a tunnel, not verified** until run; if run, it closes the epic's Done when 1 and #60 Done when 2 (SC-001)
 - [ ] T053 Gate

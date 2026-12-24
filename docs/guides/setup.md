@@ -126,18 +126,84 @@ missing or invalid, and names it.
 
 ## 5. Webhooks locally
 
-Trustless Work needs a public HTTPS URL. Without one the app still works: polling and the
-reconciliation job confirm the same events, a little later. To receive real webhooks:
+Webhooks only signal: the app re-reads the chain before it changes anything (`OD-T11`). Without
+them the app still works, a little later (see "Recovery after an outage" below).
 
-1. Open a tunnel to port 3000, for example `cloudflared tunnel --url http://localhost:3000`.
-2. In the Backoffice: **Webhooks → Add webhook endpoint**, with
-   `https://<your-tunnel>/api/webhooks/trustless-work`, network testnet and all `escrow.*` events.
-3. Copy the secret (shown once) to `TRUSTLESS_WORK_WEBHOOK_SECRET` and restart.
+### Without a tunnel: `pnpm webhooks:test`
 
-`pnpm webhooks:test` sends a signed test event without any tunnel or escrow.
+With the app running, this sends one signed test event to the local receiver. It needs no tunnel,
+no escrow and no registered endpoint. It signs with `TRUSTLESS_WORK_WEBHOOK_SECRET` from `.env`,
+posts only to a URL on this machine, and prints the status codes only.
+
+| Command | Expected |
+| --- | --- |
+| `pnpm webhooks:test` | `204`: authentic and stored |
+| `pnpm webhooks:test --duplicate` | `204` then `200`: the same delivery again, nothing new stored |
+| `pnpm webhooks:test --bad-signature` | `401`: signed with a key nobody holds |
+| `pnpm webhooks:test --old-timestamp` | `401`: signed right, but 10 minutes old (more than 5 is refused) |
+
+`--type escrow.released` changes the event type, and `--contract C…` the escrow. Without
+`--contract` it uses a contract of no order, so the event is stored as ignored. `--url` targets
+another local port, for example `http://localhost:3100/api/webhooks/trustless-work`. Without a
+secret in `.env`, create a local one:
+`echo "TRUSTLESS_WORK_WEBHOOK_SECRET=whsec_$(openssl rand -base64 32)" >> .env`, then restart the app.
+
+### Real webhooks: tunnel and Backoffice
+
+Trustless Work sends only to a public `https://` address, so `localhost` is refused.
+
+1. Open a tunnel to port 3000, for example `cloudflared tunnel --url http://localhost:3000`. The
+   address changes each time you start it.
+2. In the [Backoffice](https://backoffice.trustlesswork.com): **Connect wallet**, then **Webhooks** in
+   the sidebar, then **Add webhook endpoint**. Enter
+   `https://<your-tunnel>/api/webhooks/trustless-work`. Choose the testnet network and the
+   `escrow.*` events if the form asks: the docs do not describe those fields (unverified).
+3. Copy the secret, which starts with `whsec_` and appears **once**, to
+   `TRUSTLESS_WORK_WEBHOOK_SECRET`, and restart the app.
+4. Registering does not call your URL. Only escrows deployed with this platform's API key send
+   events (TW-WH-3). Delete the endpoint when you finish: the next tunnel has another address.
 
 Keep using `http://localhost:3000` in the browser. Opening the app through the tunnel requires
 registering that URL in Cavos too.
+
+### Secret rotation
+
+Rotate the secret in the Backoffice. For the next **24 hours**, each delivery is signed with both
+the new and the previous secret. Within that window, put the new secret in
+`TRUSTLESS_WORK_WEBHOOK_SECRET` and redeploy (or restart). The receiver accepts a delivery when
+any of its signatures matches, so nothing is lost during the switch.
+
+### Recovery after an outage
+
+Trustless Work retries a failed delivery: a non-`2xx` answer, a redirect, or more than
+15 seconds. It retries after about 1 minute, 5 minutes, 30 minutes, 2 hours, 12 hours, then twice
+24 hours, and stops after the eighth attempt. An endpoint that keeps failing for days is disabled.
+Fix the cause, then enable it again in the Backoffice. The events that waited while it was
+disabled are cancelled and **not sent again**. Duplicates are harmless: the app stores each
+event `id` once.
+
+What brings the app back in line today:
+
+- Opening the order. While a deposit transaction waits, the deposit screen asks the app to confirm it
+  by its hash on the network. Once the fund is confirmed, each view runs the deposit check again. A
+  missed webhook only delays that.
+- Delivered events are stored before the answer. Until the scheduler exists, they wait in the inbox
+  as `RECEIVED`.
+
+What the scheduler adds when it lands (F-13 #58, not yet in the template): a job that calls the app
+every minute. It confirms open transactions, retries stored events, and reconciles the open orders
+and those closed in the last 7 days from the escrow's history in Trustless Work. Then no one has to
+open the order. Its local command is listed in §6 when it exists.
+
+Sources:
+- [Webhooks](https://docs.trustlesswork.com/trustless-work/v2-en/webhooks/webhooks),
+  [Test and troubleshoot](https://docs.trustlesswork.com/trustless-work/v2-en/webhooks/testing) and
+  [Reliable processing](https://docs.trustlesswork.com/trustless-work/v2-en/webhooks/reliable-processing),
+  checked 2026-12-24.
+- Not in those pages, so taken from `docs/platforms/trustless-work.md` and unverified here:
+  - the Backoffice URL (TW-API-1);
+  - the endpoint's network and event fields (TW-WH-1);
+  - "only escrows of this API key" (TW-WH-3).
 
 ## 6. Commands
 
@@ -153,7 +219,8 @@ With Docker, put `docker compose exec app` before each one.
 | `pnpm db:migrate`, `pnpm db:deploy`, `pnpm db:studio` | Create/apply migrations, apply in production, browse data | now |
 | `pnpm wallets:create` | Create and fund the platform wallets (testnet only) | now |
 | `pnpm orders:lift-hold <orderId> --reason <text> [--apply]` | Lift an integrity hold after checking the chain ([`operations.md`](operations.md#lift-a-hold)) | now |
-| `pnpm jobs:dev`, `pnpm webhooks:test` | Local scheduler; test webhook | F-13 |
+| `pnpm webhooks:test [--type …] [--contract C…] [--duplicate] [--bad-signature] [--old-timestamp] [--url …]` | Send a signed test webhook to the local app; prints status codes only (§5) | now |
+| `pnpm jobs:dev` | Local scheduler | F-13 (#58) |
 
 ## 7. Deploy
 
