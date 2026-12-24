@@ -1,6 +1,7 @@
 import "server-only"
 
 import type { Actor } from "@/domain/order"
+import type { Prisma } from "@/generated/prisma/client"
 import type { AuditOutcome } from "@/generated/prisma/enums"
 import { db } from "@/lib/db"
 import { actorRoleOf } from "@/lib/db/actor-role"
@@ -24,10 +25,14 @@ export interface AuditEntry {
   readonly metadata: Readonly<Record<string, unknown>>
 }
 
-export async function writeAuditLog(entry: AuditEntry): Promise<void> {
+/** Pass the transaction of the change it records, so both are written or neither (OD-T21). */
+export async function writeAuditLog(
+  entry: AuditEntry,
+  client: Pick<Prisma.TransactionClient, "auditLog"> = db
+): Promise<void> {
   const { actor, metadata, ...columns } = entry
 
-  await db.auditLog.create({
+  await client.auditLog.create({
     data: {
       ...columns,
       actorRole: actor?.role && actorRoleOf(actor.role),

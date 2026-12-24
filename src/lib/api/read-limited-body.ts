@@ -14,7 +14,7 @@ const tooLarge = () =>
 export async function readLimitedBody(
   request: Request,
   maxBytes: number
-): Promise<Uint8Array> {
+): Promise<Uint8Array<ArrayBuffer>> {
   if (Number(request.headers.get("content-length")) > maxBytes) {
     throw tooLarge()
   }

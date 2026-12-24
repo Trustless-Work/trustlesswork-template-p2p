@@ -5,9 +5,15 @@ import { describe, expect, it } from "vitest"
 import {
   cleanFileName,
   detectFileType,
+  EVIDENCE_CONTEXTS,
+  type EvidenceReader,
+  filesLeft,
   findFileProblem,
+  findSubmitProblem,
+  kindsFor,
   MAX_FILE_NAME_LENGTH,
 } from "./evidence"
+import { ORDER_STATES } from "./order"
 
 // Fixtures are built here byte by byte, so each one shows the structure it tests.
 
@@ -321,4 +327,62 @@ it("uses nothing that the browser lacks, so the uploader can reuse it (#66)", ()
   const source = readFileSync(new URL("./evidence.ts", import.meta.url), "utf8")
 
   expect(source).not.toMatch(/\bBuffer\b|from "node:|require\(|process\./)
+})
+
+describe("findSubmitProblem (FR-010, FR-011)", () => {
+  const READERS: readonly EvidenceReader[] = ["buyer", "seller", "arbiter"]
+  /** The only cases that may submit: B-5 (OD-B14), B-8 and S-7 (OD-B07, BR-15). */
+  const ALLOWED = new Set([
+    "PAYMENT_RECEIPT buyer IN_CUSTODY open",
+    "PAYMENT_RECEIPT buyer IN_CUSTODY none",
+    "DISPUTE buyer IN_DISPUTE open",
+    "DISPUTE seller IN_DISPUTE open",
+  ])
+  const cases = EVIDENCE_CONTEXTS.flatMap((context) =>
+    READERS.flatMap((reader) =>
+      ORDER_STATES.flatMap((state) =>
+        (["open", "none"] as const).map((dispute) => ({
+          context,
+          reader,
+          state,
+          dispute,
+        }))
+      )
+    )
+  )
+
+  it.each(cases)(
+    "$context by the $reader in $state, dispute $dispute",
+    ({ context, reader, state, dispute }) => {
+      const problem = findSubmitProblem({
+        context,
+        reader,
+        state,
+        disputeOpen: dispute === "open",
+      })
+      const key = `${context} ${reader} ${state} ${dispute}`
+
+      if (ALLOWED.has(key)) expect(problem).toBeNull()
+      else if (
+        reader === "arbiter" ||
+        (context === "PAYMENT_RECEIPT" && reader === "seller")
+      )
+        expect(problem).toBe("EVIDENCE_NOT_ALLOWED")
+      else expect(problem).toBe("ORDER_STATE_NOT_ALLOWED")
+    }
+  )
+
+  it("accepts the kinds of each context", () => {
+    expect(kindsFor("PAYMENT_RECEIPT")).toEqual(["FILE", "BANK_REFERENCE"])
+    expect(kindsFor("DISPUTE")).toEqual(["FILE", "BANK_REFERENCE", "NOTE"])
+  })
+
+  it.each([
+    [0, 5],
+    [4, 1],
+    [5, 0],
+    [7, 0],
+  ])("after %i files, %i are left", (submitted, left) => {
+    expect(filesLeft(submitted)).toBe(left)
+  })
 })

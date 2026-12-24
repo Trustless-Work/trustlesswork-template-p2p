@@ -42,7 +42,7 @@ In one transaction, after the object is stored:
    `outcome = SUCCESS`, `requestId` of the request, `metadata = { orderId, context, kind, mimeType, sizeBytes }`. Never the name,
    the text or the key.
 
-Any failure rolls back 3–4. Then `Evidence` is looked up by `storageKey`: no row → the object is deleted; a row (the commit succeeded but its answer was lost) → the object stays; lookup failed → the object stays and the log names it. An object is never deleted while a row may point at it (`OD-T21`; research: failed save).
+Any failure rolls back 3–4. Then `Evidence` is looked up by `storageKey`, under the order lock so that a commit still being applied ends first: no row → the object is deleted; a row (the commit succeeded but its answer was lost) → the object stays and the answer is 201 with that item; lookup failed → the object stays and the log names it. An object is never deleted while a row may point at it (`OD-T21`; research: failed save).
 
 ## What an arbiter read writes
 
