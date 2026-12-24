@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { Keypair } from "@stellar/stellar-sdk"
 import { NextRequest } from "next/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -124,6 +125,8 @@ beforeEach(async () => {
     vi.spyOn(console, level).mockImplementation(() => {})
   }
   vi.mocked(readWallet).mockResolvedValue(READY)
+  // Not the escrow settings of the .env: each test chooses.
+  vi.spyOn(serverEnv.escrow, "platformAddresses", "get").mockReturnValue(null)
   author = await newPerson()
   taker = await newPerson()
 })
@@ -336,6 +339,49 @@ describe("refusing", () => {
     vi.mocked(readWallet).mockRejectedValueOnce(new Error("offline"))
     await refused(await take(offerId), 503, "STELLAR_UNAVAILABLE")
     expect(await availableOf(offerId)).toBe("100")
+  })
+
+  it("a party that is a platform wallet, with the escrow settings", async () => {
+    const offerId = await offer("SELL", await addAccount(author))
+    const wallets = {
+      platform: Keypair.random().publicKey(),
+      settlementResolver: Keypair.random().publicKey(),
+      admin: Keypair.random().publicKey(),
+      arbiter: Keypair.random().publicKey(),
+    }
+    const settings = vi.spyOn(serverEnv.escrow, "platformAddresses", "get")
+    for (const role of ["platform", "settlementResolver", "admin"] as const) {
+      settings.mockReturnValue({ ...wallets, [role]: taker.address } as never)
+      await refused(await take(offerId), 409, "OFFER_UNAVAILABLE")
+    }
+    expect(await ordersOf(offerId)).toBe(0)
+  })
+
+  it("a platform wallet that cannot receive the fee, or cannot be checked", async () => {
+    const offerId = await offer("SELL", await addAccount(author))
+    const platform = Keypair.random().publicKey()
+    vi.spyOn(serverEnv.escrow, "platformAddresses", "get").mockReturnValue({
+      platform,
+      settlementResolver: Keypair.random().publicKey(),
+      admin: Keypair.random().publicKey(),
+      arbiter: Keypair.random().publicKey(),
+    } as never)
+    const wallet = vi.mocked(readWallet)
+
+    wallet.mockImplementation(async (address) =>
+      address === platform ? { ...READY, hasTrustline: false } : READY
+    )
+    await refused(await take(offerId), 409, "OFFER_UNAVAILABLE")
+    wallet.mockImplementation(async (address) => {
+      if (address === platform) throw new Error("offline")
+      return READY
+    })
+    await refused(await take(offerId), 503, "STELLAR_UNAVAILABLE")
+    expect(await availableOf(offerId)).toBe("100")
+
+    wallet.mockResolvedValue(READY)
+    await taken(offerId)
+    expect(wallet.mock.calls.map(([address]) => address)).toContain(platform)
   })
 
   it("a request from another site", async () => {

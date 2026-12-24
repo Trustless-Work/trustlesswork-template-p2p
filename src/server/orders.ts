@@ -139,11 +139,12 @@ function assertTakeable(
   throw new ApiError(status, problem, TAKE_PROBLEMS[problem])
 }
 
-/** The buyer receives the asset at the end: without a trustline the escrow would be stuck. */
-async function assertCanReceive(
+/** Whether the wallet holds a trustline for the asset of the offer. */
+async function canReceive(
   address: string,
-  { assetCode: code, assetIssuer: issuer }: Offer
-): Promise<void> {
+  { assetCode: code, assetIssuer: issuer }: Offer,
+  owner: string
+): Promise<boolean> {
   if (!isStellarAccountAddress(issuer)) throw new Error("Invalid asset issuer")
 
   const wallet = await readWallet(address, { code, issuer }).catch(
@@ -151,16 +152,35 @@ async function assertCanReceive(
       throw new ApiError(
         503,
         "STELLAR_UNAVAILABLE",
-        "The wallet of the buyer could not be checked",
+        `The wallet of the ${owner} could not be checked`,
         { cause }
       )
     }
   )
-  if (!wallet.hasTrustline) {
+  return wallet.hasTrustline
+}
+
+/**
+ * The buyer receives the asset at the end, and the platform wallet the fee: without a trustline
+ * the escrow would be stuck (escrow-integration.md §2).
+ */
+async function assertCanReceive(
+  buyerAddress: string,
+  platformAddress: string | undefined,
+  offer: Offer
+): Promise<void> {
+  const [buyerReady, platformReady] = await Promise.all([
+    canReceive(buyerAddress, offer, "buyer"),
+    platformAddress ? canReceive(platformAddress, offer, "platform") : true,
+  ])
+  if (!buyerReady) {
     throw conflict(
       "BUYER_TRUSTLINE_MISSING",
       "The wallet of the buyer cannot receive this asset"
     )
+  }
+  if (!platformReady) {
+    throw conflict("OFFER_UNAVAILABLE", "This offer cannot take orders")
   }
 }
 
@@ -202,7 +222,8 @@ async function takeOffer(
 ): Promise<{ id: string }> {
   const { userId, walletAddress } = session
   const { assetAmount, paymentMethodCode } = request
-  const { platformFeePercent, arbiterAddress } = serverEnv.escrow
+  const { platformFeePercent, arbiterAddress, platformAddresses } =
+    serverEnv.escrow
 
   const found = await db.offer.findFirst({
     where: { id: offerId, OR: [{ status: "ACTIVE" }, { authorId: userId }] },
@@ -235,18 +256,22 @@ async function takeOffer(
   const [buyer, seller] = isSale ? [me, other] : [other, me]
   const accountId = isSale ? method.paymentAccountId : request.paymentAccountId
 
-  // F-04 adds the other platform wallets (escrow-integration.md §2).
-  const platformAddresses = arbiterAddress ? [arbiterAddress] : []
+  // Without the escrow settings, only the arbiter (escrow-integration.md §2).
+  const platformWallets = platformAddresses
+    ? Object.values(platformAddresses)
+    : arbiterAddress
+      ? [arbiterAddress]
+      : []
   if (
     !areWalletsDistinct({
       buyerAddress: buyer.address,
       sellerAddress: seller.address,
-      platformAddresses,
+      platformAddresses: platformWallets,
     })
   ) {
     throw conflict("OFFER_UNAVAILABLE", "This offer cannot take orders")
   }
-  await assertCanReceive(buyer.address, offer)
+  await assertCanReceive(buyer.address, platformAddresses?.platform, offer)
 
   const price = toDecimalAmount(offer.price)
   const fees = { protocolFeePercent: PROTOCOL_FEE_PERCENT, platformFeePercent }
