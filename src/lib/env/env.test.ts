@@ -35,6 +35,10 @@ describe("environment validation", () => {
     ["ESCROW_ASSET_ISSUER", undefined],
     ["ESCROW_ASSET_ISSUER", "GABC"],
     ["ARBITER_WALLET_ADDRESS", "GABC"],
+    ["PLATFORM_FEE_PERCENT", undefined],
+    ["PLATFORM_FEE_PERCENT", "1.234"],
+    ["PLATFORM_FEE_PERCENT", "-1"],
+    ["PLATFORM_FEE_PERCENT", "99.01"],
   ])("names %s when it is %j", async (name, value) => {
     vi.stubEnv(name, value)
 
