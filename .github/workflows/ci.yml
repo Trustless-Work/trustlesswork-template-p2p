@@ -29,6 +29,17 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      storage:
+        image: adobe/s3mock:5.2.3
+        env:
+          COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: p2p-evidence
+        ports:
+          - 9090:9090
+        options: >-
+          --health-cmd "wget -q --spider http://localhost:9090/favicon.ico"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     # Placeholders only. Add here what `next build` needs, never a real secret.
     env:
       NEXT_PUBLIC_APP_URL: http://localhost:3000
@@ -40,6 +51,11 @@ jobs:
       ESCROW_ASSET_CODE: USDC
       PLATFORM_FEE_PERCENT: "1"
       ESCROW_ASSET_ISSUER: GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5
+      S3_ENDPOINT: http://localhost:9090
+      S3_REGION: us-east-1
+      S3_BUCKET: p2p-evidence
+      S3_ACCESS_KEY_ID: ci
+      S3_SECRET_ACCESS_KEY: ci
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

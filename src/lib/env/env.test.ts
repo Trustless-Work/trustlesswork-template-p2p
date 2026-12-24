@@ -39,6 +39,13 @@ describe("environment validation", () => {
     ["PLATFORM_FEE_PERCENT", "1.234"],
     ["PLATFORM_FEE_PERCENT", "-1"],
     ["PLATFORM_FEE_PERCENT", "99.01"],
+    ["S3_ENDPOINT", undefined],
+    ["S3_ENDPOINT", "localhost:9090"],
+    ["S3_REGION", undefined],
+    ["S3_BUCKET", undefined],
+    ["S3_BUCKET", "Evidence_Bucket"],
+    ["S3_ACCESS_KEY_ID", undefined],
+    ["S3_SECRET_ACCESS_KEY", undefined],
   ])("names %s when it is %j", async (name, value) => {
     vi.stubEnv(name, value)
 
@@ -58,11 +65,13 @@ describe("environment validation", () => {
 it("never shows the value of an invalid secret", async () => {
   vi.stubEnv("DATABASE_URL", "mysql://admin:hunter2@db/p2p")
   vi.stubEnv("DATA_ENCRYPTION_KEY", "c2hvcnQta2V5")
+  vi.stubEnv("S3_ENDPOINT", "ftp://storage-secret-host")
 
   const error: unknown = await import("./env").catch((cause) => cause)
 
   expect(String(error)).toContain("DATABASE_URL")
-  expect(String(error)).not.toMatch(/hunter2|c2hvcnQta2V5/)
+  expect(String(error)).toContain("S3_ENDPOINT")
+  expect(String(error)).not.toMatch(/hunter2|c2hvcnQta2V5|storage-secret-host/)
 })
 
 describe("clientEnv", () => {
@@ -87,6 +96,12 @@ describe("serverEnv", () => {
     expect(serverEnv.escrow.asset.code).toBe("USDC")
     expect(serverEnv.escrow.asset.issuer).toMatch(/^G/)
     expect(serverEnv.escrow.arbiterAddress).toBeUndefined()
+    expect(serverEnv.storage).toMatchObject({
+      endpoint: "http://localhost:1",
+      region: "us-east-1",
+      bucket: "unit-test",
+      credentials: { accessKeyId: "unit", secretAccessKey: "unit" },
+    })
   })
 
   it("cannot be loaded where server-only code is rejected", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { toTestDatabaseUrl } from "./tooling-env-schema"
+import { toTestDatabaseUrl, toTestStorageEndpoint } from "./tooling-env-schema"
 
 describe("toTestDatabaseUrl", () => {
   it.each(["localhost", "127.0.0.1", "db"])(
@@ -18,6 +18,24 @@ describe("toTestDatabaseUrl", () => {
       expect(() =>
         toTestDatabaseUrl(`postgresql://p2p:p2p@${host}:5432/p2p`)
       ).toThrow("local")
+    }
+  )
+})
+
+describe("toTestStorageEndpoint", () => {
+  it.each(["localhost", "127.0.0.1", "storage"])(
+    "accepts the local service on %s",
+    (host) => {
+      expect(toTestStorageEndpoint(`http://${host}:9090`)).toBe(
+        `http://${host}:9090`
+      )
+    }
+  )
+
+  it.each(["s3.us-east-1.amazonaws.com", "storage.example.com"])(
+    "refuses the remote service %s",
+    (host) => {
+      expect(() => toTestStorageEndpoint(`https://${host}`)).toThrow("local")
     }
   )
 })
