@@ -53,11 +53,14 @@ JSON, or not an object. Everything else gets a `2xx`:
   A header id longer than the column (80) cannot be stored. It is answered `204` and logged only (`webhook.unstorable`).
 - The required columns get safe values: `type` = body `type` if it is a string of ≤ 64 characters, else `"unknown"`;
   `network` = body `data.network` if it is a string of ≤ 16 characters, else `"unknown"`; `occurredAt` = body `timestamp`
-  if it is a valid date, else the signed `webhook-timestamp`. Nullable columns that do not fit their type are null.
-- A body that passes the strict envelope schema is stored as the data model says.
-- An unknown type, or a body that fails the strict schema, is stored as `IGNORED` with `lastError` `UNKNOWN_TYPE`,
-  `UNEXPECTED_SHAPE` or `ID_MISMATCH`, and logged with `alert: true` for a shape change. A stored row keeps the
-  duplicate check working.
+  if it is a valid date, else the signed `webhook-timestamp`. Text with a NUL character is unusable (PostgreSQL refuses it).
+- Only `type`, `network` and `contractId` decide. Without a usable one the event is `IGNORED` `UNEXPECTED_SHAPE` and logged
+  with `alert: true`. A body `id` other than the header's is `ID_MISMATCH` (alert too). An unknown type is `UNKNOWN_TYPE`.
+- The secondary fields never make an event ignored. The REST API gives `ledgerSeq` as a numeric string, the webhook docs
+  as a number, and no real delivery has been seen. So `ledgerSeq` (0 to 2^63 − 1), `txIndex` and `eventIndex` (0 to
+  2^31 − 1) are taken from a number or a numeric string. `txHash` is 64 hex characters, lowercased, or null. Anything else,
+  or anything past its column, is stored as null. The names of those fields (never their values) are logged as the warning
+  `webhook.odd_fields`. A stored row keeps the duplicate check working.
 
 ## 2. What runs after the answer in Next.js 16 (#55)
 
@@ -120,6 +123,9 @@ TW event payloads for the same transactions (read 2026-12-24 from the events end
 effects, and a Horizon outage cannot stop a deposit. Only `APPROVE_AND_RELEASE`, `RESOLVE_DISPUTE` and `WITHDRAW_EXCESS`
 read effects. For those, "effects not readable yet" keeps the transaction as it is, to be retried.
 
+Rows are unique per `(escrowId, txHash, kind)`, not `(txHash, kind)`: one transaction can deposit into the escrows of two
+orders (a contract can do that), and each order keeps its own row for its balance check.
+
 TW event fee fields are not used. Horizon over Stellar RPC events: RPC keeps a short window of history, while reconciliation
 may look at transactions days old. `src/lib/stellar-network.ts` already reads Horizon.
 
@@ -162,7 +168,7 @@ No lock is needed for correctness. Every write is conditional:
 
 - transaction status `updateMany … where status in (BUILT, SUBMITTED)`;
 - order `version`;
-- unique `(txHash, kind)`, envelope `id` and `txHash`.
+- unique `(escrowId, txHash, kind)`, envelope `id` and `txHash`.
 
 To avoid doing the same work twice, an event is **claimed**: `updateMany where id = ? and attempts = <seen>` sets
 `attempts + 1`. The run that updates no row skips it. A claim lost in a crash leaves the row `RECEIVED`/`FAILED`, so it is

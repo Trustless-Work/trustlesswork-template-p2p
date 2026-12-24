@@ -15,24 +15,24 @@ the ones each task creates or edits.
 No dependency. Reuses `src/lib/api/read-limited-body.ts` (#63) unchanged. Files: `src/lib/webhooks/**`, `src/app/api/webhooks/trustless-work/route.ts`, `src/lib/env/**`,
 `docs/platforms/trustless-work.md`, `docs/engineering/escrow-integration.md`.
 
-- [ ] T001 Env: optional `TRUSTLESS_WORK_WEBHOOK_SECRET` (`whsec_` + base64 of 24–64 bytes) and optional `CRON_SECRET` (≥ 32 chars), refused at startup when malformed, the message naming the variable; `serverEnv.webhooks.secret`, `serverEnv.cron.secret`; tests (FR-004, FR-019)
-- [ ] T002 [P] `standard-webhooks.ts` `verifySignature`: Standard Webhooks known-answer vector (`research.md` §1), two signatures, altered body / id / timestamp, ±301 s, non-integer timestamp, `v1a` item, bad base64, different digest length (FR-004, FR-005)
-- [ ] T003 [P] Body read with the **existing** `readLimitedBody(request, 65_536)` (`src/lib/api/read-limited-body.ts`), no new reader: route tests that its `ApiError` becomes `413` (over the limit, with and without `content-length`) or `400` (stream broken) with an empty body, nothing stored, only the step code logged (FR-005)
-- [ ] T004 [P] `envelope.schema.ts`: strict schema of the contract and `inboxRowOf(headers, json)`: header id as key; fallbacks `type`/`network` `"unknown"`, `occurredAt` = `webhook-timestamp`; `IGNORED` with `UNKNOWN_TYPE` / `UNEXPECTED_SHAPE` / `ID_MISMATCH`; `data.escrow` dropped; tests for each fallback (FR-006)
-- [ ] T005 Route `POST /api/webhooks/trustless-work`: the order of checks of the contract; `503`, `413`, `401` with no body; after a valid signature `400` only for a body that is not JSON or not an object; an authentic unknown type or shape → `204` and an `IGNORED` row; a header id over 80 → `204`, nothing stored, logged; route tests that each refusal stores nothing and logs no body (Done when 1, FR-006, FR-007)
-- [ ] T006 Test: a valid delivery answers in < 1 s locally while the `after()` work is held open (Done when 2, FR-008, SC-004)
-- [ ] T007 Docs: `trustless-work.md` §7 (seconds, size cap, verification sample, test answers), `escrow-integration.md` §8 step 1
-- [ ] T008 Gate (Done when 3)
+- [x] T001 Env: optional `TRUSTLESS_WORK_WEBHOOK_SECRET` (`whsec_` + base64 of 24–64 bytes) and optional `CRON_SECRET` (≥ 32 chars), refused at startup when malformed, the message naming the variable; `serverEnv.webhooks.secret`, `serverEnv.cron.secret`; tests (FR-004, FR-019)
+- [x] T002 [P] `standard-webhooks.ts` `verifySignature`: Standard Webhooks known-answer vector (`research.md` §1), two signatures, altered body / id / timestamp, ±301 s, non-integer timestamp, `v1a` item, bad base64, different digest length (FR-004, FR-005)
+- [x] T003 [P] Body read with the **existing** `readLimitedBody(request, 65_536)` (`src/lib/api/read-limited-body.ts`), no new reader: route tests that its `ApiError` becomes `413` (over the limit, with and without `content-length`) or `400` (stream broken) with an empty body, nothing stored, only the step code logged (FR-005)
+- [x] T004 [P] `envelope.schema.ts`: strict schema of the contract and `inboxRowOf(headers, json)`: header id as key; fallbacks `type`/`network` `"unknown"`, `occurredAt` = `webhook-timestamp`; `IGNORED` with `UNKNOWN_TYPE` / `UNEXPECTED_SHAPE` / `ID_MISMATCH`; `data.escrow` dropped; tests for each fallback (FR-006)
+- [x] T005 Route `POST /api/webhooks/trustless-work`: the order of checks of the contract; `503`, `413`, `401` with no body; after a valid signature `400` only for a body that is not JSON or not an object; an authentic unknown type or shape → `204` and an `IGNORED` row; a header id over 80 → `204`, nothing stored, logged; route tests that each refusal stores nothing and logs no body (Done when 1, FR-006, FR-007)
+- [x] T006 Test: a valid delivery answers in < 1 s locally while the `after()` work is held open (Done when 2, FR-008, SC-004)
+- [x] T007 Docs: `trustless-work.md` §7 (seconds, size cap, verification sample, test answers), `escrow-integration.md` §8 step 1
+- [x] T008 Gate (Done when 3)
 
 ## #55 Store events in the inbox
 
 Depends on #54 (same route). Files: `src/server/webhook-inbox.ts`, the route, `docs/engineering/escrow-integration.md` §8.
 
-- [ ] T009 `storeEvent`: resolve `orderId` (escrow, then a `DEPLOY` transaction's `contractId`); `IGNORED` at insert for another network, no order, `funded`, `milestone_approved`, `ttl_extended`, unknown type; unique id → `"duplicate"`; db test: the same event twice → one row (Done when 1, FR-009, FR-011)
+- [x] T009 `storeEvent`: resolve `orderId` (escrow, then a `DEPLOY` transaction's `contractId`); `IGNORED` at insert for another network, no order, `funded`, `milestone_approved`, `ttl_extended`, unknown type; unique id → `"duplicate"`; db test: the same event twice → one row (Done when 1, FR-009, FR-011)
 - [ ] T010 Route: insert before answering, `204` new / `200` duplicate, then `after(() => processEvent(id))` (FR-010)
-- [ ] T011 `processEvent`: claim by `attempts` compare-and-set; coalesce (`reconciledAt` ≥ `receivedAt` → `PROCESSED` with no call; reconciled < 10 s ago → left `RECEIVED`); end `PROCESSED` or `FAILED` with a stable `lastError` code (≤ 200 chars, no upstream text); stop at 10 attempts with an `alert: true` log. Db tests: an error leaves the row ready for retry; a claim lost in a crash is retried; two claimers → one runs; 20 deposit events for one order → one reconciliation (Done when 2, FR-010, FR-030)
-- [ ] T012 Test: `data.escrow` is never stored, even when present and large (FR-009, `OD-T20`)
-- [ ] T013 Gate (Done when 3)
+- [x] T011 `processEvent`: claim by `attempts` compare-and-set; coalesce (`reconciledAt` ≥ `receivedAt` → `PROCESSED` with no call; reconciled < 10 s ago → left `RECEIVED`); end `PROCESSED` or `FAILED` with a stable `lastError` code (≤ 200 chars, no upstream text); stop at 10 attempts with an `alert: true` log. Db tests: an error leaves the row ready for retry; a claim lost in a crash is retried; two claimers → one runs; 20 deposit events for one order → one reconciliation (Done when 2, FR-010, FR-030)
+- [x] T012 Test: `data.escrow` is never stored, even when present and large (FR-009, `OD-T20`)
+- [x] T013 Gate (Done when 3)
 
 ## #56 Process each event type
 
@@ -41,6 +41,9 @@ Depends on #55 and on **#50 merged** (`recheckDeposit`). Files: `src/server/reco
 - [ ] T014 **Testnet spike** (throwaway escrows deployed through the beta API with harness keypairs, as `specs/008-custody/research.md` §1; script in `../reports/webhooks/harness/`; aborts unless the `.env` check passes; no app write). Capture the event rows and webhook raw kinds of: a dispute by the buyer and by the seller, a resolve, a milestone status change, an update by a throwaway admin. Confirm who may sign `dispute`. Record them in `research.md` §4 and as fixtures. Kinds that cannot be produced are written down as not seen (FR-012)
 - [ ] T015 Adapter `readEscrowEvents(contractId, cursor)` with a Zod schema from the live rows, all pages, and recorded fixtures (FR-012)
 - [ ] T016 `reconcileOrder` steps 1, 2 and 4: confirm pending transactions with `confirmEscrowTransaction`; deposit through `recheckDeposit` while `CREATED` (FR-001, FR-012, FR-013)
+  > Note from #55 for T016 and T032: write `Escrow.reconciledAt` only when a reconciliation **finished well**, and write
+  > the time it **started**. `processEvent` marks an event received before `reconciledAt` as covered, with no call. A
+  > value written after a failed reconciliation would mark those events processed and lose them.
 - [ ] T017 `processEvent` dispatch for every type of escrow-integration §8, through `reconcileOrder` (including `updated`/`milestones_managed`, whose alert comes only from the events read); a test per type, including `funded` ignored and `deposited` acted on (Done when 1, FR-012, TW-WH-9)
 - [ ] T018 Db test: a webhook and the page confirm the same `FUND` at the same moment → one history entry (Done when 2, FR-003)
 - [ ] T019 Db test: the same events in any order, and repeated → the same final state and history (FR-003, TW-WH-6)
@@ -69,6 +72,7 @@ Depends on #55, #56 and the migration. Files: `src/server/scheduler.ts`, `src/ap
 `scripts/jobs-dev.ts`, `package.json`, docs.
 
 - [ ] T031 Migration if #59 has not written it yet (data-model.md; review the SQL; `pnpm db:migrate` locally only)
+  > Already written in #55 (see T040): nothing left for this task.
 - [ ] T032 `runTick`: the four steps of the contract, a 25 s budget, a batch of 25, steps as an array; `reconciledAt` = start time of each reconciliation; open orders first, closed ones (≤ 7 days) only after them and at most hourly; a Trustless Work budget of 30 calls per run; the first 429 stops the key-using steps, `Retry-After` (60 s by default) kept in module memory and honored by the next ticks; step 1 only calls `confirmEscrowTransaction`, never ends a transaction by the clock. Db tests: an expired `BUILT` the network has not passed stays; 40 open and 40 closed orders → only open ones run; a 429 on the third order → no further key call this run and in the next tick before `Retry-After`; steps 1 and 4 still run (FR-002, FR-020, FR-030)
 - [ ] T033 Route `GET /api/cron/tick`: constant-time `CRON_SECRET`; missing, wrong or unset → `401`; tests (Done when 3, FR-019)
 - [ ] T034 Db test: a `SUBMITTED` `FUND` with no webhook → confirmed and `IN_CUSTODY` after the runs (Done when 1, SC-002)
@@ -85,6 +89,8 @@ T040–T045 need nothing else. T046 depends on #56. Files: `prisma/**`, `src/dom
 `src/server/reconciliation.ts`, `docs/guides/operations.md`, `docs/README.md`, docs.
 
 - [ ] T040 Migration `Order.holdAt`, `Order.holdCode`, `Escrow.reconciledAt` + index (data-model.md); review the SQL; `docs/engineering/data-model.md` §5 schema
+  > Already written in #55: `prisma/migrations/20261224120000_order_hold_escrow_reconciled`. A second migration,
+  > `20261224130000_money_movement_escrow_key`, keys `MoneyMovement` by `(escrowId, txHash, kind)`.
 - [ ] T041 [P] `classifyOutsideAction` (pure) → `accept` / `skip` / `{ alert, hold }`, at ledger close time. Every row of `research.md` §7 and its "Who can cause what" table: a party dispute (accepted); an early release (alert + hold); an out-of-time status change by the buyer (alert, **no hold**); a dispute outside the allowed states (alert, no hold); our keys (`PLATFORM_KEY_OUTSIDE_APP`, hold); no verifier (`OUTSIDE_ACTION_UNVERIFIED`, hold only if money moves); a stranger's deposit, foreign token, TTL extension or non-role actor → `skip`, never an alert (FR-021, FR-022, FR-024, FR-031, SC-008)
 - [ ] T042 `adoptTransaction`: the `CONFIRMED` row of data-model; a race on `txHash` re-reads; db test (FR-021)
 - [ ] T043 [P] Dispute verifier: the on-chain escrow reads disputed; signer is the buyer or seller (FR-021)

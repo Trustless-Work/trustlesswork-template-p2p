@@ -40,6 +40,11 @@ describe("environment validation", () => {
     ["PLATFORM_FEE_PERCENT", "1.234"],
     ["PLATFORM_FEE_PERCENT", "-1"],
     ["PLATFORM_FEE_PERCENT", "99.01"],
+    // Trustless Work refuses decimals (TW-API-7): no escrow could be created.
+    ["PLATFORM_FEE_PERCENT", "1.5"],
+    ["PLATFORM_FEE_PERCENT", "1.0"],
+    ["PLATFORM_FEE_PERCENT", "100"],
+    ["PLATFORM_FEE_PERCENT", "01"],
     ["S3_ENDPOINT", undefined],
     ["S3_ENDPOINT", "localhost:9090"],
     ["S3_REGION", undefined],
@@ -51,6 +56,24 @@ describe("environment validation", () => {
     vi.stubEnv(name, value)
 
     await expect(import("./env")).rejects.toThrow(name)
+  })
+
+  it.each(["0", "1", "99"])(
+    "accepts the whole platform fee percent %s",
+    async (value) => {
+      vi.stubEnv("PLATFORM_FEE_PERCENT", value)
+      const { serverEnv } = await import("./server")
+
+      expect(serverEnv.escrow.platformFeePercent).toBe(value)
+    }
+  )
+
+  it("says why a decimal platform fee is refused", async () => {
+    vi.stubEnv("PLATFORM_FEE_PERCENT", "1.5")
+
+    await expect(import("./env")).rejects.toThrow(
+      /PLATFORM_FEE_PERCENT: Must be a whole percent from 0 to 99/
+    )
   })
 
   it.each(["NEXT_PUBLIC_CAVOS_APP_ID", "ARBITER_WALLET_ADDRESS"])(

@@ -364,6 +364,8 @@ describe("FR-021: only the escrow reference is stored", () => {
     "contractVersion",
     "deployTxHash",
     "createdAt",
+    // When our own reconciliation ran: not escrow data (F-13 data-model.md, OD-T19).
+    "reconciledAt",
   ]
 
   async function snapshot() {

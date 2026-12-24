@@ -22,6 +22,17 @@ const ESCROW_SETTINGS = [
 
 type Settings = Partial<Record<string, string>>
 
+const WEBHOOK_SECRET_PREFIX = "whsec_"
+
+/** Standard Webhooks: `whsec_` + base64 of 24 to 64 random bytes (TW-WH-2). */
+function isWebhookSecret(value: string): boolean {
+  const key = value.slice(WEBHOOK_SECRET_PREFIX.length)
+  if (!value.startsWith(WEBHOOK_SECRET_PREFIX)) return false
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(key) || key.length % 4 !== 0) return false
+  const bytes = Buffer.from(key, "base64").length
+  return bytes >= 24 && bytes <= 64
+}
+
 /** The escrow settings are all set or none, and the four platform wallets differ (TW-ROLE-1, TW-ROLE-2). */
 function checkEscrowSettings(env: Settings, ctx: z.RefinementCtx): void {
   if (ESCROW_SETTINGS.every((name) => env[name] === undefined)) return
@@ -87,11 +98,17 @@ export const serverEnvSchema = createEnv({
       }),
     ESCROW_ASSET_CODE: z.string().regex(/^[a-zA-Z0-9]{1,12}$/),
     ESCROW_ASSET_ISSUER: stellarAddress,
-    // At most 99, with 2 decimals (TW-FEE-4, TW-API-7).
-    PLATFORM_FEE_PERCENT: z
+    // A whole percent from 0 to 99: the deploy refuses decimals (TW-API-7) and more than 99 (TW-FEE-4).
+    PLATFORM_FEE_PERCENT: z.string().regex(/^(0|[1-9]\d?)$/, {
+      message: "Must be a whole percent from 0 to 99, e.g. 1",
+    }),
+    // Optional: without it the scheduler route refuses every call (OD-T05).
+    CRON_SECRET: z
       .string()
-      .regex(/^(0|[1-9]\d?)(\.\d{1,2})?$/)
-      .refine((value) => Number(value) <= 99),
+      .min(32, {
+        message: "Must be at least 32 characters: openssl rand -hex 32",
+      })
+      .optional(),
     PLATFORM_WALLET_SECRET_KEY: stellarSecretKey.optional(),
     SETTLEMENT_RESOLVER_SECRET_KEY: stellarSecretKey.optional(),
     NODE_ENV: z.enum(["development", "test", "production"]),
@@ -104,6 +121,14 @@ export const serverEnvSchema = createEnv({
     TRUSTLESS_WORK_API_URL: z
       .url({ protocol: /^https$/ })
       .default("https://beta.api.trustlesswork.com"),
+    // Optional: without it the webhook receiver answers 503 (TW-WH-2).
+    TRUSTLESS_WORK_WEBHOOK_SECRET: z
+      .string()
+      .refine(isWebhookSecret, {
+        message:
+          "Must be whsec_ + base64 of 24 to 64 bytes, as the Backoffice shows it",
+      })
+      .optional(),
     // Optional: without it no escrow can be built (TW-API-1).
     TRUSTLESS_WORK_API_KEY: z
       .string()
@@ -118,6 +143,7 @@ export const serverEnvSchema = createEnv({
     ESCROW_ASSET_CODE: process.env.ESCROW_ASSET_CODE,
     ESCROW_ASSET_ISSUER: process.env.ESCROW_ASSET_ISSUER,
     PLATFORM_FEE_PERCENT: process.env.PLATFORM_FEE_PERCENT,
+    CRON_SECRET: process.env.CRON_SECRET,
     PLATFORM_WALLET_SECRET_KEY: process.env.PLATFORM_WALLET_SECRET_KEY,
     SETTLEMENT_RESOLVER_SECRET_KEY: process.env.SETTLEMENT_RESOLVER_SECRET_KEY,
     NODE_ENV: process.env.NODE_ENV,
@@ -128,6 +154,7 @@ export const serverEnvSchema = createEnv({
     S3_SECRET_ACCESS_KEY: process.env.S3_SECRET_ACCESS_KEY,
     TRUSTLESS_WORK_API_URL: process.env.TRUSTLESS_WORK_API_URL,
     TRUSTLESS_WORK_API_KEY: process.env.TRUSTLESS_WORK_API_KEY,
+    TRUSTLESS_WORK_WEBHOOK_SECRET: process.env.TRUSTLESS_WORK_WEBHOOK_SECRET,
   },
   createFinalSchema: (shape) =>
     z.object(shape).superRefine(checkEscrowSettings),

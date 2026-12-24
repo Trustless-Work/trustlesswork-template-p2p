@@ -9,12 +9,12 @@ Order of checks. Each step runs only if the previous one passed:
 
 | Step | Failure → answer | Stored |
 | --- | --- | --- |
-| 1. `TRUSTLESS_WORK_WEBHOOK_SECRET` is configured | `503`, no body | Nothing |
+| 1. `TRUSTLESS_WORK_WEBHOOK_SECRET` is configured | `503`, no body | Nothing (no audit row either: a refusal writes nothing, FR-007) |
 | 2–3. Raw bytes through the existing `readLimitedBody(request, 65_536)` (`src/lib/api/read-limited-body.ts`): `content-length` first, then a running count | Its `ApiError` is caught around this call only → `new Response(null, { status: error.status })`: `413` (or `400` if the stream broke), no body | Nothing |
 | 4. `webhook-id`, `webhook-timestamp`, `webhook-signature` present; timestamp an integer within ±300 s of now | `401`, no body | Nothing |
 | 5. HMAC-SHA256 over `{id}.{timestamp}.{raw bytes}` with base64-decoded secret matches any `v1,` item, compared in constant time | `401`, no body | Nothing |
 | 6. Parse JSON to an object | Not JSON or not an object → `400`, no body (the only refusal after a valid signature) | Nothing |
-| 7. Strict envelope schema (below), body `id` = `webhook-id` | Never refused. A failure stores the row `IGNORED` with `UNEXPECTED_SHAPE` / `ID_MISMATCH` / `UNKNOWN_TYPE` and the fallbacks of `research.md` §1 | One row |
+| 7. Envelope (below), body `id` = `webhook-id` | Never refused. No usable `type`, `network` or `contractId` → `IGNORED` `UNEXPECTED_SHAPE`; another body `id` → `ID_MISMATCH`; unknown type → `UNKNOWN_TYPE`; fallbacks of `research.md` §1. Odd secondary fields → null, and a warning | One row |
 | 8. Insert into the inbox, key = `webhook-id` | Duplicate → `200`. A header id over 80 characters → `204`, logged only | Nothing new |
 | 9. New row → `204`; if `RECEIVED`, `after()` → `processEvent(id)` | — | One row |
 
@@ -22,16 +22,22 @@ The answer never echoes the payload or why it was refused. Logs carry `webhook.r
 `interrupted`, `headers`, `timestamp`, `signature`, `json`) and never the body, headers or signature. An authentic body of an
 unknown shape is logged as `webhook.unexpected_shape` with `alert: true`.
 
-Strict envelope schema (unknown keys are allowed, and `type` is any string, TW-WH-8). A known `type` of
-escrow-integration §8 that fails it is stored `IGNORED` (`UNEXPECTED_SHAPE`); the tick's reconciliation of open orders
-still covers its effect:
+Envelope (unknown keys are allowed, and `type` is any string, TW-WH-8). Text never holds a NUL character, which
+PostgreSQL refuses. Only the first three fields decide; a known `type` without them is stored `IGNORED`
+(`UNEXPECTED_SHAPE`) and the tick's reconciliation of open orders still covers its effect:
 
 ```text
-{ id: string 1..80, type: string 1..64, timestamp: ISO date-time,
-  data: { network: string, contractId: string 1..56, platformId?: string, rawKind?: string,
-          sourceType?: "event" | "deposit", txHash: 64-hex | null,
-          ledgerSeq: int ≥ 0, txIndex: int ≥ 0, eventIndex: int ≥ 0, escrow?: unknown } }
+decides:    type: string 1..64, data.network: string 1..16, data.contractId: string 1..56
+secondary:  id: string (= webhook-id), timestamp: ISO date-time (else webhook-timestamp),
+            data.txHash: 64-hex (lowercased) | null,
+            data.ledgerSeq: 0..2^63-1, data.txIndex: 0..2^31-1, data.eventIndex: 0..2^31-1
+              (a number, or a numeric string as the REST API gives them)
+ignored:    data.platformId, data.rawKind, data.sourceType, data.escrow, any other key
 ```
+
+A secondary field out of shape or past its column is stored as null, and its name (never its value) is logged as the
+warning `webhook.odd_fields`. No audit row is written for this route: a refusal writes nothing, and the `WebhookEvent`
+row is the record of an accepted delivery.
 
 `data.escrow` is validated as `unknown` and dropped (`OD-T20`).
 

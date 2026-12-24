@@ -62,7 +62,7 @@ Built by the server from the frozen order conditions; the seller only signs it.
 | `title` | `P2P order <orderId>` |
 | `description` | Fixed, non-personal summary: asset amount and fee percentages. |
 | `amount` | Order asset amount (token units) |
-| `platformFee` | Order's `platformFeePercent` snapshot (`OD-B13`), at most 2 decimals (basis points on-chain, TW-API-7) |
+| `platformFee` | Order's `platformFeePercent` snapshot (`OD-B13`): a whole percent from 0 to 99, because the deploy refuses decimals (TW-API-7; basis points on-chain). Orders frozen earlier with decimals keep them, and their deposit answers `502 ESCROW_CONFIG_REJECTED` |
 | `trustline` | Configured asset (Testnet USDC, `OD-T08`) |
 | `roles.receiver` | Buyer wallet |
 | `roles.serviceProviders` | `[buyer]` |
@@ -177,12 +177,24 @@ cancelled (BR-09) and any balance returns to the seller (§5).
 Endpoint: `POST /api/webhooks/trustless-work`, registered in the Backoffice for the
 configured network with all `escrow.*` events (TW-WH-1).
 
-1. Read the **raw body**, verify the Standard Webhooks signature with the webhook secret
-   (`serverEnv`), and reject stale timestamps (TW-WH-4). Invalid → `401`, nothing stored.
-2. Insert the **envelope** into the inbox keyed by its `id` (unique). A duplicate → `200`.
-   `data.escrow` is not stored (`OD-T20`).
-3. Return `2xx` immediately; processing is idempotent and may run inline or deferred
-   (TW-WH-7).
+1. Read the **raw body** (at most 64 KiB, `413` above), verify the Standard Webhooks signature
+   with `TRUSTLESS_WORK_WEBHOOK_SECRET` in constant time, and reject timestamps more than 5
+   minutes off (TW-WH-4, TW-WH-5). Invalid → `401`, nothing stored, nothing explained. No secret
+   configured → `503`. The body and the signature are never logged.
+2. Insert the **envelope** into the inbox keyed by the signed `webhook-id` (unique), **before
+   answering**. New → `204`, duplicate → `200`. `data.escrow` is not stored (`OD-T20`). After a
+   valid signature only a body that is not a JSON object is refused (`400`): an unknown type, or
+   a body without a usable `type`, `network` or `contractId`, is stored as `IGNORED` with its
+   reason, so Trustless Work does not retry it (TW-WH-8). Odd secondary fields (`ledgerSeq`,
+   indexes, `txHash`, `timestamp`) never ignore an event: they are converted or stored as null,
+   with a warning. A refusal writes nothing, not even an audit row.
+   Events of another network, of an escrow that is no order's, and `funded`,
+   `milestone_approved` and `ttl_extended` are stored as `IGNORED` too.
+3. The `2xx` means "stored", never "processed". Processing runs after the answer and the
+   scheduler retries what is left (`RECEIVED` or `FAILED`, up to 10 attempts), because
+   `after()` is best effort (TW-WH-7, `specs/010-webhooks/research.md` §2). Each attempt claims
+   the row by comparing `attempts`; an event a later reconciliation already covered is marked
+   processed without any call.
 4. Process: find the order by `contractId`, **fetch the current state** from Trustless Work,
    then hand it to the same confirmation step as §6.5. The event is only a signal, so late
    or unordered deliveries are harmless (TW-WH-6). Webhooks never bypass the domain.

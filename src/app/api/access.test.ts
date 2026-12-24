@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { writeAuditLog } from "@/lib/api/audit-log"
 
 vi.mock("@/lib/api/audit-log", () => ({ writeAuditLog: vi.fn() }))
 
@@ -8,7 +10,10 @@ const PUBLIC_ROUTES = [
   "./auth/challenge/route.ts",
   "./auth/logout/route.ts",
   "./auth/verify/route.ts",
+  "./webhooks/trustless-work/route.ts",
 ]
+/** Called by a server, not a browser: the signature is the authentication, never the origin. */
+const SIGNED_ROUTES = ["./webhooks/trustless-work/route.ts"]
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const
 const MUTATING = ["POST", "PUT", "PATCH", "DELETE"]
 
@@ -45,14 +50,25 @@ describe("every endpoint", () => {
     }
   )
 
-  it.each(handlers.filter(({ method }) => MUTATING.includes(method)))(
-    "$method $file answers 403 to another site",
+  it.each(
+    handlers.filter(
+      ({ file, method }) =>
+        MUTATING.includes(method) && !SIGNED_ROUTES.includes(file)
+    )
+  )(
+    "$method $file answers 403 to another site, and audits it",
     async ({ method, handler }) => {
       const response = await call(method, handler, "https://evil.example")
 
       expect(response.status).toBe(403)
+      // Only a signed route opts out of the audit entry (`audit: false`): a refusal there writes nothing.
+      expect(writeAuditLog).toHaveBeenCalledOnce()
     }
   )
+})
+
+afterEach(() => {
+  vi.mocked(writeAuditLog).mockClear()
 })
 
 describe("evidence (FR-016)", () => {

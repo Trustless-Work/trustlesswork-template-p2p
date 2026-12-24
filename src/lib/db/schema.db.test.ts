@@ -58,6 +58,7 @@ describe("database schema", () => {
   })
 
   it("OD-T19: keeps only a reference to the escrow", async () => {
+    // reconciledAt is when our own reconciliation ran, not escrow data (F-13 data-model.md).
     expect(await columnsOf("Escrow")).toEqual([
       "contractId",
       "contractVersion",
@@ -66,6 +67,7 @@ describe("database schema", () => {
       "id",
       "network",
       "orderId",
+      "reconciledAt",
       "type",
     ])
   })
