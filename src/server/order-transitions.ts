@@ -200,11 +200,18 @@ async function move(
  * for the arbiter, that they are the arbiter.
  */
 export async function moveOrder(request: OrderMove): Promise<MovedOrder> {
-  const result =
-    (await db.$transaction((tx) => move(tx, request))) ??
-    // Somebody was faster: it can be this same confirmation, from another source.
-    (await findMoved(db, request))
-  if (result) return result
+  let failure: unknown
+  try {
+    const result = await db.$transaction((tx) => move(tx, request))
+    if (result) return result
+  } catch (error) {
+    failure = error
+  }
+  // Somebody was faster: it can be this same confirmation, from another source. Its effect shows
+  // up as a changed version, or as a state that no longer allows the action.
+  const moved = await findMoved(db, request)
+  if (moved) return moved
+  if (failure) throw failure
 
   throw new ApiError(
     409,

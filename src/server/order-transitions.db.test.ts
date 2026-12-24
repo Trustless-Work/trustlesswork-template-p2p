@@ -231,6 +231,17 @@ describe("at the same time", () => {
     }
   })
 
+  /** Until another connection waits for a lock. */
+  const somebodyWaits = () =>
+    expect
+      .poll(async () => {
+        const [row] = await db.$queryRaw<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`
+        return row?.waiting
+      })
+      .toBe(1)
+
   it("does not write over a change that its person did not see", async () => {
     const order = await createOrder()
     // Holds the row, so that the action reads the old version and then waits.
@@ -241,14 +252,7 @@ describe("at the same time", () => {
         action: "SELLER_CANCELLATION",
         actor: sellerOf(order),
       }).catch((error: unknown) => error)
-      await expect
-        .poll(async () => {
-          const [row] = await db.$queryRaw<{ waiting: number }[]>`
-            SELECT count(*)::int AS waiting FROM pg_stat_activity
-            WHERE datname = current_database() AND wait_event_type = 'Lock'`
-          return row?.waiting
-        })
-        .toBe(1)
+      await somebodyWaits()
     })
 
     expect(await action).toMatchObject({ status: 409, code: "ORDER_CHANGED" })
@@ -275,6 +279,42 @@ describe("at the same time", () => {
       const { version, transitions } = await read(order)
       expect([version, transitions.length]).toEqual([1, 1])
     }
+  })
+
+  it("accepts a confirmation that another source saved between its two reads", async () => {
+    const order = await createOrder()
+    const escrowTransactionId = await proofOf(order, "FUND")
+    let second: Promise<unknown> | undefined
+    await db.$transaction(async (tx) => {
+      // It can look for the entry, which is not there yet, but not read the order.
+      await tx.$executeRaw`LOCK TABLE "Order" IN ACCESS EXCLUSIVE MODE`
+      second = move(order, {
+        action: "DEPOSIT_VERIFIED",
+        actor: sellerOf(order),
+        escrowTransactionId,
+      }).catch((error: unknown) => error)
+      await somebodyWaits()
+      await tx.order.update({
+        where: { id: order.id },
+        data: { state: "IN_CUSTODY", version: 1 },
+      })
+      await tx.orderTransition.create({
+        data: {
+          orderId: order.id,
+          sequence: 1,
+          fromState: "CREATED",
+          toState: "IN_CUSTODY",
+          actorRole: "SELLER",
+          actorId: order.sellerId,
+          reason: "DEPOSIT_VERIFIED",
+          escrowTransactionId,
+          requestId: "first",
+        },
+      })
+    })
+
+    expect(await second).toEqual({ state: "IN_CUSTODY", isNew: false })
+    expect((await read(order)).transitions).toHaveLength(1)
   })
 
   it("without history there is no change", async () => {
