@@ -5,3 +5,13 @@
 export const orderQueryKeys = {
   detail: (id: string) => ["orders", "detail", id] as const,
 }
+
+/** The order's state from what the `detail` key holds, for a feature that only follows it. */
+export function orderStateOf(order: unknown): string | undefined {
+  return order !== null &&
+    typeof order === "object" &&
+    "state" in order &&
+    typeof order.state === "string"
+    ? order.state
+    : undefined
+}
