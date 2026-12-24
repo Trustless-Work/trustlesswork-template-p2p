@@ -107,4 +107,18 @@ describe("problemDetailsSchema (TW-API-5)", () => {
       problemDetailsSchema.safeParse({ ...notFound, code: "" }).success
     ).toBe(false)
   })
+
+  it("fits what is stored: a code over 80 characters is refused, a longer trace dropped", () => {
+    const long = "X".repeat(81)
+    expect(
+      problemDetailsSchema.safeParse({ ...notFound, code: "X".repeat(80) })
+        .success
+    ).toBe(true)
+    expect(
+      problemDetailsSchema.safeParse({ ...notFound, code: long }).success
+    ).toBe(false)
+    expect(
+      problemDetailsSchema.parse({ ...notFound, traceId: long }).traceId
+    ).toBeUndefined()
+  })
 })

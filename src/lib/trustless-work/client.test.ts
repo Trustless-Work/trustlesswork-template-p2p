@@ -317,6 +317,16 @@ describe("a submit: sendTransaction", () => {
     })
   })
 
+  it("a code too long to store: unexpected, without the code", async () => {
+    const error = await failure(
+      adapter(
+        recorded({ status: 422, body: { ...tooLate, code: "X".repeat(81) } })
+      ).sendTransaction(SIGNED_XDR)
+    )
+
+    expect(error).toMatchObject({ kind: "unexpected", code: null })
+  })
+
   it("a 4xx that may have landed: its code and trace", async () => {
     const error = await failure(
       adapter(recorded({ status: 422, body: tooLate })).sendTransaction(

@@ -34,15 +34,21 @@ const ledgerString = z
   .transform(Number)
 const ledgerNumber = z.number().int().nonnegative()
 
-/** RFC 9457 body of every Trustless Work error (TW-API-5). */
+/** Code and trace are stored as they come, in columns of 80 characters (`errorCode`, `twTraceId`). */
+const STORED_TEXT_MAX = 80
+
+/**
+ * RFC 9457 body of every Trustless Work error (TW-API-5). A longer code is not a code: the
+ * answer counts as unexpected. A longer trace is dropped.
+ */
 export const problemDetailsSchema = z.object({
   type: z.string(),
   title: z.string(),
   status: z.number().int(),
-  code: z.string().min(1),
+  code: z.string().min(1).max(STORED_TEXT_MAX),
   detail: z.string(),
   instance: z.string().optional(),
-  traceId: z.string().optional(),
+  traceId: z.string().max(STORED_TEXT_MAX).optional().catch(undefined),
   extensions: z.record(z.string(), z.unknown()).optional(),
 })
 
