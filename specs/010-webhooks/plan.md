@@ -69,9 +69,10 @@ Re-checked after design: no violations.
   new reader. The route wraps only this call in `try/catch`: on an `ApiError` it returns
   `new Response(null, { status: error.status })` (413 `FILE_TOO_LARGE`, or 400 `UPLOAD_INTERRUPTED`) and logs the step
   code. It does not use the shared JSON error answer, which would put a message in the body.
-- `envelope.schema.ts`: the strict schema of the contract, plus `inboxRowOf(headers, json)`. That function always returns a
-  storable row: header id, the fallbacks for `type`/`network`/`occurredAt`, and `IGNORED` with a reason when the strict
-  schema fails (`research.md` §1). `data.escrow` is dropped.
+- `envelope.schema.ts`: `inboxRowOf(headers, json)` always returns a storable row: the header id, the fallbacks for
+  `type`/`network`/`occurredAt`, numbers bounded to their columns, no NUL character, and `IGNORED` with a reason only when
+  `type`, `network` or `contractId` is unusable or the type is unknown (`research.md` §1). It also returns the names of
+  the secondary fields it converted or dropped, for a warning. `data.escrow` is dropped.
 - Route: the order of checks in [contracts/webhooks-api.md](contracts/webhooks-api.md). After a valid signature, only a
   body that is not JSON or not an object gets `400`. Every other authentic body gets `204`, or `200` for a duplicate.
   `401`, `413` and `503` have no body.

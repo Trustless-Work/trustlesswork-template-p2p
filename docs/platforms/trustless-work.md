@@ -171,6 +171,15 @@ Source: [Introduction](https://docs.trustlesswork.com/trustless-work/v2-en/webho
 | TW-WH-9 | One contract funding emits `escrow.funded` **and** `escrow.deposited` (different ids, same `txHash`); a direct token transfer emits only `escrow.deposited`. For balances use `escrow.deposited` and read `data.escrow.balance`; never sum event amounts. |
 | TW-WH-10 | `data.escrow` is the escrow state **at delivery time**, not at event time, and may be `null`. |
 
+Details checked on 2026-12-24 for F-13 (`specs/010-webhooks/research.md` §1):
+
+- `webhook-timestamp` is an integer of Unix **seconds**. Items of other versions (`v1a`, `v2a`) are not sent and are
+  skipped.
+- No size limit is documented. The largest escrow object seen is 5.8 KB; the receiver caps bodies at **64 KiB** (`413`).
+- Trustless Work's own verification sample uses only `node:crypto` (`createHmac`, `timingSafeEqual`). The receiver does the
+  same, pinned by the published Standard Webhooks test vector (`src/lib/webhooks/standard-webhooks.test.ts`).
+- Its test script expects `204` for a new event, a `2xx` for a resend of the same id, and `401` for a wrong secret.
+
 A signed test event can be sent locally without an escrow or a registered URL:
 [Test and troubleshoot](https://docs.trustlesswork.com/trustless-work/v2-en/webhooks/testing).
 

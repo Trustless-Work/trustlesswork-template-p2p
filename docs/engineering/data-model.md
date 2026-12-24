@@ -402,6 +402,9 @@ model Order {
   paymentDeadlineAt      DateTime?         @db.Timestamptz(3)
   confirmationDeadlineAt DateTime?         @db.Timestamptz(3)
   closedAt               DateTime?         @db.Timestamptz(3)
+  /// Integrity hold: no new action and no further move until an operator reviews it. Never a state (F-13 #59).
+  holdAt                 DateTime?         @db.Timestamptz(3)
+  holdCode               String?           @db.VarChar(80)
   createdAt              DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime          @updatedAt @db.Timestamptz(3)
 
@@ -456,18 +459,22 @@ model OrderTransition {
 /// Reference to a Trustless Work escrow. Balance, roles, milestones and flags are
 /// NOT stored: they are fetched from Trustless Work by contractId.
 model Escrow {
-  id              String   @id @default(uuid(7)) @db.Uuid
-  orderId         String   @unique @db.Uuid
-  contractId      String   @unique @db.VarChar(56)
-  network         String   @db.VarChar(16)
-  type            String   @default("single-release") @db.VarChar(16)
-  contractVersion String   @default("v2") @db.VarChar(8)
-  deployTxHash    String   @unique @db.Char(64)
-  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  id              String    @id @default(uuid(7)) @db.Uuid
+  orderId         String    @unique @db.Uuid
+  contractId      String    @unique @db.VarChar(56)
+  network         String    @db.VarChar(16)
+  type            String    @default("single-release") @db.VarChar(16)
+  contractVersion String    @default("v2") @db.VarChar(8)
+  deployTxHash    String    @unique @db.Char(64)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  /// When our last reconciliation of it started: not escrow data (OD-T19), it orders the scheduler (F-13).
+  reconciledAt    DateTime? @db.Timestamptz(3)
 
   order          Order               @relation(fields: [orderId], references: [id], onDelete: Restrict)
   transactions   EscrowTransaction[]
   moneyMovements MoneyMovement[]
+
+  @@index([reconciledAt])
 }
 
 /// Every escrow transaction the server built, whoever signs it.
@@ -550,9 +557,9 @@ model MoneyMovement {
   order  Order  @relation(fields: [orderId], references: [id], onDelete: Restrict)
   escrow Escrow @relation(fields: [escrowId], references: [id], onDelete: Restrict)
 
-  @@unique([txHash, kind])
+  /// One transaction can pay into the escrows of two orders (a contract can do that): each keeps its row.
+  @@unique([escrowId, txHash, kind])
   @@index([orderId, occurredAt])
-  @@index([escrowId])
 }
 
 // ───────────── Payment, cancellation, disputes (F-05, F-06, F-07) ─────────────
