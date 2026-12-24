@@ -142,6 +142,31 @@ fees either way.
   `txHash`, `ledgerClosedAt`, `topics`, `payload`.
 - An order escrow has fewer than 10 events, so one page normally covers it. All pages are read.
 - It is the read model: it can lag the chain. Missing = "not yet"; it never decides a failure.
+
+**Spike T014** (2026-12-24, testnet, three throwaway escrows deployed through the beta API with throwaway seller, buyer,
+admin and stranger keypairs; script `../reports/webhook-process/harness/events-spike.ts`; fixtures
+`src/lib/trustless-work/fixtures/escrow-events*.json`):
+
+| Action | Signed by | Kind | Signer in `payload` |
+| --- | --- | --- | --- |
+| Deploy | seller | `tw_init` | — (`receiver`, `amount`, `trustline`, `platformFee`) |
+| Fund | seller | `tw_fund` | `funder` |
+| Milestone status `payment_marked` | buyer | `tw_ms_change` | `serviceProvider` |
+| Dispute | buyer | `tw_dispute` | `signer` |
+| Dispute | seller | `tw_dispute` | `signer` |
+| Dispute | stranger | — | refused at build: "Caller is not authorized to change the dispute flag." |
+| Resolve | settlement resolver | `tw_disp_resolve` | `disputeResolver` (`distributions`, fees) |
+| Update (before funding) | admin | `tw_update` | `admin` (`changes` per field) |
+| Manage milestones | admin | `tw_ms_manage` | `admin` |
+| Update (with funds) | admin | — | refused at build: "Provided escrow properties do not match the on-chain state." |
+| Approve and release | seller | `tw_ms_approve` + `tw_release`, same transaction | `approver`, `releaseSigner` |
+
+- `actor` is `null` on every row: the signer is read from `payload`.
+- Both parties may sign `dispute`; a stranger may not.
+- `order=asc` and `order=desc` both work; the adapter reads oldest first, 100 a page.
+- **Not seen:** a TTL extension (no API call builds one), a direct token transfer as an event (it shows in the deposits
+  trail), `tw_withdraw` in this run (seen in T008), and the webhook `data.rawKind` of each kind (webhooks do not reach
+  localhost). They are not mapped from a guess.
 - An event names the transaction and the actor. Confirmation then reads the chain: `confirmEscrowTransaction` uses RPC and
   Horizon, and the deposit uses the on-chain escrow and balance (`OD-T11`).
 

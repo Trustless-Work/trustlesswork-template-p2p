@@ -84,7 +84,7 @@ budget of **30** and stop at the first `429` (`research.md` §6). After a 429, t
 
 `reconcileOrder`, the only routine behind a webhook and the scheduler:
 
-1. Load the order, its escrow and its transactions; set `reconciledAt` = the start time. No escrow → confirm its
+1. Load the order, its escrow and its transactions; note the start time. No escrow → confirm its
    `BUILT`/`SUBMITTED` `DEPLOY` and stop.
 2. `confirmEscrowTransaction` for each `BUILT`/`SUBMITTED` transaction of the order.
 3. Read all pages of `GET /escrows/{contractId}/events`. For each event with a `txHash` that is not one of the order's
@@ -102,6 +102,13 @@ budget of **30** and stop at the first `429` (`research.md` §6). After a 429, t
 
 A source that lags or is down never moves anything and never alerts. It is "not yet", or an error that makes the event
 `FAILED`.
+
+The routine returns `{ complete, pending }`. `reconciledAt` gets the start time **only when complete**: no transaction
+still open, no confirmed deploy without its `Escrow` (it is confirmed again), no deposit check waiting for the read-model (a short balance read from the chain is the seller's to fix and
+counts as complete), no read cut by its bound (every run reads from the first page: past the bound is never read), no outside action left unjudged, and every webhook it would cover
+(received before the start, not finished) names a transaction one of its reads showed. It never moves backwards. Not
+complete → `processEvent` leaves the event `FAILED` `RECONCILE_PENDING` for the scheduler, so a read made before an effect
+was visible never covers it. Until #59 plugs in, an outside action is "unjudged": kept under watch, never accepted.
 
 ## Plug-in points for later features
 
