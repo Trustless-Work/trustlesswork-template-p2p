@@ -145,6 +145,27 @@ export const depositsPageSchema = z.object({
 })
 export type EscrowDepositsPage = z.infer<typeof depositsPageSchema>
 
+/**
+ * An event of the read-model (`GET /escrows/{contractId}/events`, T014). `actor` came null on every
+ * live row: who signed is in `payload` (`signer`, `funder`, `admin`, …). `topics` is not used.
+ */
+const escrowEventSchema = z.object({
+  kind: z.string().min(1).max(64),
+  actor: z.string().nullable(),
+  ledgerSeq: ledgerString,
+  txHash,
+  ledgerClosedAt: z.string(),
+  payload: z.record(z.string(), z.unknown()),
+})
+export type EscrowEvent = z.infer<typeof escrowEventSchema>
+
+export const eventsPageSchema = z.object({
+  data: z.array(escrowEventSchema),
+  hasMore: z.boolean(),
+  nextCursor: z.string().nullable(),
+})
+export type EscrowEventsPage = z.infer<typeof eventsPageSchema>
+
 /** `GET /escrow/single-release/v2/{contractId}`: `get_escrow` on the contract. */
 export const onChainEscrowSchema = z.object({
   contractId,

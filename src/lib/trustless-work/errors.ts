@@ -15,6 +15,7 @@ export type EscrowOperation =
   | "sendTransaction"
   | "readEscrow"
   | "readEscrowDeposits"
+  | "readEscrowEvents"
   | "readOnChainEscrow"
   | "readOnChainBalance"
 

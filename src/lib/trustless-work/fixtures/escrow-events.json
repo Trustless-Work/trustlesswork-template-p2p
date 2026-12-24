@@ -1,0 +1,118 @@
+{
+  "data": [
+    {
+      "kind": "tw_init",
+      "actor": null,
+      "ledgerSeq": "6425086",
+      "txHash": "991229841c93db59cb1b701f8d7039289d127187bc56ee7eb00c33009b646a90",
+      "ledgerClosedAt": "2026-12-24T21:51:29.000Z",
+      "topics": ["tw_init", "e2e-webhook-process-spike-1-1798149084785"],
+      "payload": {
+        "amount": "1",
+        "receiver": "GCE436RDOFJHMKWMOH3O5BVQH4VAPAJZNQXVJUAK5LXJJDGSJ2AUZD6M",
+        "trustline": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+        "platformFee": "1"
+      }
+    },
+    {
+      "kind": "tw_fund",
+      "actor": null,
+      "ledgerSeq": "6425088",
+      "txHash": "465e35277ed61af179fa2997ddd302429aba929437f09a20154627b9447a9734",
+      "ledgerClosedAt": "2026-12-24T21:51:39.000Z",
+      "topics": ["tw_fund", "e2e-webhook-process-spike-1-1798149084785"],
+      "payload": {
+        "amount": "1",
+        "funder": "GA6M3LBC33R5GJSKEMGZCDVUZMMFA4ZMTM3FH4QBBWBPOHGEACTV7VEO",
+        "fundedTotal": "10000000"
+      }
+    },
+    {
+      "kind": "tw_ms_change",
+      "actor": null,
+      "ledgerSeq": "6425090",
+      "txHash": "86dcbcb96a3f9b058470c7edd0319b1426929ea42969feeff928b0b208d77d84",
+      "ledgerClosedAt": "2026-12-24T21:51:49.000Z",
+      "topics": ["tw_ms_change", "e2e-webhook-process-spike-1-1798149084785"],
+      "payload": {
+        "updates": [
+          {
+            "index": 0,
+            "status": "payment_marked",
+            "evidenceHash": {
+              "0": 109,
+              "1": 135,
+              "2": 73,
+              "3": 196,
+              "4": 254,
+              "5": 0,
+              "6": 183,
+              "7": 87,
+              "8": 193,
+              "9": 188,
+              "10": 28,
+              "11": 55,
+              "12": 106,
+              "13": 153,
+              "14": 243,
+              "15": 29,
+              "16": 27,
+              "17": 211,
+              "18": 139,
+              "19": 66,
+              "20": 45,
+              "21": 68,
+              "22": 245,
+              "23": 182,
+              "24": 170,
+              "25": 45,
+              "26": 106,
+              "27": 108,
+              "28": 94,
+              "29": 151,
+              "30": 92,
+              "31": 186
+            }
+          }
+        ],
+        "serviceProvider": "GCE436RDOFJHMKWMOH3O5BVQH4VAPAJZNQXVJUAK5LXJJDGSJ2AUZD6M"
+      }
+    },
+    {
+      "kind": "tw_dispute",
+      "actor": null,
+      "ledgerSeq": "6425092",
+      "txHash": "18c486320cd76e203f9904741e614379a423865c3b8394474f0075226489be4c",
+      "ledgerClosedAt": "2026-12-24T21:51:59.000Z",
+      "topics": ["tw_dispute", "e2e-webhook-process-spike-1-1798149084785"],
+      "payload": {
+        "reason": "e2e buyer",
+        "signer": "GCE436RDOFJHMKWMOH3O5BVQH4VAPAJZNQXVJUAK5LXJJDGSJ2AUZD6M"
+      }
+    },
+    {
+      "kind": "tw_disp_resolve",
+      "actor": null,
+      "ledgerSeq": "6425094",
+      "txHash": "06b66ebd4907c79f52d935cd6faddc2c33da79412775ea80c95df781c54c7cf0",
+      "ledgerClosedAt": "2026-12-24T21:52:09.000Z",
+      "topics": [
+        "tw_disp_resolve",
+        "e2e-webhook-process-spike-1-1798149084785"
+      ],
+      "payload": {
+        "platformFee": "1000",
+        "distributions": [
+          {
+            "amount": "0.987",
+            "address": "GCE436RDOFJHMKWMOH3O5BVQH4VAPAJZNQXVJUAK5LXJJDGSJ2AUZD6M"
+          }
+        ],
+        "disputeResolver": "GDJSTKZQHENQ3NIR74KKZ666WVHRZXG2XFANKAWUL3VGRFTEEJ6PYGPJ",
+        "trustlessWorkFee": "30000"
+      }
+    }
+  ],
+  "hasMore": false,
+  "nextCursor": null
+}

@@ -1,0 +1,67 @@
+{
+  "data": [
+    {
+      "kind": "tw_init",
+      "actor": null,
+      "ledgerSeq": "6425096",
+      "txHash": "9afbfa8388439bc9a10487a7d6a5b1366226cf8be3d8d2eb9ea6d51aab574df9",
+      "ledgerClosedAt": "2026-12-24T21:52:19.000Z",
+      "topics": ["tw_init", "e2e-webhook-process-spike-2-1798149136399"],
+      "payload": {
+        "amount": "1",
+        "receiver": "GCE436RDOFJHMKWMOH3O5BVQH4VAPAJZNQXVJUAK5LXJJDGSJ2AUZD6M",
+        "trustline": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+        "platformFee": "1"
+      }
+    },
+    {
+      "kind": "tw_fund",
+      "actor": null,
+      "ledgerSeq": "6425098",
+      "txHash": "f95bc0b07188aad4f8439d2d5194dc2643d9ca8145324cd4adeda53d2cb04692",
+      "ledgerClosedAt": "2026-12-24T21:52:29.000Z",
+      "topics": ["tw_fund", "e2e-webhook-process-spike-2-1798149136399"],
+      "payload": {
+        "amount": "1",
+        "funder": "GA6M3LBC33R5GJSKEMGZCDVUZMMFA4ZMTM3FH4QBBWBPOHGEACTV7VEO",
+        "fundedTotal": "10000000"
+      }
+    },
+    {
+      "kind": "tw_dispute",
+      "actor": null,
+      "ledgerSeq": "6425100",
+      "txHash": "27e25fd78e2dc2b6ab2c227b9f1ae58e75ecaf1406a0b894267d51864b60aadd",
+      "ledgerClosedAt": "2026-12-24T21:52:39.000Z",
+      "topics": ["tw_dispute", "e2e-webhook-process-spike-2-1798149136399"],
+      "payload": {
+        "reason": "e2e seller",
+        "signer": "GA6M3LBC33R5GJSKEMGZCDVUZMMFA4ZMTM3FH4QBBWBPOHGEACTV7VEO"
+      }
+    },
+    {
+      "kind": "tw_disp_resolve",
+      "actor": null,
+      "ledgerSeq": "6425102",
+      "txHash": "dcade8f7397911af506a615304119ccf45a4141e93fe8dca59f57643c65829bc",
+      "ledgerClosedAt": "2026-12-24T21:52:49.000Z",
+      "topics": [
+        "tw_disp_resolve",
+        "e2e-webhook-process-spike-2-1798149136399"
+      ],
+      "payload": {
+        "platformFee": "1000",
+        "distributions": [
+          {
+            "amount": "0.987",
+            "address": "GA6M3LBC33R5GJSKEMGZCDVUZMMFA4ZMTM3FH4QBBWBPOHGEACTV7VEO"
+          }
+        ],
+        "disputeResolver": "GDJSTKZQHENQ3NIR74KKZ666WVHRZXG2XFANKAWUL3VGRFTEEJ6PYGPJ",
+        "trustlessWorkFee": "30000"
+      }
+    }
+  ],
+  "hasMore": false,
+  "nextCursor": null
+}
