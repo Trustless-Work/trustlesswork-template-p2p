@@ -78,7 +78,10 @@ export async function storeEvent(row: InboxRow): Promise<StoredEvent> {
 export type ReconcileOrder = (
   orderId: string,
   options: { readonly requestId: string }
-) => Promise<void>
+) => Promise<{ readonly complete: boolean }>
+
+/** A reconciliation that did not finish well: a source had not shown everything yet (#56). */
+export const RECONCILE_PENDING = "RECONCILE_PENDING"
 
 export type ProcessResult =
   /** The order was reconciled for this event. */
@@ -87,14 +90,14 @@ export type ProcessResult =
   | "covered"
   /** Left `RECEIVED` for the scheduler: nothing to reconcile with yet, or reconciled seconds ago. */
   | "deferred"
-  /** Left `FAILED` with a short reason, ready for retry. */
+  /** Left `FAILED` with a short reason, ready for retry: an error, or a source not up to date yet. */
   | "failed"
   /** Not this caller's: ignored, finished, out of attempts, or claimed by another run. */
   | "skipped"
 
 interface ProcessOptions {
   readonly requestId: string
-  /** Until #56 exists nobody can look at the order, so events stay ready for the scheduler. */
+  /** Without it nobody can look at the order, so the event stays ready for the scheduler. */
   readonly reconcile?: ReconcileOrder
   readonly now?: Date
 }
@@ -164,18 +167,10 @@ export async function processEvent(
   const attempts = event.attempts + 1
   const ours = { id, attempts }
 
-  try {
-    await reconcile(event.orderId, { requestId })
-  } catch (error) {
-    const lastError = errorCodeOf(error)
+  const fail = async (lastError: string) => {
     await db.webhookEvent.updateMany({
       where: ours,
       data: { status: "FAILED", lastError },
-    })
-    log.warn("webhook.process_failed", {
-      eventId: id,
-      attempts,
-      ...describeError(error),
     })
     if (attempts >= MAX_ATTEMPTS) {
       log.error("webhook.retries_exhausted", {
@@ -185,7 +180,24 @@ export async function processEvent(
         lastError,
       })
     }
-    return "failed"
+    return "failed" as const
+  }
+
+  let complete: boolean
+  try {
+    ;({ complete } = await reconcile(event.orderId, { requestId }))
+  } catch (error) {
+    log.warn("webhook.process_failed", {
+      eventId: id,
+      attempts,
+      ...describeError(error),
+    })
+    return fail(errorCodeOf(error))
+  }
+  // "Not yet" is never "processed": the event waits for a read that shows its effect.
+  if (!complete) {
+    log.info("webhook.process_pending", { eventId: id, attempts })
+    return fail(RECONCILE_PENDING)
   }
 
   await db.webhookEvent.updateMany({
