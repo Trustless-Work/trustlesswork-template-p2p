@@ -41,3 +41,23 @@ export const horizonTransactionSchema = z.object({
   ledger: z.number().int().positive(),
   created_at: z.iso.datetime().transform((value) => new Date(value)),
 })
+
+/**
+ * One Horizon effect (`/transactions/{hash}/effects`). Credits and debits carry the account, the
+ * asset and an exact 7-decimal amount; every other effect type keeps only what paging needs.
+ */
+export const horizonEffectSchema = z.object({
+  type: z.string(),
+  paging_token: z.string(),
+  account: z.string().optional(),
+  amount: z.string().optional(),
+  asset_type: z.string().optional(),
+  asset_code: z.string().optional(),
+  asset_issuer: z.string().optional(),
+  created_at: z.iso.datetime().transform((value) => new Date(value)),
+})
+export type HorizonEffect = z.output<typeof horizonEffectSchema>
+
+export const horizonEffectsPageSchema = z.object({
+  _embedded: z.object({ records: z.array(horizonEffectSchema) }),
+})

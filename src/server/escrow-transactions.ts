@@ -2,6 +2,11 @@ import "server-only"
 
 import type { DepositCheck } from "@/domain/deposit-verification"
 import { escrowMismatches } from "@/domain/escrow-config"
+import {
+  isPayoutAction,
+  movementsOf,
+  type PayoutAction,
+} from "@/domain/money-movements"
 import type { OrderRole, OrderState } from "@/domain/order"
 import {
   checkTransition,
@@ -20,7 +25,9 @@ import { db } from "@/lib/db"
 import { actorRoleOf } from "@/lib/db/actor-role"
 import { clientEnv } from "@/lib/env"
 import { createLogger, describeError, type Logger } from "@/lib/logger"
-import { findTransaction } from "@/lib/stellar-network"
+import { serverEnv } from "@/lib/env/server"
+import type { HorizonEffect } from "@/lib/schemas/horizon.schema"
+import { findTransaction, readTransactionEffects } from "@/lib/stellar-network"
 import {
   inspectSignedXdr,
   readBuiltXdr,
@@ -159,6 +166,82 @@ function dataOf(
 }
 
 /**
+ * A payout whose effects do not match the order (research §3). The network has spoken, so the
+ * transaction is confirmed, but no row is written: a wrong row would stay for good.
+ * #59: `raiseIntegrityAlert(MONEY_MISMATCH)` (alert only, no hold) replaces this log.
+ */
+function reportMoneyMismatch(
+  log: Logger,
+  fields: { orderId: string; txHash: string; reason: string }
+): void {
+  log.error("money.mismatch", { ...fields, alertCode: "MONEY_MISMATCH" })
+}
+
+/**
+ * The money rows of a landed payout, from its Horizon effects (FR-015). Null when the effects
+ * cannot be read yet: the transaction stays as it is and is tried again. A mismatch is reported
+ * and gives no row.
+ */
+async function payoutRowsOf(
+  transaction: EscrowTransaction,
+  action: PayoutAction,
+  ledger: number,
+  log: Logger
+): Promise<Prisma.MoneyMovementCreateManyInput[] | null> {
+  const { orderId, txHash } = transaction
+  let effects: HorizonEffect[]
+  try {
+    effects = await readTransactionEffects(txHash)
+  } catch (error) {
+    log.warn("escrow_tx.effects_unreadable", {
+      txHash,
+      ...describeError(error),
+    })
+    return null
+  }
+
+  const order = await db.order.findUniqueOrThrow({
+    where: { id: orderId },
+    include: { escrow: true },
+  })
+  const { escrow } = order
+  if (!escrow) {
+    reportMoneyMismatch(log, { orderId, txHash, reason: "NO_ESCROW" })
+    return []
+  }
+  const result = movementsOf(effects, {
+    action,
+    asset: { code: order.assetCode, issuer: order.assetIssuer },
+    buyerAddress: order.buyerAddress,
+    sellerAddress: order.sellerAddress,
+    platformAddress: serverEnv.escrow.platformAddresses?.platform ?? null,
+    fees: {
+      protocolFeePercent: order.protocolFeePercent.toFixed(),
+      platformFeePercent: order.platformFeePercent.toFixed(),
+    },
+  })
+  if ("mismatch" in result) {
+    reportMoneyMismatch(log, { orderId, txHash, reason: result.mismatch })
+    return []
+  }
+
+  const occurredAt = effects[0]?.created_at ?? new Date()
+  return result.movements.map(({ kind, amount, toAddress }) => ({
+    orderId,
+    escrowId: escrow.id,
+    kind,
+    amount,
+    assetCode: order.assetCode,
+    assetIssuer: order.assetIssuer,
+    fromAddress: escrow.contractId,
+    toAddress,
+    txHash,
+    ledgerSeq: BigInt(ledger),
+    occurredAt,
+  }))
+}
+
+/**
  * Resolves an open transaction by its hash (research §2, data-model "Escrow transaction states").
  * Reads the network without holding any lock. When the network cannot be read, nothing changes.
  */
@@ -182,10 +265,32 @@ async function settle(
   }
   if (fate.fate === "pending") return transaction
 
-  // Conditional: two confirmations at once end it once.
-  await db.escrowTransaction.updateMany({
-    where: { id: transaction.id, status: { in: OPEN } },
-    data: dataOf(transaction, fate),
+  // Money out of the escrow is read before anything is written (FR-016). DEPLOY and FUND never
+  // read effects: a Horizon outage cannot stop a deposit (FR-029).
+  let movements: Prisma.MoneyMovementCreateManyInput[] = []
+  if (fate.fate === "landed" && isPayoutAction(transaction.action)) {
+    const rows = await payoutRowsOf(
+      transaction,
+      transaction.action,
+      fate.ledger,
+      log
+    )
+    if (rows === null) return transaction
+    movements = rows
+  }
+
+  // Conditional: two confirmations at once end it once, and record its money once.
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.escrowTransaction.updateMany({
+      where: { id: transaction.id, status: { in: OPEN } },
+      data: dataOf(transaction, fate),
+    })
+    if (count === 1 && movements.length > 0) {
+      await tx.moneyMovement.createMany({
+        data: movements,
+        skipDuplicates: true,
+      })
+    }
   })
   const settled = await db.escrowTransaction.findUniqueOrThrow({
     where: { id: transaction.id },

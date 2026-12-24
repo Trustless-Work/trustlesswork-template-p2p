@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { http, HttpError } from "@/lib/http"
 
 import { hasEnoughXlm, isWalletReady } from "@/helpers/wallet-readiness.helper"
+import releaseEffects from "./fixtures/horizon-effects-t008-release.json"
 import {
   findTransaction,
   fundWithFriendbot,
+  readTransactionEffects,
   readWallet,
 } from "./stellar-network"
 
@@ -206,5 +208,75 @@ describe("findTransaction", () => {
       error: { code: -32600, message: "invalid" },
     })
     await expect(findTransaction(HASH, since)).rejects.toThrow()
+  })
+})
+
+describe("readTransactionEffects", () => {
+  const RELEASE =
+    "b8c833564311033bfab0ec5d68f4e5579569f197645f5fccc3946f8994432d3d"
+  const record = (index: number) => ({
+    type: "contract_debited",
+    paging_token: `27557231725924353-${index}`,
+    created_at: "2026-12-24T09:31:12Z",
+  })
+
+  it("reads the recorded T008 release: three credits with exact amounts", async () => {
+    vi.mocked(http.get).mockResolvedValueOnce(releaseEffects)
+
+    const effects = await readTransactionEffects(RELEASE)
+
+    expect(
+      effects
+        .filter(({ type }) => type === "account_credited")
+        .map(({ account, amount, asset_code }) => [account, amount, asset_code])
+    ).toEqual([
+      [
+        "GDDL743M3SOW6GN4HOAKU5ACA7QN36ERFBXNHY5BS7HOR2DPOSGMRCYF",
+        "0.0037020",
+        "USDC",
+      ],
+      [
+        "GB7TQW4FBSNVZIWYW5M7DP5Z6JTFTXX7GOWNUGM6JJQ7YX5M2O2GNXEU",
+        "0.0123402",
+        "USDC",
+      ],
+      [
+        "GB7734Z3XAJUTYYNOIFF32LFLZIOCDL4D53XSVFZGH7NTKHW3VK4RT4A",
+        "1.2179784",
+        "USDC",
+      ],
+    ])
+    expect(effects).toHaveLength(6)
+    expect(vi.mocked(http.get).mock.calls[0]?.[0]).toBe(
+      `https://horizon-testnet.stellar.org/transactions/${RELEASE}/effects?order=asc&limit=200`
+    )
+  })
+
+  it("reads every page, from the last paging token", async () => {
+    const full = Array.from({ length: 200 }, (_, index) => record(index))
+    vi.mocked(http.get)
+      .mockResolvedValueOnce({ _embedded: { records: full } })
+      .mockResolvedValueOnce({ _embedded: { records: [record(200)] } })
+
+    expect(await readTransactionEffects(RELEASE)).toHaveLength(201)
+    expect(vi.mocked(http.get).mock.calls[1]?.[0]).toBe(
+      `https://horizon-testnet.stellar.org/transactions/${RELEASE}/effects?order=asc&limit=200&cursor=27557231725924353-199`
+    )
+  })
+
+  it("throws when not ingested yet, down, malformed or endless", async () => {
+    vi.mocked(http.get).mockRejectedValueOnce(
+      new HttpError("x", { kind: "not_found", status: 404 })
+    )
+    await expect(readTransactionEffects(RELEASE)).rejects.toThrow()
+
+    vi.mocked(http.get).mockResolvedValueOnce({ records: [] })
+    await expect(readTransactionEffects(RELEASE)).rejects.toThrow()
+
+    const full = Array.from({ length: 200 }, (_, index) => record(index))
+    vi.mocked(http.get).mockResolvedValue({ _embedded: { records: full } })
+    await expect(readTransactionEffects(RELEASE)).rejects.toThrow(
+      "more effect pages"
+    )
   })
 })

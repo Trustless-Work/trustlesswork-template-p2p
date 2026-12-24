@@ -5,6 +5,8 @@ import { http, HttpError } from "@/lib/http"
 import {
   friendbotResponseSchema,
   horizonAccountSchema,
+  type HorizonEffect,
+  horizonEffectsPageSchema,
   horizonRootSchema,
   horizonTransactionSchema,
   rpcGetTransactionSchema,
@@ -16,6 +18,9 @@ const HORIZON_URL = "https://horizon-testnet.stellar.org"
 const FRIENDBOT_URL = "https://friendbot.stellar.org"
 const RPC_URL = "https://soroban-testnet.stellar.org"
 const TIMEOUT_MS = 10_000
+const EFFECTS_PAGE = 200
+/** A Stellar transaction has a bounded number of operations: more pages means a broken answer. */
+const MAX_EFFECTS_PAGES = 20
 const NO_ACCOUNT: WalletReadiness = {
   exists: false,
   xlm: "0",
@@ -114,4 +119,30 @@ export async function findTransaction(
     },
     latestLedgerCloseTime: root.history_latest_ledger_closed_at,
   }
+}
+
+/**
+ * Every effect of a transaction, oldest first (research §3): credits and debits with exact amounts.
+ * Throws when Horizon cannot be read, has not ingested it yet (404) or answers more pages than a
+ * transaction can have: the caller keeps the transaction as it is and tries again.
+ */
+export async function readTransactionEffects(
+  hash: string
+): Promise<HorizonEffect[]> {
+  const signal = AbortSignal.timeout(TIMEOUT_MS)
+  const effects: HorizonEffect[] = []
+  let cursor = ""
+  for (let page = 0; page < MAX_EFFECTS_PAGES; page += 1) {
+    const answer = await http.get(
+      `${HORIZON_URL}/transactions/${hash}/effects?order=asc&limit=${EFFECTS_PAGE}` +
+        (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""),
+      { signal }
+    )
+    const { records } = horizonEffectsPageSchema.parse(answer)._embedded
+    effects.push(...records)
+    const last = records.at(-1)
+    if (records.length < EFFECTS_PAGE || !last) return effects
+    cursor = last.paging_token
+  }
+  throw new Error("Horizon answered more effect pages than a transaction has")
 }
