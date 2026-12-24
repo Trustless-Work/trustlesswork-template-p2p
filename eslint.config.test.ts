@@ -35,6 +35,25 @@ describe("process.env rule", () => {
   })
 })
 
+describe("Cavos escrow helpers rule (FR-006)", () => {
+  it.each([
+    'export { deployEscrow } from "@cavos/kit"',
+    'import { TrustlessWorkEscrow } from "@cavos/kit"; export const e = TrustlessWorkEscrow',
+    'import type { EscrowState } from "@cavos/kit"; export type S = EscrowState',
+    'import * as kit from "@cavos/kit"; export const k = kit',
+  ])("rejects %s", async (code) => {
+    expect(await lintRules(code, "src/features/custody/example.ts")).toContain(
+      "no-restricted-imports"
+    )
+  })
+
+  it("allows the wallet exports", async () => {
+    const code = 'export { CavosStellar } from "@cavos/kit"'
+
+    expect(await lintRules(code, "src/features/auth/example.ts")).toEqual([])
+  })
+})
+
 describe("src/domain import rule", () => {
   it.each([
     "react",
