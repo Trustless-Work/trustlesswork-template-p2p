@@ -37,8 +37,9 @@ explorerUrl }`. `name` ∈ `buyer`, `seller`, `platform`, `arbiter`, `settlement
 | `XDR_MISMATCH` | 409 | submit | Hash ≠ stored, other order, other source, not signed by the signer, fee-bump, unparsable |
 | `TRANSACTION_EXPIRED` | 409 | submit | `maxTime` passed, or status `EXPIRED` |
 | `ALREADY_SUBMITTED` | 409 | submit | Status not `BUILT`, except a resend of the same hash after a 429 |
-| `TX_REJECTED` | 422 | submit | Trustless Work refused it **and** the hash is not on the network; `errorCode` holds its code. Status `FAILED` |
 | `RATE_LIMITED` | 429 | submit | Trustless Work answered 429; status stays `SUBMITTED`; body has `retryAfterSeconds`; send the same signed XDR again |
 
-Any other failure of the send answers 202 with status `SUBMITTED`: the page keeps confirming until the hash is resolved. The
+Any other failure of the send answers 202 with status `SUBMITTED` and `errorCode` = the Trustless Work code: a refusal never
+ends a transaction. The page keeps confirming until the hash lands, fails on the network, or expires (the time bound, minutes).
+The seller sees the reason (by `errorCode`) and that a new approval is possible once this one expires. The
 confirm route never answers an error for an unreachable network: it returns the current status.

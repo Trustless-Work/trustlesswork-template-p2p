@@ -10,7 +10,7 @@ believes one is needed goes back to this file first.
 | --- | --- | --- |
 | `EscrowTransaction` | Build (#48) | `orderId`, `action` (`DEPLOY` or `FUND`), `status` `BUILT`, `signerRole` `SELLER`, `signerAddress`, `requestedById`, `txHash`, `unsignedXdr`, `contractId` (predicted at deploy, known at fund), `escrowId` (fund), `requestId`, `expiresAt` = XDR `maxTime` |
 | `EscrowTransaction` | Submit (#48) | `status` `SUBMITTED`, `submittedAt`, **before** sending; then `ledgerSeq` from the answer |
-| `EscrowTransaction` | End (#48) | `CONFIRMED` + `confirmedAt` + `ledgerSeq`; or `FAILED` + `failedAt` + `errorCode` + `twTraceId`; or `EXPIRED`. `unsignedXdr` → null in every final status |
+| `EscrowTransaction` | End (#48) | `CONFIRMED` + `confirmedAt` + `ledgerSeq`; or `FAILED` + `failedAt`; or `EXPIRED`. `errorCode` and `twTraceId` of a failed send are kept. `unsignedXdr` → null in every final status |
 | `Escrow` | Deploy confirmed (#49) | `orderId`, `contractId`, `network` `testnet`, `type` `single-release`, `contractVersion` `v2`, `deployTxHash`. The `DEPLOY` row gets `escrowId` |
 | `Order`, `OrderTransition` | Deposit verified (#50) | Only through `moveOrder(DEPOSIT_VERIFIED)`: `IN_CUSTODY`, `paymentDeadlineAt`, one history entry linked to the `FUND` transaction |
 | `AuditLog` | Every build, submit, confirm; `DEPOSIT_CHECK_FAILED` with `errorCode` = check reason | Never XDR, never secrets (`src/lib/redact.ts`) |
@@ -25,8 +25,8 @@ Nothing else is stored: no balance, role, milestone, deposit or flag (`OD-T19`).
 | `BUILT` | `EXPIRED` | The same rule as `SUBMITTED` → `EXPIRED`, with `builtAt` in place of `submittedAt` (the network has closed a ledger after `maxTime` and does not have it). Never replaced while alive |
 | `BUILT` | `SUBMITTED` / `CONFIRMED` | Found on the network although not sent by us (seller submitted it directly, G-14): handled as submitted |
 | `BUILT` | `SUBMITTED` | Signed XDR passes every check, before sending (conditional on `BUILT`) |
-| `SUBMITTED` | `SUBMITTED` | 429 from `send-transaction`: `errorCode` `TOO_MANY_REQUESTS`; the same signed XDR may be sent again before `maxTime` |
-| `SUBMITTED` | `FAILED` | RPC `getTransaction` = `FAILED`; or `NOT_FOUND` after a rejection code of the validation list (research §2) |
+| `SUBMITTED` | `SUBMITTED` | 429 from `send-transaction`: `errorCode` `TOO_MANY_REQUESTS`; the same signed XDR may be sent again before `maxTime`. Any other failure of the send: `errorCode` = its code, kept when the row ends |
+| `SUBMITTED` | `FAILED` | RPC `getTransaction` = `FAILED`. A refusal by Trustless Work never ends it: its code goes to `errorCode` and the row stays `SUBMITTED` |
 | `SUBMITTED` | `CONFIRMED` | RPC `getTransaction` = `SUCCESS` (and, for a deploy, the on-chain escrow answers) |
 | `SUBMITTED` | `EXPIRED` | RPC `NOT_FOUND` with, in the same answer, `latestLedgerCloseTime` > `maxTime` and `oldestLedgerCloseTime` ≤ `submittedAt` (Horizon fallback outside retention, research §2). Never by our clock |
 
