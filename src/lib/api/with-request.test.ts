@@ -149,6 +149,43 @@ describe("withRequest", () => {
     expect(audited).toHaveBeenCalledTimes(entries)
   })
 
+  describe("an entry already written in the transaction (OD-T21)", () => {
+    it("writes no second entry for a success", async () => {
+      const response = await send((_request, _context, { audit }) => {
+        audit.recordedInTransaction()
+        return Response.json({ id: "evidence-1" }, { status: 201 })
+      })
+
+      expect(response.status).toBe(201)
+      expect(audited).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      [
+        "a rejection",
+        new ApiError(409, "ORDER_STATE_NOT_ALLOWED", "No"),
+        "REJECTED",
+      ],
+      ["an error", new Error("lost connection"), "ERROR"],
+    ])("still writes %s that comes after it", async (_, error, outcome) => {
+      await send((_request, _context, { audit }) => {
+        audit.recordedInTransaction()
+        throw error
+      })
+
+      expect(auditEntry()).toMatchObject({ outcome })
+    })
+
+    it("still writes an error response returned after it", async () => {
+      await send((_request, _context, { audit }) => {
+        audit.recordedInTransaction()
+        return new Response(null, { status: 500 })
+      })
+
+      expect(auditEntry()).toMatchObject({ outcome: "ERROR" })
+    })
+  })
+
   it("keeps the real result when the audit entry cannot be written", async () => {
     audited.mockRejectedValue(new Error("planted connection string"))
 

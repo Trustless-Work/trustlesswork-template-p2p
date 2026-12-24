@@ -23,6 +23,11 @@ interface RequestAudit {
   setActor(actor: AuditActor): void
   setEntity(id: string): void
   addMetadata(metadata: Readonly<Record<string, unknown>>): void
+  /**
+   * The handler wrote the success entry in the transaction of its change. A success answer then
+   * writes nothing more; a rejection or an error still writes its own entry.
+   */
+  recordedInTransaction(): void
 }
 
 export interface RequestScope {
@@ -85,6 +90,7 @@ export function withRequest<TContext, TRequest extends Request = Request>(
     let actor: AuditActor | null = null
     let entityId: string | null = null
     let metadata: Readonly<Record<string, unknown>> = {}
+    let recorded = false
 
     const scope: RequestScope = {
       requestId,
@@ -98,6 +104,9 @@ export function withRequest<TContext, TRequest extends Request = Request>(
         },
         addMetadata: (values) => {
           metadata = { ...metadata, ...values }
+        },
+        recordedInTransaction: () => {
+          recorded = true
         },
       },
     }
@@ -121,7 +130,8 @@ export function withRequest<TContext, TRequest extends Request = Request>(
     const { response, errorCode } = result
     const outcome = outcomeOf(response.status)
 
-    if (MUTATING_METHODS.includes(request.method)) {
+    const alreadyRecorded = recorded && outcome === "SUCCESS"
+    if (MUTATING_METHODS.includes(request.method) && !alreadyRecorded) {
       try {
         await writeAuditLog({
           requestId,
