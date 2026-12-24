@@ -12,7 +12,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["src/**/*.test.{ts,tsx}", "*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts", "*.test.ts"],
     exclude: ["**/node_modules/**", "**/*.db.test.ts", "**/*.external.test.ts"],
     env: {
       // Never reached: tests that need a database are *.db.test.ts.
