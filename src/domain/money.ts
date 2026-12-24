@@ -4,6 +4,9 @@ import { type DecimalAmount, isDecimalAmount } from "@/types"
 export const ASSET_DECIMALS = 7
 export const FIAT_DECIMALS = 2
 
+/** What Trustless Work charges on every settlement (TW-FEE-1). Nobody can configure it. */
+export const PROTOCOL_FEE_PERCENT = "0.3"
+
 const FEE_PERCENT = /^\d{1,3}(\.\d{1,2})?$/
 /** A fee of 1 % is 100 basis points; 100 % is 10000. */
 const PERCENT_DECIMALS = 2
@@ -83,6 +86,12 @@ export function calculateFiatAmount(
   const divisor = BigInt(10) ** BigInt(2 * ASSET_DECIMALS - FIAT_DECIMALS)
 
   return toAmount((product + divisor / BigInt(2)) / divisor, FIAT_DECIMALS)
+}
+
+/** Negative when `a` is smaller, zero when they are equal, positive when it is bigger. */
+export function compareAmounts(a: DecimalAmount, b: DecimalAmount): number {
+  const difference = toAssetUnits(a) - toAssetUnits(b)
+  return difference === BigInt(0) ? 0 : difference > BigInt(0) ? 1 : -1
 }
 
 /** Reads what a person typed. Null when it is not a plain amount or has too many decimals. */
