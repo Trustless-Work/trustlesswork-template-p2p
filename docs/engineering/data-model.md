@@ -97,6 +97,11 @@ Route handlers get all this from `withRequest` (`src/lib/api/with-request.ts`).
 - `reserveLiquidity` (`src/server/offers.ts`) is the only place that lowers `availableAmount`, and `createOrder` calls it in the
   transaction that creates the order. Only `moveOrder` raises it again, when an order is cancelled.
 - Only `src/server/order-transitions.ts` writes `Order` and `OrderTransition` (enforced by ESLint).
+- Evidence takes the order lock without writing the order: `submitEvidence` (`src/server/evidence.ts`) runs
+  `SELECT "state" FROM "Order" … FOR UPDATE`, checks role, state, open dispute and file count again, and inserts the `Evidence`
+  row and its `AuditLog` entry in the same transaction (`writeAuditLog(entry, tx)`; `audit.recordedInTransaction()` stops
+  `withRequest` from writing a second one). The file is stored before the transaction, so no lock waits on storage. After a
+  failed save, the row is looked up by `storageKey` under the same lock, so a commit still being applied ends first.
 - `Order.idempotencyKey` is made by the browser for each acceptance: sending it again returns the same order.
 - "Sold out" is not stored: an offer is sold out when `availableAmount` is below `minAmount` (`situationOf`).
 - In `AuditLog`, `actorRole` is null when a user acts outside an order: there is no buyer or seller yet.
