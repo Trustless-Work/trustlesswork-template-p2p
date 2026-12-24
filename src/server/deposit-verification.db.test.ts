@@ -14,6 +14,7 @@ import { createEscrowTransaction, createOrder } from "@/lib/db/testing/records"
 import { encrypt } from "@/lib/encryption"
 import type { PlatformAddresses } from "@/lib/env/classes/escrow-env"
 import { serverEnv } from "@/lib/env/server"
+import { findTransaction, readTransactionEffects } from "@/lib/stellar-network"
 import { EscrowServiceError } from "@/lib/trustless-work/errors"
 import type { StellarAccountAddress } from "@/types"
 
@@ -22,6 +23,7 @@ import { MAX_DEPOSIT_PAGES } from "./deposit-verification"
 vi.mock("@/lib/stellar-network", () => ({
   findTransaction: vi.fn(),
   readWallet: vi.fn(),
+  readTransactionEffects: vi.fn(),
 }))
 const tw = {
   readEscrow: vi.fn(),
@@ -542,5 +544,180 @@ describe("payment details and the way into custody (T033)", () => {
         expect(text).not.toContain(part)
       }
     }
+  })
+})
+
+describe("DEPOSIT rows with the verifying move (#57, FR-015, FR-028)", () => {
+  const hash = () => randomBytes(32).toString("hex")
+  const entry = (
+    from: string,
+    amount: string,
+    ledger: number,
+    txHash = hash(),
+    asset = usdc
+  ) => ({
+    fromAddress: from,
+    amount,
+    txHash,
+    ledgerSeq: ledger,
+    ledgerClosedAt: "2026-12-24T09:28:09.000Z",
+    assetInfo: { contractId: asset },
+  })
+  const movements = () =>
+    db.moneyMovement.findMany({
+      where: { orderId: order.id },
+      orderBy: { amount: "desc" },
+    })
+
+  it("the seller's and a third party's deposits of the order's asset are rows; a foreign token never", async () => {
+    const sellerTx = entry(seller.keypair.publicKey(), AMOUNT, 300)
+    const stranger = address()
+    tw.readEscrowDeposits.mockResolvedValue(
+      page([
+        entry(stranger, "1000", 302, hash(), contractId),
+        entry(stranger, "0.1", 301),
+        sellerTx,
+      ])
+    )
+
+    expect(await answer(await confirm())).toMatchObject({
+      orderState: "IN_CUSTODY",
+    })
+    const rows = await movements()
+    expect(
+      rows.map(
+        ({ kind, amount, fromAddress, toAddress, assetCode, assetIssuer }) => ({
+          kind,
+          amount: amount.toFixed(7),
+          fromAddress,
+          toAddress,
+          assetCode,
+          assetIssuer,
+        })
+      )
+    ).toEqual([
+      {
+        kind: "DEPOSIT",
+        amount: AMOUNT,
+        fromAddress: seller.keypair.publicKey(),
+        toAddress: contractId,
+        assetCode: "USDC",
+        assetIssuer: issuer,
+      },
+      {
+        kind: "DEPOSIT",
+        amount: "0.1000000",
+        fromAddress: stranger,
+        toAddress: contractId,
+        assetCode: "USDC",
+        assetIssuer: issuer,
+      },
+    ])
+    expect(rows[0]).toMatchObject({
+      txHash: sellerTx.txHash,
+      ledgerSeq: BigInt(300),
+      occurredAt: new Date("2026-12-24T09:28:09.000Z"),
+    })
+  })
+
+  it("a stranger's deposit of 0 cannot keep a funded order out of custody (CHECK amount > 0)", async () => {
+    const sellerTx = entry(seller.keypair.publicKey(), AMOUNT, 300)
+    tw.readEscrowDeposits.mockResolvedValue(
+      page([entry(address(), "0", 301), sellerTx])
+    )
+
+    expect(await answer(await confirm())).toMatchObject({
+      orderState: "IN_CUSTODY",
+    })
+    expect((await movements()).map(({ txHash }) => txHash)).toEqual([
+      sellerTx.txHash,
+    ])
+  })
+
+  it("a deposit no row can hold does not block custody, and is logged", async () => {
+    const sellerTx = entry(seller.keypair.publicKey(), AMOUNT, 300)
+    const huge = hash()
+    tw.readEscrowDeposits.mockResolvedValue(
+      page([
+        entry(address(), "9999999999999", 301, huge),
+        entry(address(), "9999999999999", 301, huge),
+        sellerTx,
+      ])
+    )
+
+    expect(await answer(await confirm())).toMatchObject({
+      orderState: "IN_CUSTODY",
+    })
+    expect((await movements()).map(({ txHash }) => txHash)).toEqual([
+      sellerTx.txHash,
+    ])
+    const logged = vi
+      .mocked(console.warn)
+      .mock.calls.map(([line]) => String(line))
+      .find((line) => line.includes('"event":"money.deposits_left_out"'))
+    expect(logged).toContain(huge)
+    expect(logged).toContain('"reason":"OUT_OF_RANGE"')
+  })
+
+  it("confirmed again, also at the same moment: no second row", async () => {
+    await Promise.all([confirm(), confirm(), confirm(seller)])
+    await confirm()
+
+    expect(await movements()).toHaveLength(1)
+  })
+
+  it("entries of one transaction are one row with their exact sum", async () => {
+    const txHash = hash()
+    tw.readEscrowDeposits.mockResolvedValue(
+      page([
+        entry(seller.keypair.publicKey(), "1.2", 300, txHash),
+        entry(seller.keypair.publicKey(), "0.0345678", 300, txHash),
+      ])
+    )
+
+    await confirm()
+    expect((await movements()).map(({ amount }) => amount.toFixed(7))).toEqual([
+      AMOUNT,
+    ])
+  })
+
+  it("paging stopped once covered: the last ledger read is left for a later full read, never a partial sum", async () => {
+    const dust = entry(address(), "0.0000001", 301)
+    const sellerTx = entry(seller.keypair.publicKey(), AMOUNT, 300)
+    tw.readEscrowDeposits.mockResolvedValueOnce(page([dust, sellerTx], "more"))
+
+    expect(await answer(await confirm())).toMatchObject({
+      orderState: "IN_CUSTODY",
+    })
+    expect(tw.readEscrowDeposits).toHaveBeenCalledTimes(1)
+    expect((await movements()).map(({ txHash }) => txHash)).toEqual([
+      dust.txHash,
+    ])
+  })
+})
+
+describe("a Horizon outage cannot stop a deposit (FR-029)", () => {
+  it("a FUND confirms and reaches IN_CUSTODY with the effects reader down, without calling it", async () => {
+    await db.escrowTransaction.update({
+      where: { id: fund.id },
+      data: { status: "SUBMITTED", confirmedAt: null, ledgerSeq: null },
+    })
+    vi.mocked(findTransaction).mockResolvedValue({
+      source: "rpc",
+      status: "SUCCESS",
+      ledger: FUND_LEDGER,
+      closedAt: new Date(),
+      latestLedgerCloseTime: new Date(),
+      oldestLedgerCloseTime: new Date(Date.now() - 7 * 24 * 3600_000),
+    })
+    vi.mocked(readTransactionEffects).mockRejectedValue(
+      new Error("horizon down")
+    )
+
+    expect(await answer(await confirm())).toMatchObject({
+      status: "CONFIRMED",
+      orderState: "IN_CUSTODY",
+    })
+    expect(readTransactionEffects).not.toHaveBeenCalled()
   })
 })

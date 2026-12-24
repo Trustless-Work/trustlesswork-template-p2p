@@ -9,7 +9,8 @@ import {
   verifyDeposit,
 } from "@/domain/deposit-verification"
 import { EscrowRolesError } from "@/domain/escrow-config"
-import type { Escrow, Order } from "@/generated/prisma/client"
+import { depositRowsOf, wholeTransactions } from "@/domain/money-movements"
+import type { Escrow, Order, Prisma } from "@/generated/prisma/client"
 import { toDecimalAmount } from "@/helpers/decimal.helper"
 import { ApiError } from "@/lib/api/api-error"
 import { writeAuditLog } from "@/lib/api/audit-log"
@@ -17,6 +18,7 @@ import { db } from "@/lib/db"
 import { createLogger, describeError, type Logger } from "@/lib/logger"
 import { trustlessWork } from "@/lib/trustless-work/client"
 import { isEscrowServiceError } from "@/lib/trustless-work/errors"
+import type { EscrowDeposit } from "@/lib/trustless-work/schemas"
 import type { EscrowDepositRow } from "@/domain/deposit-verification"
 import { isStellarContractAddress, type StellarContractAddress } from "@/types"
 
@@ -28,6 +30,8 @@ const NOT_INDEXED = "ESCROW_NOT_FOUND"
 /** 200 deposits a page: an order needs one, a few more are excess or dust. */
 export const MAX_DEPOSIT_PAGES = 10
 const FAILED = "DEPOSIT_CHECK_FAILED"
+/** The log line stays small however much a stranger sends. */
+const MAX_LOGGED_LEFT_OUT = 20
 const PASSED: DepositCheck = { result: "pass", reason: null }
 
 interface CheckOptions {
@@ -35,6 +39,16 @@ interface CheckOptions {
 }
 
 const UNREADABLE: DepositCheck = { result: "pending", reason: "UNREADABLE" }
+
+interface DepositsRead {
+  /** The entries read, as the read-model gives them: the source of the `DEPOSIT` rows. */
+  readonly trail: EscrowDeposit[]
+  readonly rows: EscrowDepositRow[]
+  /** False when the seller is short and the bound was reached. */
+  readonly isComplete: boolean
+  /** Paging stopped before the last page: the last ledger read may continue. */
+  readonly hasUnreadPages: boolean
+}
 
 /**
  * Deposit pages (newest first) until the seller's deposits cover the amount, the last page, or the
@@ -44,12 +58,14 @@ const UNREADABLE: DepositCheck = { result: "pending", reason: "UNREADABLE" }
 async function readDeposits(
   contractId: StellarContractAddress,
   expected: ExpectedDeposit
-): Promise<{ rows: EscrowDepositRow[]; isComplete: boolean }> {
+): Promise<DepositsRead> {
+  const trail: EscrowDeposit[] = []
   const rows: EscrowDepositRow[] = []
   let cursor: string | undefined
   for (let page = 0; page < MAX_DEPOSIT_PAGES; page += 1) {
     const { data, hasMore, nextCursor } =
       await trustlessWork().readEscrowDeposits(contractId, cursor)
+    trail.push(...data)
     rows.push(
       ...data.map(({ fromAddress, amount, assetInfo }) => ({
         fromAddress,
@@ -63,10 +79,13 @@ async function readDeposits(
       expected.config.trustline.contractId,
       expected.amount
     )
-    if (covered || !hasMore || !nextCursor) return { rows, isComplete: true }
+    const isLast = !hasMore || !nextCursor
+    if (covered || isLast) {
+      return { trail, rows, isComplete: true, hasUnreadPages: !isLast }
+    }
     cursor = nextCursor
   }
-  return { rows, isComplete: false }
+  return { trail, rows, isComplete: false, hasUnreadPages: true }
 }
 
 /**
@@ -76,7 +95,7 @@ async function readDeposits(
 async function readEscrow(
   contractId: StellarContractAddress,
   expected: ExpectedDeposit
-): Promise<DepositReads> {
+): Promise<{ reads: DepositReads; deposits: DepositsRead }> {
   const tw = trustlessWork()
   const onChain = await tw.readOnChainEscrow(contractId)
   const balance = await tw.readOnChainBalance(contractId)
@@ -96,12 +115,57 @@ async function readEscrow(
     if (!isEscrowServiceError(error) || error.code !== NOT_INDEXED) throw error
   }
   return {
-    indexed,
-    onChain,
-    balance,
-    deposits: deposits.rows,
-    depositsComplete: deposits.isComplete,
+    reads: {
+      indexed,
+      onChain,
+      balance,
+      deposits: deposits.rows,
+      depositsComplete: deposits.isComplete,
+    },
+    deposits,
   }
+}
+
+/**
+ * The `DEPOSIT` rows written with the verifying move (FR-015, FR-028): every sender, only the
+ * order's asset contract, and only transactions read whole. What paging left unread is added by a
+ * later full read (`reconcileOrder`, #57); a partial sum is never written, since `skipDuplicates`
+ * would keep it.
+ */
+function depositMovementsOf(
+  order: Order,
+  escrow: Escrow,
+  deposits: DepositsRead,
+  assetContractId: string,
+  log: Logger
+): Prisma.MoneyMovementCreateManyInput[] {
+  const { rows, leftOut } = depositRowsOf(
+    wholeTransactions(deposits.trail, deposits.hasUnreadPages),
+    assetContractId
+  )
+  if (leftOut.length > 0) {
+    // Entries of the order's asset that no row can hold: never written, never lost in silence.
+    log.warn("money.deposits_left_out", {
+      orderId: order.id,
+      count: leftOut.length,
+      leftOut: leftOut.slice(0, MAX_LOGGED_LEFT_OUT),
+    })
+  }
+  return rows.map(
+    ({ kind, amount, fromAddress, txHash, ledgerSeq, occurredAt }) => ({
+      orderId: order.id,
+      escrowId: escrow.id,
+      kind,
+      amount,
+      assetCode: order.assetCode,
+      assetIssuer: order.assetIssuer,
+      fromAddress,
+      toAddress: escrow.contractId,
+      txHash,
+      ledgerSeq: BigInt(ledgerSeq),
+      occurredAt,
+    })
+  )
 }
 
 /**
@@ -206,14 +270,14 @@ export async function recheckDeposit(
     throw new Error("A recorded escrow has no contract address")
   }
 
-  let reads: DepositReads
+  let read: Awaited<ReturnType<typeof readEscrow>>
   try {
-    reads = await readEscrow(escrow.contractId, expected)
+    read = await readEscrow(escrow.contractId, expected)
   } catch (error) {
     log.warn("deposit.read_failed", { orderId, ...describeError(error) })
     return UNREADABLE
   }
-  const check = verifyDeposit(expected, reads)
+  const check = verifyDeposit(expected, read.reads)
 
   if (check.result === "failed") {
     await recordFailure(order, fund.id, check.reason, requestId, log)
@@ -234,6 +298,13 @@ export async function recheckDeposit(
       actor: { role: "seller", userId: order.sellerId },
       requestId,
       escrowTransactionId: fund.id,
+      money: depositMovementsOf(
+        order,
+        escrow,
+        read.deposits,
+        expected.config.trustline.contractId,
+        log
+      ),
     })
     log.info("deposit.verified", { orderId, isNew: moved.isNew })
   } catch (error) {

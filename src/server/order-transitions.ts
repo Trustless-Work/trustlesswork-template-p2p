@@ -45,6 +45,8 @@ export interface OrderMove {
   readonly requestId: string
   /** The confirmed transaction that proves it, when the action has an on-chain step. */
   readonly escrowTransactionId?: string
+  /** Money rows recorded with the move, or not at all (#57: the verifying deposit). */
+  readonly money?: readonly Prisma.MoneyMovementCreateManyInput[]
 }
 
 interface MovedOrder {
@@ -188,6 +190,12 @@ async function move(
       requestId,
     },
   })
+  if (request.money && request.money.length > 0) {
+    await tx.moneyMovement.createMany({
+      data: [...request.money],
+      skipDuplicates: true,
+    })
+  }
   if (to === "CANCELLED") {
     await tx.offer.update({
       where: { id: order.offerId },
