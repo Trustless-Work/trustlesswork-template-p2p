@@ -102,10 +102,14 @@ export const sendTransactionSchema = z
   })
 export type SentTransaction = z.output<typeof sendTransactionSchema>
 
-/** A deposit row of the read-model (`assetInfo`, not the SDK's `asset`). */
+/**
+ * A deposit row of the read-model (`assetInfo`, not the SDK's `asset`). Anyone can send any token
+ * to an escrow: the amount is kept as text, so a token with more decimals cannot break the read.
+ * Whoever counts it checks the asset first, then the amount (escrow-integration §7).
+ */
 const depositSchema = z.object({
   fromAddress: z.string().min(1),
-  amount: decimalString,
+  amount: z.string().min(1),
   txHash,
   ledgerSeq: ledgerString,
   ledgerClosedAt: z.string(),
