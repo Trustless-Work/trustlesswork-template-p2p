@@ -1,0 +1,476 @@
+import "server-only"
+
+import {
+  calculateFiatAmount,
+  calculateSettlement,
+  PROTOCOL_FEE_PERCENT,
+} from "@/domain/money"
+import { findTakeProblem, type TakeProblem } from "@/domain/offer"
+import type { Actor, OrderRole, OrderState } from "@/domain/order"
+import {
+  actionsOf,
+  areWalletsDistinct,
+  deadlineOf,
+  needsActionOf,
+  NEXT_STEPS,
+  type OrderAction,
+  roleIn,
+} from "@/domain/order-state-machine"
+import type { Offer, Order, Prisma } from "@/generated/prisma/client"
+import type { ActorRole, TransitionReason } from "@/generated/prisma/enums"
+import { toDecimalAmount } from "@/helpers/decimal.helper"
+import { shortenAddress } from "@/helpers/stellar.helper"
+import { ApiError } from "@/lib/api/api-error"
+import type { AuthSession } from "@/lib/auth/session"
+import { db } from "@/lib/db"
+import { serverEnv } from "@/lib/env/server"
+import type { NewOrder } from "@/lib/schemas/new-order.schema"
+import type { OrderFilters } from "@/lib/schemas/order-filters.schema"
+import { readWallet } from "@/lib/stellar-network"
+import {
+  type DecimalAmount,
+  isEntityId,
+  isStellarAccountAddress,
+} from "@/types"
+
+import { reserveLiquidity } from "./offers"
+import { insertOrder } from "./order-transitions"
+import { copyDetailsForOrder, isPaidInAccount } from "./payment-accounts"
+
+const PAGE_SIZE = 20
+
+interface Trader {
+  readonly displayName: string | null
+  readonly shortAddress: string
+}
+
+/** Never with payment details: F-05 reveals them to the buyer in custody (OD-B09). */
+interface OrderConditions {
+  readonly id: string
+  readonly state: OrderState
+  readonly assetCode: string
+  readonly assetAmount: DecimalAmount
+  readonly fiatCurrency: string
+  readonly fiatAmount: DecimalAmount
+  readonly price: DecimalAmount
+  readonly paymentMethodCode: string
+  readonly createdAt: string
+  /** Until when the current step waits. */
+  readonly deadlineAt: string | null
+}
+
+export interface OrderSummary extends OrderConditions {
+  readonly role: OrderRole
+  readonly counterparty: Trader
+  readonly needsAction: boolean
+}
+
+export interface OrderDetail extends OrderConditions {
+  readonly role: Exclude<Actor, "platform">
+  readonly buyer: Trader
+  readonly seller: Trader
+  readonly paymentWindowMinutes: number
+  readonly protocolFeePercent: string
+  readonly platformFeePercent: string
+  readonly protocolFee: DecimalAmount
+  readonly platformFee: DecimalAmount
+  readonly estimatedNetAmount: DecimalAmount
+  /** An accepted cancellation is returning the funds. */
+  readonly isSettling: boolean
+  readonly actions: readonly OrderAction[]
+  readonly history: readonly {
+    readonly sequence: number
+    readonly toState: OrderState
+    readonly actorRole: ActorRole
+    readonly reason: TransitionReason
+    readonly createdAt: string
+    readonly txHash: string | null
+  }[]
+  /** The clock of the server, for the countdown. */
+  readonly now: string
+}
+
+export interface OrderPage {
+  readonly orders: readonly OrderSummary[]
+  readonly nextCursor: string | null
+  readonly now: string
+}
+
+export interface OrderQuery extends OrderFilters {
+  readonly needsAction?: boolean
+  readonly cursor?: string
+}
+
+const TAKE_PROBLEMS: Readonly<Record<TakeProblem, string>> = {
+  ARBITER_CANNOT_TRADE: "The arbiter cannot trade",
+  OWN_OFFER: "You cannot accept your own offer",
+  OFFER_WITHDRAWN: "This offer was withdrawn",
+  OFFER_SOLD_OUT: "Nothing is left of this offer",
+  AMOUNT_OUT_OF_LIMITS: "The amount is outside the limits of the offer",
+  NOT_ENOUGH_LIQUIDITY: "The offer has less than this amount left",
+}
+
+const conflict = (code: string, message: string) =>
+  new ApiError(409, code, message)
+
+/** The same answer for one that does not exist and one that this person cannot see. */
+function notFound(): ApiError {
+  return new ApiError(404, "ORDER_NOT_FOUND", "This order does not exist")
+}
+
+function assertTakeable(
+  offer: Offer,
+  { userId, isArbiter }: AuthSession,
+  amount: DecimalAmount
+): void {
+  const problem = findTakeProblem(
+    {
+      authorId: offer.authorId,
+      status: offer.status,
+      minAmount: toDecimalAmount(offer.minAmount),
+      maxAmount: toDecimalAmount(offer.maxAmount),
+      availableAmount: toDecimalAmount(offer.availableAmount),
+    },
+    { userId, isArbiter, amount }
+  )
+  if (!problem) return
+
+  const status = problem === "ARBITER_CANNOT_TRADE" ? 403 : 409
+  throw new ApiError(status, problem, TAKE_PROBLEMS[problem])
+}
+
+/** The buyer receives the asset at the end: without a trustline the escrow would be stuck. */
+async function assertCanReceive(
+  address: string,
+  { assetCode: code, assetIssuer: issuer }: Offer
+): Promise<void> {
+  if (!isStellarAccountAddress(issuer)) throw new Error("Invalid asset issuer")
+
+  const wallet = await readWallet(address, { code, issuer }).catch(
+    (cause: unknown) => {
+      throw new ApiError(
+        503,
+        "STELLAR_UNAVAILABLE",
+        "The wallet of the buyer could not be checked",
+        { cause }
+      )
+    }
+  )
+  if (!wallet.hasTrustline) {
+    throw conflict(
+      "BUYER_TRUSTLINE_MISSING",
+      "The wallet of the buyer cannot receive this asset"
+    )
+  }
+}
+
+/** The order that this key already created. Its content must be the same. */
+async function findRepeated(
+  { userId }: AuthSession,
+  offerId: string,
+  request: NewOrder
+): Promise<{ id: string } | null> {
+  const order = await db.order.findUnique({
+    where: { idempotencyKey: request.idempotencyKey },
+  })
+  if (!order) return null
+
+  const role = roleIn(order, userId)
+  const isSame =
+    role !== null &&
+    order.offerId === offerId &&
+    order.paymentMethodCode === request.paymentMethodCode &&
+    order.assetAmount.equals(request.assetAmount) &&
+    // Only a seller chooses the account here.
+    (role === "buyer" ||
+      (request.paymentAccountId !== null &&
+        (await isPaidInAccount(order, request.paymentAccountId))))
+  if (!isSame) {
+    throw conflict(
+      "IDEMPOTENCY_KEY_REUSED",
+      "This request was already used for another order"
+    )
+  }
+  return { id: order.id }
+}
+
+async function takeOffer(
+  session: AuthSession,
+  offerId: string,
+  request: NewOrder,
+  requestId: string
+): Promise<{ id: string }> {
+  const { userId, walletAddress } = session
+  const { assetAmount, paymentMethodCode } = request
+  const { platformFeePercent, arbiterAddress } = serverEnv.escrow
+
+  const found = await db.offer.findFirst({
+    where: { id: offerId, OR: [{ status: "ACTIVE" }, { authorId: userId }] },
+    include: {
+      author: { select: { walletAddress: true } },
+      paymentMethods: { where: { methodCode: paymentMethodCode } },
+    },
+  })
+  if (!found) {
+    throw new ApiError(404, "OFFER_NOT_FOUND", "This offer does not exist")
+  }
+  const { author, paymentMethods, ...offer } = found
+  assertTakeable(offer, session, assetAmount)
+
+  const [method] = paymentMethods
+  if (!method) {
+    throw conflict(
+      "PAYMENT_METHOD_UNAVAILABLE",
+      "This offer does not have this payment method"
+    )
+  }
+  if (request.platformFeePercent !== platformFeePercent) {
+    throw conflict("FEES_CHANGED", "The platform fee changed")
+  }
+
+  // Who delivers the asset is the seller, whoever published (OD-B10).
+  const me = { id: userId, address: walletAddress }
+  const other = { id: offer.authorId, address: author.walletAddress }
+  const isSale = offer.direction === "SELL"
+  const [buyer, seller] = isSale ? [me, other] : [other, me]
+  const accountId = isSale ? method.paymentAccountId : request.paymentAccountId
+
+  // F-04 adds the other platform wallets (escrow-integration.md §2).
+  const platformAddresses = arbiterAddress ? [arbiterAddress] : []
+  if (
+    !areWalletsDistinct({
+      buyerAddress: buyer.address,
+      sellerAddress: seller.address,
+      platformAddresses,
+    })
+  ) {
+    throw conflict("OFFER_UNAVAILABLE", "This offer cannot take orders")
+  }
+  await assertCanReceive(buyer.address, offer)
+
+  const price = toDecimalAmount(offer.price)
+  const fees = { protocolFeePercent: PROTOCOL_FEE_PERCENT, platformFeePercent }
+
+  return db.$transaction(async (tx) => {
+    // The account first, and then the offer: the same order as publishing and archiving.
+    const paymentDetailsCiphertext =
+      accountId &&
+      (await copyDetailsForOrder(tx, seller.id, accountId, {
+        methodCode: paymentMethodCode,
+        fiatCurrency: offer.fiatCurrency,
+      }))
+    if (!paymentDetailsCiphertext) {
+      throw conflict(
+        "PAYMENT_ACCOUNT_UNAVAILABLE",
+        "The payment account of the seller cannot be used"
+      )
+    }
+
+    if (!(await reserveLiquidity(tx, offerId, assetAmount))) {
+      // Somebody was faster: the offer as it is now says why.
+      assertTakeable(
+        await tx.offer.findUniqueOrThrow({ where: { id: offerId } }),
+        session,
+        assetAmount
+      )
+      throw conflict("NOT_ENOUGH_LIQUIDITY", TAKE_PROBLEMS.NOT_ENOUGH_LIQUIDITY)
+    }
+
+    const { id } = await insertOrder(
+      tx,
+      {
+        offerId,
+        idempotencyKey: request.idempotencyKey,
+        buyerId: buyer.id,
+        sellerId: seller.id,
+        buyerAddress: buyer.address,
+        sellerAddress: seller.address,
+        assetCode: offer.assetCode,
+        assetIssuer: offer.assetIssuer,
+        assetAmount,
+        fiatCurrency: offer.fiatCurrency,
+        fiatAmount: calculateFiatAmount(assetAmount, price),
+        price,
+        paymentMethodCode,
+        paymentDetailsCiphertext,
+        ...fees,
+        estimatedNetAmount: calculateSettlement(assetAmount, fees).net,
+        paymentWindowMinutes: offer.paymentWindowMinutes,
+      },
+      { role: isSale ? "buyer" : "seller", userId, requestId }
+    )
+    return { id }
+  })
+}
+
+/** Accepts an offer. Moves no funds: the seller deposits later. */
+export async function createOrder(
+  session: AuthSession,
+  offerId: string,
+  request: NewOrder,
+  requestId: string
+): Promise<{ id: string }> {
+  const repeated = await findRepeated(session, offerId, request)
+  if (repeated) return repeated
+
+  try {
+    return await takeOffer(session, offerId, request, requestId)
+  } catch (error) {
+    // The same request, sent twice at once: the other one can have taken what was left.
+    const twin = await findRepeated(session, offerId, request)
+    if (twin) return twin
+    throw error
+  }
+}
+
+const TRADER = { select: { displayName: true, walletAddress: true } } as const
+
+const parties = {
+  buyer: TRADER,
+  seller: TRADER,
+} satisfies Prisma.OrderInclude
+
+type OrderRecord = Prisma.OrderGetPayload<{ include: typeof parties }>
+
+function toTrader({
+  displayName,
+  walletAddress,
+}: OrderRecord["buyer"]): Trader {
+  return { displayName, shortAddress: shortenAddress(walletAddress) }
+}
+
+function toConditions(order: Order): OrderConditions {
+  return {
+    id: order.id,
+    state: order.state,
+    assetCode: order.assetCode,
+    assetAmount: toDecimalAmount(order.assetAmount),
+    fiatCurrency: order.fiatCurrency,
+    fiatAmount: toDecimalAmount(order.fiatAmount),
+    price: toDecimalAmount(order.price),
+    paymentMethodCode: order.paymentMethodCode,
+    createdAt: order.createdAt.toISOString(),
+    deadlineAt: deadlineOf(order)?.toISOString() ?? null,
+  }
+}
+
+const DEADLINE_FIELDS = {
+  CREATED: "depositDeadlineAt",
+  IN_CUSTODY: "paymentDeadlineAt",
+  PAYMENT_MARKED: "confirmationDeadlineAt",
+} as const
+
+/** `needsActionOf`, for the database. */
+function waitingFor(userId: string, now: Date): Prisma.OrderWhereInput {
+  return {
+    settlementIntent: null,
+    OR: NEXT_STEPS.map(({ state, role }) => ({
+      state,
+      [role === "buyer" ? "buyerId" : "sellerId"]: userId,
+      [DEADLINE_FIELDS[state]]: { gt: now },
+    })),
+  }
+}
+
+/** The orders where the user is a party, newest first. */
+export async function listOrders(
+  userId: string,
+  { state, role, needsAction, cursor }: OrderQuery
+): Promise<OrderPage> {
+  const now = new Date()
+  const waiting = waitingFor(userId, now)
+  const records = await db.order.findMany({
+    where: {
+      id: { lt: cursor },
+      state,
+      OR: [
+        ...(role === "seller" ? [] : [{ buyerId: userId }]),
+        ...(role === "buyer" ? [] : [{ sellerId: userId }]),
+      ],
+      ...(needsAction === true && { AND: waiting }),
+      ...(needsAction === false && { NOT: waiting }),
+    },
+    orderBy: { id: "desc" },
+    take: PAGE_SIZE + 1,
+    include: parties,
+  })
+  const page = records.slice(0, PAGE_SIZE)
+
+  return {
+    orders: page.map((order) => {
+      const isBuyer = order.buyerId === userId
+      return {
+        ...toConditions(order),
+        role: isBuyer ? "buyer" : "seller",
+        counterparty: toTrader(isBuyer ? order.seller : order.buyer),
+        needsAction: needsActionOf(order, userId, now),
+      }
+    }),
+    nextCursor: records.length > PAGE_SIZE ? (page.at(-1)?.id ?? null) : null,
+    now: now.toISOString(),
+  }
+}
+
+export async function findOrder(
+  { userId, isArbiter }: AuthSession,
+  id: string
+): Promise<OrderDetail> {
+  const order = await db.order.findUnique({
+    where: { id },
+    include: {
+      ...parties,
+      transitions: {
+        orderBy: { sequence: "asc" },
+        include: { escrowTransaction: { select: { txHash: true } } },
+      },
+    },
+  })
+  if (!order) throw notFound()
+
+  const wasDisputed = order.transitions.some(
+    ({ toState }) => toState === "IN_DISPUTE"
+  )
+  const role =
+    roleIn(order, userId) ?? (isArbiter && wasDisputed ? "arbiter" : null)
+  if (!role) throw notFound()
+
+  const now = new Date()
+  const conditions = toConditions(order)
+  const fees = {
+    protocolFeePercent: order.protocolFeePercent.toFixed(),
+    platformFeePercent: order.platformFeePercent.toFixed(),
+  }
+  const { protocolFee, platformFee } = calculateSettlement(
+    conditions.assetAmount,
+    fees
+  )
+
+  return {
+    ...conditions,
+    role,
+    buyer: toTrader(order.buyer),
+    seller: toTrader(order.seller),
+    paymentWindowMinutes: order.paymentWindowMinutes,
+    ...fees,
+    protocolFee,
+    platformFee,
+    estimatedNetAmount: toDecimalAmount(order.estimatedNetAmount),
+    isSettling: order.settlementIntent !== null,
+    actions: actionsOf(order, { role, userId }, now),
+    history: order.transitions.map(({ escrowTransaction, ...entry }) => ({
+      sequence: entry.sequence,
+      toState: entry.toState,
+      actorRole: entry.actorRole,
+      reason: entry.reason,
+      createdAt: entry.createdAt.toISOString(),
+      txHash: escrowTransaction?.txHash ?? null,
+    })),
+    now: now.toISOString(),
+  }
+}
+
+/** The id of the URL, or the same 404 when it cannot be one. */
+export function toOrderId(value: string | undefined): string {
+  if (!isEntityId(value)) throw notFound()
+  return value
+}

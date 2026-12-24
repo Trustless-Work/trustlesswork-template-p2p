@@ -6,7 +6,7 @@ import {
   type PaymentDetails,
   type PaymentMethod,
 } from "@/domain/payment-method"
-import type { PaymentAccount, Prisma } from "@/generated/prisma/client"
+import type { Order, PaymentAccount, Prisma } from "@/generated/prisma/client"
 import { ApiError } from "@/lib/api/api-error"
 import { db } from "@/lib/db"
 import { decrypt, encrypt } from "@/lib/encryption"
@@ -133,6 +133,56 @@ export function lockPaymentAccounts(
     SELECT "id", "methodCode", "fiatCurrency" FROM "PaymentAccount"
     WHERE "id" = ANY(${ids}::uuid[]) AND "userId" = ${userId}::uuid AND "archivedAt" IS NULL
     ORDER BY "id" FOR UPDATE`
+}
+
+function orderContextOf(sellerId: string) {
+  return {
+    table: "Order",
+    field: "paymentDetailsCiphertext",
+    ownerId: sellerId,
+  }
+}
+
+/** Whether an order pays its seller in this account, as it is now. */
+export async function isPaidInAccount(
+  { sellerId, paymentDetailsCiphertext }: Order,
+  accountId: string
+): Promise<boolean> {
+  const account = await db.paymentAccount.findFirst({
+    where: { id: accountId, userId: sellerId },
+  })
+  return (
+    account !== null &&
+    JSON.stringify(open(account).details) ===
+      decrypt(paymentDetailsCiphertext, orderContextOf(sellerId))
+  )
+}
+
+/**
+ * The details of an account, encrypted again for the order that keeps them (BR-07). Locks the account
+ * first. Null when the seller cannot be paid there.
+ */
+export async function copyDetailsForOrder(
+  tx: Prisma.TransactionClient,
+  sellerId: string,
+  accountId: string,
+  expected: Pick<PaymentAccount, "methodCode" | "fiatCurrency">
+): Promise<string | null> {
+  const [locked] = await lockPaymentAccounts(tx, sellerId, [accountId])
+  if (
+    locked?.methodCode !== expected.methodCode ||
+    locked.fiatCurrency !== expected.fiatCurrency
+  ) {
+    return null
+  }
+
+  const account = await tx.paymentAccount.findUniqueOrThrow({
+    where: { id: accountId },
+  })
+  return encrypt(
+    JSON.stringify(open(account).details),
+    orderContextOf(sellerId)
+  )
 }
 
 export function archivePaymentAccount(
