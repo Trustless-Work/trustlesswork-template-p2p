@@ -198,6 +198,15 @@ Rule: **one single primary button per view.**
 - An action that cannot be undone asks in the record itself: one sentence, a `secondary` button that names it, and an `outline`
   one to keep the record, which has the focus.
 
+### 5.12 Dialog
+
+- For one decision that needs its own space and starts from a list, such as accepting an offer. Editing a record stays in the card (§5.11).
+- `popover` surface, 1 px border, `rounded-card`, `shadow-card dark:shadow-none`. The rest of the page is under `background` at 80 %, without blur.
+- At most `max-w-4xl` wide. Header, body and footer are divided by 1 px lines. Only the body scrolls: the title and the action are always visible.
+- From `md` the body has two columns: what the person fills in, and a `muted/50` panel with the result. On a phone, the result comes below.
+- Header: a `headline` title, one line and an `outline` icon to close. Footer: one primary button that names the action, and any error.
+- At most two large figures: what the person gives and what they get. The rest is a list of names and values.
+
 ---
 
 ## 6. Content patterns
@@ -244,10 +253,10 @@ These piece types apply to graphic and marketing pieces. Product screens inside 
 - **Header:** 1 px line below; logo, navigation, account menu. The current section is `foreground` with a 1 px accent line below; the others are `muted-foreground`.
 - **Below `lg`:** the navigation becomes a menu.
 - The content is at most `max-w-6xl` wide and starts with one `headline`.
-
----
 - Moving between sections moves neither the navigation nor the title: the scrollbar space is always reserved, and a button
   next to a title does not make its row taller.
+
+---
 
 ## 7. States and interaction
 
@@ -320,9 +329,10 @@ These piece types apply to graphic and marketing pieces. Product screens inside 
 | `Card`: `card` surface, 1 px border, `rounded-card`, `shadow-card dark:shadow-none`, mono label + headline header | `src/components/ui/card.tsx` |
 | `ChoiceGroup` and `ChoiceOption` with radio: `list` and `segment` (§5.3) | `src/components/ui/choice-option.tsx` |
 | Checkbox: `control` border, `foreground` fill when checked | `src/components/ui/checkbox.tsx` |
-| Chip with an optional dot (§5.7); offer status chip | `src/components/ui/chip.tsx`, `src/features/offers/ui/offer-situation-chip.tsx` |
+| Chip with an optional dot (§5.7); offer and order status chips | `src/components/ui/chip.tsx`, `src/features/offers/ui/offer-situation-chip.tsx`, `src/features/orders/ui/order-status-chip.tsx` |
 | Table: 1 px dividers, headers in mono (§6.3) | `src/components/ui/table.tsx` |
 | Menu (§5.8) | `src/components/ui/dropdown-menu.tsx` |
+| Dialog (§5.12) | `src/components/ui/dialog.tsx` |
 | Notice (§5.9) | `src/components/ui/notice.tsx` |
 | `NoData`, `Skeleton` | `src/components/shared/no-data.tsx`, `src/components/ui/skeleton.tsx` |
 | Toast: `popover` surface, 1 px border, `shadow-card dark:shadow-none`, Hugeicons | `src/components/ui/sonner.tsx` |
@@ -333,4 +343,4 @@ Whoever first needs one adds it **as specified in this guide** (components in `s
 
 | Item | Guide says |
 | --- | --- |
-| Order status chip | §5.7 (`OD-T09`), created in F-03 |
+| — | Nothing pending |

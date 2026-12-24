@@ -94,8 +94,10 @@ Route handlers get all this from `withRequest` (`src/lib/api/with-request.ts`).
   first (`lockPaymentAccounts`, `SELECT … FOR UPDATE` where `archivedAt` is null) and check in a **later** statement. One lock
   is not enough: a statement that waits for a lock still uses its old snapshot of the other tables, so an archive in one
   statement would not see the offer published meanwhile.
-- `reserveLiquidity` (`src/server/offers.ts`) is the only place that lowers `availableAmount`. F-03 calls it in the
-  transaction that creates the order.
+- `reserveLiquidity` (`src/server/offers.ts`) is the only place that lowers `availableAmount`, and `createOrder` calls it in the
+  transaction that creates the order. Only `moveOrder` raises it again, when an order is cancelled.
+- Only `src/server/order-transitions.ts` writes `Order` and `OrderTransition` (enforced by ESLint).
+- `Order.idempotencyKey` is made by the browser for each acceptance: sending it again returns the same order.
 - "Sold out" is not stored: an offer is sold out when `availableAmount` is below `minAmount` (`situationOf`).
 - In `AuditLog`, `actorRole` is null when a user acts outside an order: there is no buyer or seller yet.
 - One database per Stellar network.
@@ -342,10 +344,12 @@ model OfferPaymentMethod {
 
 /// Conditions are frozen at creation (BR-07); only the operational block changes.
 model Order {
-  id       String @id @default(uuid(7)) @db.Uuid
-  offerId  String @db.Uuid
-  buyerId  String @db.Uuid
-  sellerId String @db.Uuid
+  id             String @id @default(uuid(7)) @db.Uuid
+  offerId        String @db.Uuid
+  buyerId        String @db.Uuid
+  sellerId       String @db.Uuid
+  /// Made by the browser: a repeated request does not create two orders.
+  idempotencyKey String @unique @db.Uuid
 
   // Frozen conditions
   buyerAddress             String  @db.VarChar(56)
