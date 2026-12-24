@@ -19,7 +19,8 @@
     "db:migrate": "prisma migrate dev && prisma generate",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "wallets:create": "node scripts/wallets-create.ts"
+    "wallets:create": "node scripts/wallets-create.ts",
+    "orders:lift-hold": "node --env-file-if-exists=.env --import ./scripts/src-loader.mjs scripts/orders-lift-hold.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1196.0",
