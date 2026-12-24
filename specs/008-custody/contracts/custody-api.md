@@ -32,9 +32,13 @@ roles and the milestone from the contract. A contract the read-model has not ind
 | --- | --- | --- | --- |
 | `TRANSITION_NOT_ALLOWED`, `DEADLINE_PASSED`, `SETTLEMENT_PENDING` | 409 | deposit `POST`, submit | `checkTransition` of `DEPOSIT_VERIFIED` |
 | `ACTOR_NOT_ALLOWED` | 403 | deposit `POST`, submit | Not the seller / not the expected signer |
-| `TRANSACTION_IN_FLIGHT` | 409 | deposit `POST` | A transaction of the order is `SUBMITTED` |
+| `TRANSACTION_IN_FLIGHT` | 409 | deposit `POST` | A transaction of the order is `SUBMITTED`, or the deploy landed and its escrow is not recorded yet (step `WAIT`) |
 | `ESCROW_UNAVAILABLE` | 503 | deposit, escrow | Escrow settings missing, or Trustless Work down, rate-limited or timed out |
-| `WALLET_NOT_READY` | 409 | deposit `POST` | `readiness.problems` not empty |
+| `WALLET_NOT_READY` | 409 | deposit `POST` | `readiness.problems` not empty; the body also has `problems` |
+| `DEPOSIT_SENT` | 409 | deposit `POST` | Step `VERIFY`: the fund is confirmed, nothing to build |
+| `DEPOSIT_STEP_CHANGED` | 409 | deposit `POST` | The step changed between the build and its storing (for example the escrow was recorded): reload |
+| `ESCROW_ROLES_INVALID` | 409 | deposit `POST` | Two roles of the escrow share a wallet (TW-ROLE-1/2/3); nothing is sent to Trustless Work. Logged as an alert |
+| `ESCROW_CONFIG_REJECTED` | 502 | deposit `POST` | Trustless Work refused the build for another reason (for example a fractional `platformFee`, TW-API-7). No row. Logged as an alert |
 | `BUYER_TRUSTLINE_MISSING` | 409 | deposit `POST` | Trustless Work `ESCROW_RECEIVER_TRUSTLINE_MISSING` |
 | `STELLAR_UNAVAILABLE` | 503 | deposit `POST` | Horizon could not be read (readiness) |
 | `XDR_MISMATCH` | 409 | submit | Hash ≠ stored, other order, other source, not signed by the signer, fee-bump, unparsable |
