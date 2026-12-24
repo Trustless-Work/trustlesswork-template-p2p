@@ -2,8 +2,10 @@ import { HeadObjectCommand, NotFound } from "@aws-sdk/client-s3"
 import { NextRequest } from "next/server"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
+import { GET as download } from "@/app/api/orders/[id]/evidence/[evidenceId]/route"
 import { GET, POST } from "@/app/api/orders/[id]/evidence/route"
 import type { EvidenceContext } from "@/domain/evidence"
+import { ORDER_STATES } from "@/domain/order"
 import type { Order } from "@/generated/prisma/client"
 import { createSession } from "@/lib/auth/testing/sign-in"
 import { db } from "@/lib/db"
@@ -14,13 +16,13 @@ import {
   createTransition,
 } from "@/lib/db/testing/records"
 import { serverEnv } from "@/lib/env/server"
-import { getObject } from "@/lib/storage"
+import { getObject, StorageUnavailableError } from "@/lib/storage"
 import {
   ensureTestBucket,
   testStorageClient,
 } from "@/lib/storage/testing/bucket"
 
-import type { EvidenceItem, EvidenceList } from "./evidence"
+import { type EvidenceItem, type EvidenceList, hashBytes } from "./evidence"
 
 const control = vi.hoisted(() => ({
   failPut: false,
@@ -28,6 +30,10 @@ const control = vi.hoisted(() => ({
   failAuditInTransaction: false,
   afterPut: null as null | (() => Promise<void>),
   keys: [] as string[],
+  failAuditRead: false,
+  getObject: null as
+    null | ((key: string) => Promise<import("@/lib/storage").StoredObject>),
+  gets: 0,
 }))
 
 vi.mock("@/lib/storage", async (importOriginal) => {
@@ -43,6 +49,10 @@ vi.mock("@/lib/storage", async (importOriginal) => {
       await control.afterPut?.()
       return key
     }),
+    getObject: vi.fn(async (key: string) => {
+      control.gets += 1
+      return control.getObject ? control.getObject(key) : actual.getObject(key)
+    }),
     removeObject: vi.fn(async (key: string) => {
       if (control.failRemove) throw down()
       return actual.removeObject(key)
@@ -57,6 +67,12 @@ vi.mock("@/lib/api/audit-log", async (importOriginal) => {
     ...actual,
     writeAuditLog: vi.fn(
       async (...args: Parameters<typeof actual.writeAuditLog>) => {
+        if (
+          control.failAuditRead &&
+          /^evidence\.(list|read)$/.test(args[0].action)
+        ) {
+          throw new Error("planted audit failure")
+        }
         if (control.failAuditInTransaction && args[1]) {
           throw new Error("planted audit failure")
         }
@@ -75,6 +91,8 @@ interface Person {
 }
 
 const ORIGIN = "http://localhost:3000"
+/** The keys `putObject` makes: `evidence/` and a random UUID v4. */
+const STORAGE_KEY = /evidence\/[0-9a-f]{8}-[0-9a-f]{4}-4/
 const PNG = new Uint8Array([
   0x89,
   0x50,
@@ -110,6 +128,9 @@ afterEach(() => {
     failAuditInTransaction: false,
     afterPut: null,
     keys: [],
+    failAuditRead: false,
+    getObject: null,
+    gets: 0,
   })
   vi.restoreAllMocks()
   vi.mocked(storage.removeObject).mockClear()
@@ -153,10 +174,11 @@ const at = (id: string) => ({ params: Promise.resolve({ id }) })
 
 function fileBody(
   name = "receipt.png",
-  bytes: Uint8Array<ArrayBuffer> = PNG
+  bytes: Uint8Array<ArrayBuffer> = PNG,
+  type = "image/png"
 ): FormData {
   const form = new FormData()
-  form.append("file", new File([bytes], name, { type: "image/png" }))
+  form.append("file", new File([bytes], name, { type }))
   return form
 }
 
@@ -590,7 +612,8 @@ describe("submitting evidence (FR-010, FR-011)", () => {
     })
     const written = JSON.stringify([entries, lines])
     expect(entries).toHaveLength(2)
-    expect(written).not.toMatch(/secret|evidence\//)
+    expect(written).not.toMatch(/secret/)
+    expect(written).not.toMatch(STORAGE_KEY)
   })
 
   it("stores texts encrypted and lists them decrypted, oldest first", async () => {
@@ -693,7 +716,35 @@ describe("a failed save (FR-014, SC-005)", () => {
     await storage.removeObject(control.keys[0] ?? "")
   })
 
-  it("(c) the commit went through but its answer was lost: the evidence and its file stay", async () => {
+  async function expectRecordedAnswer(
+    response: Response,
+    lines: Record<string, unknown>[]
+  ) {
+    const item = (await response.json()) as EvidenceItem
+    expect(response.status).toBe(201)
+    const row = await db.evidence.findUniqueOrThrow({ where: { id: item.id } })
+    expect(row.storageKey).toBe(control.keys[0])
+    expect(storage.removeObject).not.toHaveBeenCalled()
+    const stored = await getObject(row.storageKey ?? "")
+    expect(
+      new Uint8Array(await new Response(stored.body).arrayBuffer())
+    ).toEqual(PNG)
+    // Only the entry committed with the row: no error was answered.
+    const entries = await db.auditLog.findMany({
+      where: { requestId: response.headers.get("x-request-id") ?? "" },
+    })
+    expect(entries.map(({ outcome, entityId }) => [outcome, entityId])).toEqual(
+      [["SUCCESS", row.id]]
+    )
+    expect(lines).toContainEqual(
+      expect.objectContaining({
+        event: "evidence.commit_unknown_recorded",
+        evidenceId: row.id,
+      })
+    )
+  }
+
+  it("(c) the commit went through but its answer was lost: 201 with the stored item", async () => {
     const { order, buyer, lines } = await setUp()
     const transaction = db.$transaction.bind(db)
     vi.spyOn(db, "$transaction").mockImplementationOnce((async (
@@ -703,43 +754,44 @@ describe("a failed save (FR-014, SC-005)", () => {
       throw new Error("planted lost answer")
     }) as unknown as typeof db.$transaction)
 
-    const response = await submit(buyer, order, "PAYMENT_RECEIPT")
+    await expectRecordedAnswer(
+      await submit(buyer, order, "PAYMENT_RECEIPT"),
+      lines
+    )
+  })
 
-    expect(await codeOf(response)).toEqual([500, "INTERNAL_ERROR"])
-    const row = await db.evidence.findFirstOrThrow({
-      where: { orderId: order.id },
-    })
-    expect(row.storageKey).toBe(control.keys[0])
-    expect(storage.removeObject).not.toHaveBeenCalled()
-    const stored = await getObject(row.storageKey ?? "")
-    expect(
-      new Uint8Array(await new Response(stored.body).arrayBuffer())
-    ).toEqual(PNG)
-    // The committed entry and the error the caller got.
-    const entries = await db.auditLog.findMany({
-      where: { requestId: response.headers.get("x-request-id") ?? "" },
-      orderBy: { createdAt: "asc" },
-    })
-    expect(entries.map(({ outcome, entityId }) => [outcome, entityId])).toEqual(
-      [
-        ["SUCCESS", row.id],
-        ["ERROR", null],
-      ]
+  it("(c') the lookup waits for a commit still being applied", async () => {
+    const { order, buyer, lines } = await setUp()
+    const transaction = db.$transaction.bind(db) as (
+      fn: (tx: unknown) => Promise<unknown>
+    ) => Promise<unknown>
+    let commit: Promise<unknown> = Promise.resolve()
+    // The row and its lock exist, the answer is lost, and the commit ends only later.
+    vi.spyOn(db, "$transaction").mockImplementationOnce(
+      ((fn: (tx: unknown) => Promise<unknown>) =>
+        new Promise((_, reject) => {
+          commit = transaction(async (tx) => {
+            const result = await fn(tx)
+            reject(new Error("planted lost answer"))
+            await new Promise((resolve) => setTimeout(resolve, 300))
+            return result
+          })
+        })) as unknown as typeof db.$transaction
     )
-    expect(lines).toContainEqual(
-      expect.objectContaining({
-        event: "evidence.commit_unknown_recorded",
-        evidenceId: row.id,
-      })
-    )
+
+    const response = await submit(buyer, order, "PAYMENT_RECEIPT")
+    await commit
+
+    await expectRecordedAnswer(response, lines)
   })
 
   it("(d) the save fails and the lookup too: the object is kept for the operator", async () => {
     const { order, buyer, lines } = await setUp()
     control.failAuditInTransaction = true
-    vi.spyOn(db.evidence, "findUnique").mockRejectedValueOnce(
-      new Error("planted lookup failure")
-    )
+    const transaction = db.$transaction.bind(db)
+    vi.spyOn(db, "$transaction")
+      .mockImplementationOnce(transaction as typeof db.$transaction)
+      .mockRejectedValueOnce(new Error("planted lookup failure"))
 
     const response = await submit(buyer, order, "PAYMENT_RECEIPT")
 
@@ -754,5 +806,312 @@ describe("a failed save (FR-014, SC-005)", () => {
       })
     )
     await storage.removeObject(control.keys[0] ?? "")
+  })
+})
+
+const ascii = (text: string) => [...new TextEncoder().encode(text)]
+const JPEG = new Uint8Array([
+  0xff,
+  0xd8,
+  0xff,
+  0xdb,
+  0x00,
+  0x43,
+  ...new Array<number>(65).fill(1),
+  0xff,
+  0xda,
+  0x00,
+  0x08,
+  1,
+  1,
+  0,
+  0,
+  0x3f,
+  0,
+  0x12,
+  0x34,
+  0xff,
+  0xd9,
+])
+const WEBP = new Uint8Array([
+  ...ascii("RIFF"),
+  16,
+  0,
+  0,
+  0,
+  ...ascii("WEBP"),
+  ...ascii("VP8 "),
+  4,
+  0,
+  0,
+  0,
+  1,
+  2,
+  3,
+  4,
+])
+const PDF = new Uint8Array(
+  ascii("%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n")
+)
+
+function fetchFile(person: Person, orderId: string, evidenceId: string) {
+  return download(
+    new NextRequest(`${ORIGIN}/api/orders/${orderId}/evidence/${evidenceId}`, {
+      headers: { cookie: `p2p_session=${person.token}` },
+    }),
+    { params: Promise.resolve({ id: orderId, evidenceId }) }
+  )
+}
+
+/** A disputed order with one file and one note of the buyer, and the arbiter's session. */
+async function disputedWithFile() {
+  const people = await orderIn("IN_DISPUTE")
+  const arbiter = await newPerson()
+  vi.spyOn(serverEnv.escrow, "arbiterAddress", "get").mockReturnValue(
+    arbiter.address as never
+  )
+  const file = (await (
+    await submit(people.buyer, people.order, "DISPUTE", fileBody("proof.png"))
+  ).json()) as EvidenceItem
+  const note = (await (
+    await submit(people.buyer, people.order, "DISPUTE", {
+      kind: "NOTE",
+      text: "paid",
+    })
+  ).json()) as EvidenceItem
+  return { ...people, arbiter, file, note }
+}
+
+const auditOf = (response: Response) =>
+  db.auditLog.findMany({
+    where: { requestId: response.headers.get("x-request-id") ?? "" },
+  })
+
+describe("reading evidence (FR-019 - FR-022)", () => {
+  it.each(ORDER_STATES)(
+    "SC-001: a third user gets 404 on the list and the file in %s",
+    async (state) => {
+      const { order } = await orderIn(state)
+      const { id } = await createEvidence(order)
+      const stranger = await newPerson()
+
+      expect(await codeOf(await list(stranger, order))).toEqual([
+        404,
+        "ORDER_NOT_FOUND",
+      ])
+      expect(await codeOf(await fetchFile(stranger, order.id, id))).toEqual([
+        404,
+        "ORDER_NOT_FOUND",
+      ])
+      expect(control.gets).toBe(0)
+    }
+  )
+
+  it("SC-002: each type downloads byte for byte, with the hash on record", async () => {
+    const { order, buyer, seller } = await orderIn("IN_CUSTODY")
+    const files = [
+      ["photo.jpg", JPEG, "image/jpeg"],
+      ["scan.png", PNG, "image/png"],
+      ["shot.webp", WEBP, "image/webp"],
+      ["bank.pdf", PDF, "application/pdf"],
+    ] as const
+
+    for (const [name, bytes, type] of files) {
+      const response = await submit(
+        buyer,
+        order,
+        "PAYMENT_RECEIPT",
+        fileBody(name, bytes, type)
+      )
+      const item = (await response.json()) as EvidenceItem
+      expect(response.status).toBe(201)
+
+      const served = await fetchFile(seller, order.id, item.id)
+      const body = new Uint8Array(await served.arrayBuffer())
+      expect(served.status).toBe(200)
+      expect(served.headers.get("content-type")).toBe(type)
+      expect(served.headers.get("content-security-policy")).toBe("sandbox")
+      expect(body).toEqual(bytes)
+      expect(hashBytes(body)).toBe(item.file?.sha256)
+    }
+  })
+
+  it("answers 404 for a text item, another order's file and an unknown id", async () => {
+    const { order, buyer, note } = await disputedWithFile()
+    const other = await disputedWithFile()
+
+    for (const id of [
+      note.id,
+      other.file.id,
+      "019b0000-0000-7000-8000-000000000000",
+      "not-an-id",
+    ]) {
+      expect(await codeOf(await fetchFile(buyer, order.id, id))).toEqual([
+        404,
+        "EVIDENCE_NOT_FOUND",
+      ])
+    }
+    expect(control.gets).toBe(0)
+  })
+
+  it("the arbiter: 404 before any dispute, then one audit entry per list and file", async () => {
+    const { order, arbiter, file } = await disputedWithFile()
+    const never = await orderIn("PAYMENT_MARKED")
+    const neverFile = await createEvidence(never.order)
+
+    expect(await codeOf(await list(arbiter, never.order))).toEqual([
+      404,
+      "ORDER_NOT_FOUND",
+    ])
+    expect(
+      await codeOf(await fetchFile(arbiter, never.order.id, neverFile.id))
+    ).toEqual([404, "ORDER_NOT_FOUND"])
+
+    const listed = await list(arbiter, order)
+    expect(listed.status).toBe(200)
+    expect(await auditOf(listed)).toMatchObject([
+      {
+        action: "evidence.list",
+        entityType: "Order",
+        entityId: order.id,
+        actorRole: "ARBITER",
+        outcome: "SUCCESS",
+      },
+    ])
+    const served = await fetchFile(arbiter, order.id, file.id)
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(PNG)
+    expect(await auditOf(served)).toMatchObject([
+      {
+        action: "evidence.read",
+        entityType: "Evidence",
+        entityId: file.id,
+        actorRole: "ARBITER",
+        outcome: "SUCCESS",
+        metadata: { orderId: order.id },
+      },
+    ])
+  })
+
+  it("the parties' reads are not audited", async () => {
+    const { order, buyer, file } = await disputedWithFile()
+
+    expect(await auditOf(await list(buyer, order))).toEqual([])
+    const served = await fetchFile(buyer, order.id, file.id)
+    await served.arrayBuffer()
+    expect(await auditOf(served)).toEqual([])
+  })
+
+  it("FR-022: if the arbiter's read cannot be recorded, no data", async () => {
+    const { order, arbiter, file } = await disputedWithFile()
+    control.failAuditRead = true
+
+    const listed = await list(arbiter, order)
+    const served = await fetchFile(arbiter, order.id, file.id)
+
+    expect(await codeOf(listed)).toEqual([500, "INTERNAL_ERROR"])
+    expect(await codeOf(served)).toEqual([500, "INTERNAL_ERROR"])
+    expect(control.gets).toBe(0)
+  })
+
+  it("a missing object answers 500 and tells the operator", async () => {
+    const lines = capturedLogs()
+    const { order, buyer } = await orderIn("IN_CUSTODY")
+    const { id, storageKey } = await createEvidence(order)
+
+    const response = await fetchFile(buyer, order.id, id)
+    const text = await response.text()
+
+    expect(response.status).toBe(500)
+    expect(text).not.toContain(storageKey ?? "-")
+    expect(lines).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        event: "evidence.object_missing",
+        evidenceId: id,
+        storageKey,
+      })
+    )
+  })
+
+  it("storage down before the first byte answers 503", async () => {
+    const { order, buyer, file } = await disputedWithFile()
+    control.getObject = () =>
+      Promise.reject(
+        new StorageUnavailableError({ cause: new Error("planted") })
+      )
+
+    expect(await codeOf(await fetchFile(buyer, order.id, file.id))).toEqual([
+      503,
+      "STORAGE_UNAVAILABLE",
+    ])
+  })
+
+  it("storage failing midway ends the answer and is logged", async () => {
+    const lines = capturedLogs()
+    const { order, buyer, file } = await disputedWithFile()
+    let sent = false
+    control.getObject = () =>
+      Promise.resolve({
+        body: new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (sent) controller.error(new Error("planted reset"))
+            else controller.enqueue(PNG.slice(0, 8))
+            sent = true
+          },
+        }),
+        contentType: "image/png",
+        contentLength: PNG.length,
+      })
+
+    const response = await fetchFile(buyer, order.id, file.id)
+
+    expect(response.status).toBe(200)
+    await expect(response.arrayBuffer()).rejects.toThrow()
+    expect(lines).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        event: "evidence.stream_failed",
+        evidenceId: file.id,
+      })
+    )
+    expect(JSON.stringify(lines)).not.toMatch(STORAGE_KEY)
+  })
+
+  it("a client that leaves cancels the read from storage", async () => {
+    const { order, buyer, file } = await disputedWithFile()
+    const cancelled = vi.fn()
+    control.getObject = () =>
+      Promise.resolve({
+        body: new ReadableStream<Uint8Array>({
+          pull(controller) {
+            controller.enqueue(PNG.slice(0, 4))
+          },
+          cancel: cancelled,
+        }),
+        contentType: "image/png",
+        contentLength: PNG.length,
+      })
+
+    const response = await fetchFile(buyer, order.id, file.id)
+    const reader = response.body?.getReader()
+    await reader?.read()
+    await reader?.cancel("client left")
+
+    expect(cancelled).toHaveBeenCalledOnce()
+  })
+
+  it("FR-021: no answer holds a storage key", async () => {
+    const { order, buyer, file } = await disputedWithFile()
+    const responses = [
+      await list(buyer, order),
+      await fetchFile(buyer, order.id, file.id),
+    ]
+
+    for (const response of responses) {
+      const text = new TextDecoder().decode(await response.arrayBuffer())
+      expect(
+        text + JSON.stringify(Object.fromEntries(response.headers))
+      ).not.toMatch(STORAGE_KEY)
+    }
   })
 })

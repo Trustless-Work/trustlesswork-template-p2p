@@ -35,7 +35,14 @@ import type { AuthSession } from "@/lib/auth/session"
 import { db } from "@/lib/db"
 import { decrypt, encrypt, type EncryptionContext } from "@/lib/encryption"
 import { describeError } from "@/lib/logger"
-import { putObject, removeObject, StorageUnavailableError } from "@/lib/storage"
+import {
+  getObject,
+  ObjectMissingError,
+  putObject,
+  removeObject,
+  StorageUnavailableError,
+} from "@/lib/storage"
+import { isEntityId } from "@/types"
 
 /** The file plus its multipart headers. */
 const MULTIPART_CAP = MAX_FILE_BYTES + 64 * 1024
@@ -134,6 +141,13 @@ const AUTHOR = {
 } satisfies Prisma.EvidenceInclude
 
 type EvidenceRecord = Prisma.EvidenceGetPayload<{ include: typeof AUTHOR }>
+
+export interface EvidenceFile {
+  readonly body: ReadableStream<Uint8Array>
+  readonly name: string
+  readonly mimeType: string
+  readonly sizeBytes: number
+}
 
 /** SHA-256 of the exact bytes stored, as 64 lowercase hex characters (`Evidence.sha256`, FR-009). */
 export function hashBytes(bytes: Uint8Array): string {
@@ -303,17 +317,41 @@ async function readText(
   return { kind, text }
 }
 
+const storageUnavailable = (cause: unknown) =>
+  new ApiError(
+    503,
+    "STORAGE_UNAVAILABLE",
+    "The file storage is not available now. Try again later",
+    { cause }
+  )
+
+/**
+ * FR-022: what the arbiter opens is recorded before any of it is read. If the entry cannot be
+ * written, the error stops the request: no entry, no data.
+ */
+async function auditArbiterRead(
+  { reader, orderId }: Access,
+  session: AuthSession,
+  requestId: string,
+  entry: { action: string; entityType: string; entityId: string }
+): Promise<void> {
+  if (reader !== "arbiter") return
+  await writeAuditLog({
+    ...entry,
+    requestId,
+    actor: { role: "arbiter", id: session.userId },
+    outcome: "SUCCESS",
+    errorCode: null,
+    metadata: { orderId },
+  })
+}
+
 async function storeFile(bytes: Uint8Array, mimeType: string): Promise<string> {
   try {
     return await putObject(bytes, mimeType)
   } catch (error) {
     if (!(error instanceof StorageUnavailableError)) throw error
-    throw new ApiError(
-      503,
-      "STORAGE_UNAVAILABLE",
-      "Files cannot be stored now. Try again later",
-      { cause: error }
-    )
+    throw storageUnavailable(error)
   }
 }
 
@@ -420,22 +458,32 @@ function record(
   })
 }
 
+/** Under the order lock, a save still committing has ended: a missing row is then certain. */
+function findRecorded(
+  orderId: string,
+  storageKey: string
+): Promise<EvidenceRecord | null> {
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT "id" FROM "Order" WHERE "id" = ${orderId}::uuid FOR UPDATE`
+    return tx.evidence.findUnique({ where: { storageKey }, include: AUTHOR })
+  })
+}
+
 /**
  * After a failed save of a stored file. A connection lost while committing leaves the outcome
  * unknown, so the row is looked up first: recorded evidence is never deleted (OD-T21). The object is
- * removed only when the row certainly does not exist (FR-014). The original error is the answer.
+ * removed only when the row certainly does not exist (FR-014). Returns the row when the save was
+ * committed after all; otherwise the original error is the answer.
  */
 async function settleFailedSave(
   storageKey: string,
   orderId: string,
   log: RequestScope["log"]
-): Promise<void> {
-  let recorded: { id: string } | null
+): Promise<EvidenceRecord | null> {
+  let recorded: EvidenceRecord | null
   try {
-    recorded = await db.evidence.findUnique({
-      where: { storageKey },
-      select: { id: true },
-    })
+    recorded = await findRecorded(orderId, storageKey)
   } catch (lookupError) {
     log.error("evidence.orphan_object", {
       storageKey,
@@ -443,7 +491,7 @@ async function settleFailedSave(
       reason: "unverified",
       ...describeError(lookupError),
     })
-    return
+    return null
   }
 
   if (recorded) {
@@ -452,7 +500,7 @@ async function settleFailedSave(
       evidenceId: recorded.id,
       orderId,
     })
-    return
+    return recorded
   }
 
   try {
@@ -464,6 +512,7 @@ async function settleFailedSave(
       ...describeError(removeError),
     })
   }
+  return null
 }
 
 /** B-5, B-8, S-7. Checks in the order of `contracts/evidence-api.md`. */
@@ -508,12 +557,16 @@ export async function submitEvidence(
       storageKey,
       requestId
     )
-    audit.recordedInTransaction()
   } catch (error) {
-    if (storageKey !== null)
-      await settleFailedSave(storageKey, orderId, scope.log)
-    throw error
+    const recorded =
+      storageKey === null
+        ? null
+        : await settleFailedSave(storageKey, orderId, scope.log)
+    // A retry after an error would leave a permanent duplicate: answer what was recorded.
+    if (!recorded) throw error
+    evidence = recorded
   }
+  audit.recordedInTransaction()
   audit.setEntity(evidence.id)
   return toItem(evidence, access.buyerId)
 }
@@ -521,9 +574,15 @@ export async function submitEvidence(
 /** Every item of the order, oldest first, and what this person can still add. */
 export async function listEvidence(
   session: AuthSession,
-  orderId: string
+  orderId: string,
+  { requestId }: Pick<RequestScope, "requestId">
 ): Promise<EvidenceList> {
   const access = await readAccess(session, orderId)
+  await auditArbiterRead(access, session, requestId, {
+    action: "evidence.list",
+    entityType: "Order",
+    entityId: orderId,
+  })
   const records = await db.evidence.findMany({
     where: { orderId },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -550,5 +609,94 @@ export async function listEvidence(
   return {
     items: records.map((evidence) => toItem(evidence, access.buyerId)),
     canAdd,
+  }
+}
+
+/**
+ * The bytes as they arrive from storage. A failure midway ends the answer and is logged; a client
+ * that leaves cancels the read from storage, so its connection is released.
+ */
+function streamed(
+  source: ReadableStream<Uint8Array>,
+  fields: Readonly<Record<string, string>>,
+  log: RequestScope["log"]
+): ReadableStream<Uint8Array> {
+  const reader = source.getReader()
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read()
+        if (done) controller.close()
+        else controller.enqueue(value)
+      } catch (error) {
+        log.error("evidence.stream_failed", {
+          ...fields,
+          ...describeError(error),
+        })
+        controller.error(error)
+      }
+    },
+    cancel(reason) {
+      return reader.cancel(reason)
+    },
+  })
+}
+
+/** One file of the order, checked on every request (FR-019, FR-020). */
+export async function openEvidenceFile(
+  session: AuthSession,
+  orderId: string,
+  evidenceId: string,
+  { requestId, log }: Pick<RequestScope, "requestId" | "log">
+): Promise<EvidenceFile> {
+  const access = await readAccess(session, orderId)
+  // A text item, another order's evidence and an unknown id get the same answer.
+  const evidence = isEntityId(evidenceId)
+    ? await db.evidence.findFirst({
+        where: { id: evidenceId, orderId, kind: "FILE" },
+        select: {
+          storageKey: true,
+          fileName: true,
+          mimeType: true,
+          sizeBytes: true,
+        },
+      })
+    : null
+  if (
+    !evidence?.storageKey ||
+    !evidence.fileName ||
+    !evidence.mimeType ||
+    evidence.sizeBytes === null
+  ) {
+    throw new ApiError(404, "EVIDENCE_NOT_FOUND", "This file does not exist")
+  }
+
+  await auditArbiterRead(access, session, requestId, {
+    action: "evidence.read",
+    entityType: "Evidence",
+    entityId: evidenceId,
+  })
+
+  const fields = { evidenceId, orderId }
+  try {
+    const { body } = await getObject(evidence.storageKey)
+    return {
+      body: streamed(body, fields, log),
+      name: evidence.fileName,
+      mimeType: evidence.mimeType,
+      sizeBytes: evidence.sizeBytes,
+    }
+  } catch (error) {
+    if (error instanceof ObjectMissingError) {
+      // For the operator: the row exists and its object does not.
+      log.error("evidence.object_missing", {
+        ...fields,
+        storageKey: evidence.storageKey,
+      })
+    }
+    if (error instanceof StorageUnavailableError) {
+      throw storageUnavailable(error)
+    }
+    throw error
   }
 }

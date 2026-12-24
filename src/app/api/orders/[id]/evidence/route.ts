@@ -12,11 +12,11 @@ export const GET = withRequest<
   NextRequest
 >(
   { action: "evidence.list", entityType: "Order" },
-  async (request, { params }) => {
+  async (request, { params }, scope) => {
     const session = await requireSession(request)
     const id = toOrderId((await params).id)
 
-    return Response.json(await listEvidence(session, id))
+    return Response.json(await listEvidence(session, id, scope))
   }
 )
 
