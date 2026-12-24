@@ -4,8 +4,8 @@ import { useEffect, useRef } from "react"
 
 import { Button } from "@/components/ui/button"
 import { findPaymentMethod } from "@/domain/payment-method"
+import type { PaymentAccountSummary } from "@/lib/schemas/payment-account-list.schema"
 
-import type { PaymentAccountSummary } from "../schemas/profile.schema"
 import { ArchivePaymentAccount } from "./archive-payment-account"
 import { EditPaymentAccount } from "./edit-payment-account"
 

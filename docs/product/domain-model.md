@@ -39,7 +39,7 @@ a party to any order.
 | **Evidence** | Payment receipt (`OD-B14`) or dispute material (`OD-B07`). Append-only; see [`evidence.md`](../engineering/evidence.md). | order, dispute (if any), submitted by, context, kind (`FILE` image/PDF, `BANK_REFERENCE`, `NOTE`), content or storage key, SHA-256, timestamp | F-14 |
 | **Chat message** | In-order message between buyer and seller (`OD-B11`). | order, author, body, timestamp | F-05 |
 
-Offer lifecycle (business context §5 covers orders only; confirm in the F-02 spec):
+Offer lifecycle (business context §5 covers orders only; confirmed in `specs/006-offers/spec.md`):
 
 - `ACTIVE` → `WITHDRAWN` by the author. A withdrawn offer accepts no new orders; existing
   orders continue.

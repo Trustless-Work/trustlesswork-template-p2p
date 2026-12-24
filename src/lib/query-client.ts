@@ -14,6 +14,10 @@ function shouldRetry(failureCount: number, error: Error): boolean {
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
-    defaultOptions: { queries: { retry: shouldRetry } },
+    defaultOptions: {
+      queries: { retry: shouldRetry },
+      // The default holds an action while offline and sends it later, without asking.
+      mutations: { networkMode: "always" },
+    },
   })
 }

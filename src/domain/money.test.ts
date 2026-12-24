@@ -6,6 +6,7 @@ import {
   ASSET_DECIMALS,
   calculateFiatAmount,
   calculateSettlement,
+  compareAmounts,
   FIAT_DECIMALS,
   formatAmount,
   parseAmount,
@@ -140,5 +141,17 @@ describe("formatAmount", () => {
     ["1234567.5", "1234567.50"],
   ])("shows %s as %s", (value, text) => {
     expect(formatAmount(amount(value))).toBe(text)
+  })
+})
+
+describe("compareAmounts", () => {
+  it.each([
+    ["10", "9.9999999", 1],
+    ["9", "10", -1],
+    ["1.5", "1.5000000", 0],
+    // As floats, these two are the same number.
+    ["9999999999999.0000001", "9999999999999.0000002", -1],
+  ])("compares %s with %s", (a, b, result) => {
+    expect(compareAmounts(amount(a), amount(b))).toBe(result)
   })
 })

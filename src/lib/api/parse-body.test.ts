@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { z } from "zod"
 
-import { parseBody } from "./parse-body"
+import { parseBody, parseQuery } from "./parse-body"
 
 const schema = z.object({ amount: z.string(), note: z.string() })
 
@@ -33,5 +33,20 @@ describe("parseBody", () => {
     await expect(parseBody(requestWith(body), schema)).rejects.toMatchObject({
       status: 400,
     })
+  })
+})
+
+describe("parseQuery", () => {
+  it("reads the query, and names what is not valid", () => {
+    const at = (query: string) =>
+      new Request(`http://localhost/api/test?${query}`)
+
+    expect(parseQuery(at("amount=1&note=a&x=2"), schema)).toEqual({
+      amount: "1",
+      note: "a",
+    })
+    expect(() => parseQuery(at("note=a"), schema)).toThrow(
+      "The request is not valid: amount"
+    )
   })
 })

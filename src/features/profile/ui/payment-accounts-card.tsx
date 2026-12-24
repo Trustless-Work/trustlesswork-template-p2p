@@ -6,8 +6,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { usePaymentAccounts } from "@/hooks/use-payment-accounts"
 
-import { usePaymentAccounts } from "../hooks/use-payment-accounts"
 import { PaymentAccountForm } from "./payment-account-form"
 import { type OpenPanel, PaymentAccountsList } from "./payment-accounts-list"
 

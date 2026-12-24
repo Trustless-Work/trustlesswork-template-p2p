@@ -6,8 +6,8 @@ import { NoData } from "@/components/shared/no-data"
 import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
 import { Skeleton } from "@/components/ui/skeleton"
+import { usePaymentAccounts } from "@/hooks/use-payment-accounts"
 
-import { usePaymentAccounts } from "../hooks/use-payment-accounts"
 import { PaymentAccountRow, type RowPanel } from "./payment-account-row"
 
 const LIST_CLASS = "flex flex-col divide-y"

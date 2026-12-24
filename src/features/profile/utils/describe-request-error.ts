@@ -1,9 +1,7 @@
-import { HttpError } from "@/lib/http"
-
-interface ErrorText {
-  readonly title: string
-  readonly description: string
-}
+import {
+  describeRequestError as describe,
+  type ErrorText,
+} from "@/helpers/request-error.helper"
 
 const BY_CODE: Readonly<Record<string, ErrorText>> = {
   PAYMENT_ACCOUNT_IN_USE: {
@@ -21,11 +19,5 @@ const BY_CODE: Readonly<Record<string, ErrorText>> = {
 }
 
 export function describeRequestError(error: unknown): ErrorText {
-  const known = error instanceof HttpError && BY_CODE[error.code ?? ""]
-  return (
-    known || {
-      title: "The server did not answer",
-      description: "Nothing changed. Check your connection and try again.",
-    }
-  )
+  return describe(error, BY_CODE)
 }

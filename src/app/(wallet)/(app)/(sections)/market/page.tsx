@@ -1,13 +1,7 @@
-import { Store01Icon } from "@hugeicons/core-free-icons"
+import { MarketView } from "@/features/offers/views/market-view"
+import { serverEnv } from "@/lib/env/server"
 
-import { PendingSection } from "@/components/shared/pending-section"
-
+/** The offers come from the API, which checks the session. */
 export default function MarketPage() {
-  return (
-    <PendingSection
-      title="Market"
-      icon={Store01Icon}
-      description="Browse offers to buy and sell. Feature F-02 builds it."
-    />
-  )
+  return <MarketView assetCode={serverEnv.escrow.asset.code} />
 }

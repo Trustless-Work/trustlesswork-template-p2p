@@ -20,6 +20,11 @@ export const serverEnvSchema = createEnv({
       }),
     ESCROW_ASSET_CODE: z.string().regex(/^[a-zA-Z0-9]{1,12}$/),
     ESCROW_ASSET_ISSUER: stellarAddress,
+    // At most 99, with 2 decimals (TW-FEE-4, TW-API-7).
+    PLATFORM_FEE_PERCENT: z
+      .string()
+      .regex(/^(0|[1-9]\d?)(\.\d{1,2})?$/)
+      .refine((value) => Number(value) <= 99),
     NODE_ENV: z.enum(["development", "test", "production"]),
   },
   runtimeEnv: {
@@ -28,6 +33,7 @@ export const serverEnvSchema = createEnv({
     DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY,
     ESCROW_ASSET_CODE: process.env.ESCROW_ASSET_CODE,
     ESCROW_ASSET_ISSUER: process.env.ESCROW_ASSET_ISSUER,
+    PLATFORM_FEE_PERCENT: process.env.PLATFORM_FEE_PERCENT,
     NODE_ENV: process.env.NODE_ENV,
   },
   emptyStringAsUndefined: true,
