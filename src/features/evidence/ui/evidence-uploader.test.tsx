@@ -368,6 +368,75 @@ describe("EvidenceUploader (FR-023 - FR-027)", () => {
     })
   })
 
+  describe("while it is not known whether it was saved", () => {
+    const readAgain = () =>
+      screen.getByRole("button", {
+        name: /Read the list again|Reading the list/,
+      })
+
+    async function lostAndUnreadable() {
+      get.mockRejectedValue(
+        new HttpError("x", { kind: "network", status: null })
+      )
+      show()
+      const xhr = await startUpload()
+      act(() => xhr.onerror?.())
+      await screen.findByRole("button", { name: "Read the list again" })
+    }
+
+    it("changing the kind and back does not allow a new try", async () => {
+      await lostAndUnreadable()
+
+      fireEvent.click(screen.getByRole("radio", { name: "Note" }))
+      expect(readAgain()).toBeTruthy()
+      fireEvent.click(screen.getByRole("radio", { name: "File" }))
+
+      expect(readAgain()).toBeTruthy()
+      expect(sendButton()).toHaveProperty("disabled", true)
+    })
+
+    it("removing the file does not leave it", async () => {
+      await lostAndUnreadable()
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Remove receipt.png" })
+      )
+
+      expect(readAgain()).toBeTruthy()
+      expect(sendButton()).toHaveProperty("disabled", true)
+    })
+
+    it("picking the same file again does not allow a new try", async () => {
+      await lostAndUnreadable()
+      fireEvent.click(
+        screen.getByRole("button", { name: "Remove receipt.png" })
+      )
+
+      await choose(pngFile())
+
+      expect(readAgain()).toBeTruthy()
+      expect(sendButton()).toHaveProperty("disabled", true)
+    })
+
+    it("shows that the list is being read, and only its answer ends it", async () => {
+      await lostAndUnreadable()
+      let answer: (list: ReturnType<typeof evidenceList>) => void = () => {}
+      get.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+
+      fireEvent.click(readAgain())
+
+      expect(
+        screen.getByRole("button", { name: "Reading the list…" })
+      ).toHaveProperty("disabled", true)
+      expect(liveText()).toBe("Reading the list…")
+      await act(async () => answer(evidenceList()))
+      expect(
+        await screen.findByText("We could not confirm it was saved")
+      ).toBeTruthy()
+      expect(sendButton()).toHaveProperty("disabled", false)
+    })
+  })
+
   describe("texts", () => {
     it("sends a bank reference as plain text, with its label and limit", async () => {
       post.mockResolvedValue(

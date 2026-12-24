@@ -61,6 +61,9 @@ const percent = (fraction: number) => `${Math.round(fraction * 100)} %`
 /** Announced in quarters, so that a screen reader is not flooded. */
 function progressMessage(state: SubmitState): string {
   if (state.status === "checking") return "Checking whether it was saved…"
+  if (state.status === "unconfirmed" && state.isReading) {
+    return "Reading the list…"
+  }
   if (state.status !== "sending") return ""
   if (state.progress === null) return "Sending…"
   return `Uploading, ${percent(Math.floor(state.progress * 4) / 4)}`
@@ -221,8 +224,13 @@ export const EvidenceUploader = ({
           title={state.error.title}
           action={
             state.status === "unconfirmed" ? (
-              <Button variant="outline" size="sm" onClick={() => checkAgain()}>
-                Read the list again
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={state.isReading}
+                onClick={() => checkAgain()}
+              >
+                {state.isReading ? "Reading the list…" : "Read the list again"}
               </Button>
             ) : (
               state.isStale && (

@@ -38,7 +38,12 @@ export type SubmitState =
       readonly isStale?: boolean
     }
   /** Lost answer and the list could not be read: nothing can be offered until it is. */
-  | { readonly status: "unconfirmed"; readonly error: ErrorText }
+  | {
+      readonly status: "unconfirmed"
+      readonly error: ErrorText
+      /** "Read the list again" is reading it. */
+      readonly isReading?: boolean
+    }
 
 const STALE_CODES = new Set([
   "ORDER_STATE_NOT_ALLOWED",
@@ -96,8 +101,15 @@ export function useSubmitEvidence(
         : item.kind === input.kind && item.text === input.text
     })
 
-  const confirm = async (attempt: NonNullable<typeof pending>) => {
-    setState({ status: "checking" })
+  const confirm = async (
+    attempt: NonNullable<typeof pending>,
+    isAgain = false
+  ) => {
+    setState(
+      isAgain
+        ? { status: "unconfirmed", error: UNKNOWN_RESULT, isReading: true }
+        : { status: "checking" }
+    )
     try {
       const saved = findSaved(await readList(), attempt)
       if (saved) {
@@ -152,13 +164,19 @@ export function useSubmitEvidence(
     state,
     submit,
     /** After a lost answer whose list could not be read. */
-    checkAgain: () => (pending ? confirm(pending) : Promise.resolve(false)),
+    checkAgain: () =>
+      pending ? confirm(pending, true) : Promise.resolve(false),
     /** Reads what the server allows now; this uploader may then disappear. */
     refresh: () => {
       setState({ status: "idle" })
       return client.invalidateQueries({ queryKey: evidenceKey(orderId) })
     },
+    /**
+     * Clears a finished attempt. It does not leave "unconfirmed": only a list read that settles the
+     * lost answer does, or changing the kind or the file would allow a blind retry.
+     */
     reset: () => {
+      if (state.status === "unconfirmed") return
       setPending(null)
       setState({ status: "idle" })
     },
