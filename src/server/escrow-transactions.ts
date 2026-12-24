@@ -1,5 +1,12 @@
 import "server-only"
 
+import { Asset, Networks } from "@stellar/stellar-sdk"
+
+import {
+  buildEscrowConfig,
+  type EscrowConfig,
+  escrowMismatches,
+} from "@/domain/escrow-config"
 import type { OrderRole, OrderState } from "@/domain/order"
 import {
   checkTransition,
@@ -14,8 +21,11 @@ import {
 import type { EscrowAction, EscrowTxStatus } from "@/generated/prisma/enums"
 import { ApiError } from "@/lib/api/api-error"
 import type { AuthSession } from "@/lib/auth/session"
+import { toDecimalAmount } from "@/helpers/decimal.helper"
 import { db } from "@/lib/db"
 import { actorRoleOf } from "@/lib/db/actor-role"
+import { clientEnv } from "@/lib/env"
+import { serverEnv } from "@/lib/env/server"
 import { createLogger, describeError, type Logger } from "@/lib/logger"
 import { findTransaction } from "@/lib/stellar-network"
 import {
@@ -26,6 +36,7 @@ import {
 } from "@/lib/stellar-transaction"
 import { trustlessWork } from "@/lib/trustless-work/client"
 import { isEscrowServiceError } from "@/lib/trustless-work/errors"
+import { isStellarContractAddress } from "@/types"
 
 import { transitionError } from "./order-transitions"
 
@@ -105,7 +116,7 @@ function isUniqueViolation(error: unknown): boolean {
   )
 }
 
-async function toStatus(
+export async function toStatus(
   transaction: EscrowTransaction
 ): Promise<TransactionStatus> {
   const { state } = await db.order.findUniqueOrThrow({
@@ -203,10 +214,116 @@ export async function confirmEscrowTransaction(
   const found = await db.escrowTransaction.findUnique({ where: { id: txId } })
   if (!found) throw notFound()
 
-  const transaction = await settle(found, log)
-  // The effect of a CONFIRMED transaction goes here, on every call, so it must be idempotent:
-  // the deploy creates the `Escrow` (#49), the fund verifies the deposit and moves the order (#50).
+  let transaction = await settle(found, log)
+  // The effect of a CONFIRMED transaction, on every call until it holds, so it is idempotent:
+  // the deploy records the `Escrow` (#49), the fund verifies the deposit and moves the order (#50).
+  if (
+    transaction.status === "CONFIRMED" &&
+    transaction.action === "DEPLOY" &&
+    transaction.escrowId === null
+  ) {
+    transaction = await recordEscrow(transaction, log)
+  }
   return toStatus(transaction)
+}
+
+/**
+ * The deploy payload of this order (escrow-integration §3), from its frozen conditions and the
+ * platform wallets. Null without the escrow settings. Throws `EscrowRolesError`.
+ */
+export function expectedEscrowConfig(order: Order): EscrowConfig | null {
+  const wallets = serverEnv.escrow.platformAddresses
+  if (!wallets) return null
+
+  const asset = new Asset(order.assetCode, order.assetIssuer)
+  return buildEscrowConfig(
+    {
+      orderId: order.id,
+      sellerAddress: order.sellerAddress,
+      buyerAddress: order.buyerAddress,
+      assetCode: order.assetCode,
+      assetAmount: toDecimalAmount(order.assetAmount),
+      protocolFeePercent: order.protocolFeePercent.toFixed(),
+      platformFeePercent: order.platformFeePercent.toFixed(),
+    },
+    wallets,
+    asset.contractId(Networks.TESTNET)
+  )
+}
+
+/**
+ * The deploy landed: reads the predicted contract on-chain and records the `Escrow` (only its
+ * reference) when it is the configuration of the order. Otherwise nothing is recorded: a read
+ * that fails is tried again at the next confirmation; a contract that differs alerts the operator.
+ */
+async function recordEscrow(
+  deploy: EscrowTransaction,
+  log: Logger
+): Promise<EscrowTransaction> {
+  const { contractId, orderId, txHash } = deploy
+  const order = await db.order.findUniqueOrThrow({ where: { id: orderId } })
+  let mismatches: string[]
+  try {
+    const expected = expectedEscrowConfig(order)
+    if (!isStellarContractAddress(contractId) || !expected) {
+      log.error("escrow.not_recorded", { orderId, txHash, contractId })
+      return deploy
+    }
+    const deployed = await trustlessWork().readOnChainEscrow(contractId)
+    mismatches =
+      deployed.contractId === contractId
+        ? escrowMismatches(expected, deployed)
+        : ["contractId"]
+  } catch (error) {
+    log.warn("escrow.read_failed", {
+      orderId,
+      txHash,
+      contractId,
+      ...describeError(error),
+    })
+    return deploy
+  }
+  if (mismatches.length > 0) {
+    log.error("escrow.config_mismatch", {
+      alert: true,
+      orderId,
+      txHash,
+      contractId,
+      fields: mismatches,
+    })
+    return deploy
+  }
+
+  try {
+    await db.$transaction(async (tx) => {
+      const escrow = await tx.escrow.create({
+        data: {
+          orderId,
+          contractId,
+          network: clientEnv.stellar.network,
+          deployTxHash: txHash,
+        },
+      })
+      await tx.escrowTransaction.update({
+        where: { id: deploy.id },
+        data: { escrowId: escrow.id },
+      })
+    })
+    log.info("escrow.recorded", { orderId, txHash, contractId })
+  } catch (error) {
+    // Another confirmation recorded it first; the unique keys keep one escrow per order.
+    if (!isUniqueViolation(error)) throw error
+    const escrow = await db.escrow.findUnique({ where: { orderId } })
+    if (escrow?.contractId === contractId) {
+      await db.escrowTransaction.updateMany({
+        where: { id: deploy.id, escrowId: null },
+        data: { escrowId: escrow.id },
+      })
+    } else {
+      log.error("escrow.other_recorded", { alert: true, orderId, contractId })
+    }
+  }
+  return db.escrowTransaction.findUniqueOrThrow({ where: { id: deploy.id } })
 }
 
 /** The transaction of this order, for one of its parties. The same 404 for anything else. */
