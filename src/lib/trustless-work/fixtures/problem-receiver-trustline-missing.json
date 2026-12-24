@@ -1,0 +1,9 @@
+{
+  "type": "https://docs.trustlesswork.com/trustless-work/v2-en/api-rest/errors/escrow-receiver-trustline-missing",
+  "title": "Unprocessable Entity",
+  "status": 422,
+  "code": "ESCROW_RECEIVER_TRUSTLINE_MISSING",
+  "detail": "Receiver has no trustline for the asset",
+  "instance": "/escrow/single-release/v2/deploy",
+  "traceId": "00000000-0000-4000-8000-000000000422"
+}

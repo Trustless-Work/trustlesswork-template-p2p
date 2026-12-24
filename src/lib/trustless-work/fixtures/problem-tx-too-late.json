@@ -1,0 +1,9 @@
+{
+  "type": "https://docs.trustlesswork.com/trustless-work/v2-en/api-rest/errors/stellar-tx-too-late",
+  "title": "Unprocessable Entity",
+  "status": 422,
+  "code": "STELLAR_TX_TOO_LATE",
+  "detail": "Transaction time bound has passed",
+  "instance": "/stellar/send-transaction",
+  "traceId": "00000000-0000-4000-8000-000000000422"
+}

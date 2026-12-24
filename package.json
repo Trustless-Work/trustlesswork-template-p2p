@@ -33,6 +33,7 @@
     "@stellar/stellar-sdk": "^16.4.1",
     "@t3-oss/env-nextjs": "^0.13.11",
     "@tanstack/react-query": "^5.108.9",
+    "@trustless-work/escrow-js": "1.0.0-beta.4",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "next": "16.5.1",

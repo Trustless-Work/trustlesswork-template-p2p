@@ -4,7 +4,9 @@ What Trustless Work (TW) Core API **v2** is and how it behaves: roles, actions, 
 webhooks, JS SDK, fees and errors. This file holds **platform facts only**. How this
 P2P app uses them lives in [`escrow-integration.md`](../engineering/escrow-integration.md).
 
-Verified against the official docs through the Trustless Work docs MCP on **2026-12-23**.
+Verified against the official docs through the Trustless Work docs MCP on **2026-12-23**;
+SDK, reads and errors re-checked against `@trustless-work/escrow-js@1.0.0-beta.4` and live
+read-only calls to the beta API on **2026-12-24** (`specs/008-custody/research.md` §1).
 v2 is **beta**: re-verify any fact you depend on before `/speckit.plan`, and record
 changes here with the date. Facts are cited as `TW-<area>-<n>` from specs and plans.
 
@@ -36,10 +38,10 @@ Primary sources: [Developer guide](https://docs.trustlesswork.com/trustless-work
 | TW-API-3 | **The API never signs.** Every write is a three-step loop (§4). |
 | TW-API-4 | Optional attribution headers: `X-TW-Platform: <platformId>` (numeric string) and `X-TW-Subject: <subjectId>` (end-user subject of that platform). Reads can filter by both. |
 | TW-API-5 | Errors are RFC 9457 Problem Details: `type`, `title`, `status`, `code`, `detail`, `instance`, `traceId`, optional `extensions`. **Branch on `code`** (stable), never on `detail`. Keep `traceId` for support. |
-| TW-API-6 | Read amounts are **decimal strings** in token units (`"250.5"`). Write payloads take **numbers** in token units (`250.5`). |
+| TW-API-6 | Read-model amounts are **decimal strings** in token units (`"250.5"`). **On-chain reads** (on-chain escrow, `escrow-balances`) send **JSON numbers** (`"balance": 1`). Write payloads take **numbers** in token units (`250.5`). |
 | TW-API-7 | `platformFee` is a **percent** in the API (`1` = 1 %) and **basis points** on-chain. |
 | TW-API-8 | Lists use keyset pagination: `{ data, hasMore, nextCursor }`, `limit` 1–200 (default 50), opaque `cursor`. |
-| TW-API-9 | Rate limiting surfaces as `429 TOO_MANY_REQUESTS`. v2 publishes **no numeric limit** (the 50 req/60 s figure is v1 only). |
+| TW-API-9 | Rate limiting surfaces as `429 TOO_MANY_REQUESTS`, "transport-level": the request was not processed. v2 publishes **no numeric limit** (the 50 req/60 s figure is v1 only) and documents **no `Retry-After` header** ("back off and retry after a delay", checked 2026-12-24). |
 
 ## 3. Roles
 
@@ -78,11 +80,13 @@ An escrow's `roles` object. Lists hold **up to 5 addresses, no duplicates**.
 | --- | --- |
 | TW-TX-1 | Sign the XDR **exactly as returned**: `txHash` matches the executed transaction only then. Re-preparing (re-simulating) it changes the hash. |
 | TW-TX-2 | `deploy` returns the future `contractId` **upfront** (the service generates the salt). It is stable even if the wallet re-prepares the transaction; use it for correlation. |
-| TW-TX-3 | `send-transaction` has three mutually exclusive responses. Branch on `code` when present, else on `contractId`: plain call → `{ txHash, ledger, code: "STELLAR_TX_SUBMITTED", message }` · deploy success → `{ txHash, ledger, contractId, escrow }` · deploy with lagging indexer → `{ txHash, ledger, code: "STELLAR_TX_SUBMITTED_INDEXER_LAGGING", message }` (the transaction **is** on the ledger; poll reads). |
+| TW-TX-3 | `send-transaction` has three mutually exclusive responses (the docs give no example bodies). Branch on `code` when present, else on `contractId`: plain call → `{ txHash, ledger, code: "STELLAR_TX_SUBMITTED", message }` · deploy success → `{ txHash, ledger, contractId, escrow }` · deploy with lagging indexer → `{ txHash, ledger, code: "STELLAR_TX_SUBMITTED_INDEXER_LAGGING", message }` (the transaction **is** on the ledger; poll reads). |
 | TW-TX-4 | A rejected build (business rule or contract precondition found by simulation) returns `4xx` with the on-chain error in `code`; nothing is charged beyond the failed simulation. |
 | TW-TX-5 | Archived contract state returns `409 STELLAR_STATE_ARCHIVED` with a `restoreXdr`: sign and submit the restore **alone**, then retry. |
 | TW-TX-6 | **Fee-bump envelopes are rejected** by `send-transaction` (`422 STELLAR_TX_FEE_BUMP_REJECTED`): submit the inner transaction as built. The signer is the source account and pays the network fee in XLM (`STELLAR_TX_INSUFFICIENT_BALANCE`, `STELLAR_TX_NO_SOURCE_ACCOUNT`). |
 | TW-TX-7 | Unsigned transactions are **short-lived**. Submitting after the time bound fails with `422 STELLAR_TX_TOO_LATE`: rebuild and sign again. |
+| TW-TX-8 | **No Trustless Work endpoint looks a transaction up by hash.** The docs point to Stellar RPC `getTransaction(txHash)`; Horizon `GET /transactions/{hash}` also answers (404 when unknown). Checked 2026-12-24. |
+| TW-TX-9 | `send-transaction` errors: `STELLAR_TX_BAD_SEQ` 409, `STELLAR_TX_TOO_LATE` 422, `STELLAR_TX_OPERATION_FAILED` 422 (applied, operations failed), `STELLAR_TX_FAILED` 500, `STELLAR_TX_INTERNAL_ERROR` 503, `STELLAR_HORIZON_UNREACHABLE`/`UNMAPPED` 500, `STELLAR_RPC_TIMEOUT` 500. Refused before the network (422): `STELLAR_INVALID_SIGNED_XDR`, `STELLAR_TX_UNPARSEABLE`, `STELLAR_TX_FEE_BUMP_REJECTED`, `STELLAR_TX_TOO_EARLY`, `STELLAR_TX_BAD_AUTH`, `STELLAR_TX_BAD_AUTH_EXTRA`, `STELLAR_TX_INSUFFICIENT_FEE`, `STELLAR_TX_INSUFFICIENT_BALANCE`, `STELLAR_TX_NO_SOURCE_ACCOUNT`. No duplicate-submission code is documented. |
 
 ## 5. Actions — single-release v2
 
@@ -90,12 +94,12 @@ Base path `/escrow/single-release/v2`. All return `{ unsignedXdr, txHash }` unle
 
 | Action | Method & path | Signer (payload field) | Payload | Preconditions | Webhook event |
 | --- | --- | --- | --- | --- | --- |
-| Deploy | `POST /deploy` | `signer` | `engagementId`, `title`, `description`, `roles`, `amount`, `platformFee`, `trustline` (`contractId` **or** `symbol` + `address`), optional `milestones[]` (`description`, `status` default `pending`, `approvalsTarget` default 1, ≤ `approvers.length`; max 50) | Role rules (§3). Returns `contractId` too. | `escrow.initialized` |
+| Deploy | `POST /deploy` | `signer` | `engagementId`, `title`, `description`, `roles`, `amount`, `platformFee`, `trustline` (`contractId` **or** `symbol` + `address`; the SDK type requires `{ contractId, symbol }`; Testnet USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`), optional `milestones[]` (`description`, `status` default `pending`, `approvalsTarget` default 1, ≤ `approvers.length`; max 50) | Role rules (§3). Returns `contractId` too. | `escrow.initialized` |
 | Fund | `POST /fund` | `signer` (any wallet) | `contractId`, `amount` (> 0) | Funder trustline and balance (checked on-chain). Partial and repeated funding allowed. | `escrow.funded` + `escrow.deposited` (same `txHash`) |
 | Change milestone status | `POST /change-milestone-status` | `serviceProvider` | `contractId`, `updates[]` (≤ 50): `index`, `newStatus` (opaque string), optional `newEvidence` (kept if absent) | Signer in `serviceProviders`. | `escrow.milestone_status_changed` |
 | Approve milestones | `POST /approve-milestones` | `approver` | `contractId`, `milestoneIndexes[]` (no repeats) | Signer in `approvers`. | `escrow.milestone_approved` |
 | Release funds | `POST /release-funds` | `releaseSigner` | `contractId` | Every milestone reached its `approvalsTarget`; no open dispute; not released. Fees deducted on-chain; receiver gets the net amount. | `escrow.released` |
-| Approve and release | `POST /approve-and-release-milestones` | `signer` | `contractId`, `milestoneIndexes[]` | Signer in **both** `approvers` and `releaseSigners` (else `403 ESCROW_SIGNER_MUST_BE_APPROVER_AND_RELEASE_SIGNER`); after the batch every milestone is approved (else `ESCROW_NOT_COMPLETED`). Atomic. | `escrow.milestone_approved`, `escrow.released` |
+| Approve and release | `POST /approve-and-release-milestones` | `signer` | `contractId`, `signer`, `milestoneIndexes[]` | Signer in **both** `approvers` and `releaseSigners` (else `403 ESCROW_SIGNER_MUST_BE_APPROVER_AND_RELEASE_SIGNER`); after the batch every milestone is approved (else `ESCROW_NOT_COMPLETED`). Atomic. | `escrow.milestone_approved`, `escrow.released` |
 | Dispute | `POST /dispute` | `signer` | `contractId`, `reason` (required, ≤ 500 chars, stored on-chain) | Signer holds any role except resolver; not already disputed or released. Freezes release and withdrawals. | `escrow.disputed` |
 | Resolve dispute | `POST /resolve-dispute` | `disputeResolver` | `contractId`, `distributions[]`: `{ address, amount }` or `{ crossChain: { destinationDomain, recipientAddress }, amount }` (≤ 5 cross-chain) | Escrow in dispute. **Sum of amounts = escrow balance** (`ESCROW_DISTRIBUTIONS_MUST_EQUAL_BALANCE`). Fees settled on-chain. **Terminal**: normal release is no longer possible. | `escrow.dispute_resolved` |
 | Withdraw remaining funds | `POST /withdraw-remaining-funds` | `disputeResolver` | `contractId`, `distributions[]` (same shape) | Only **after** release or resolution; blocked while disputed. Sum = remaining balance. **Not a pre-settlement refund.** Fee behavior undocumented. | `escrow.withdrawn` |
@@ -125,14 +129,14 @@ seconds). The chain is authoritative. v1's `indexer/update-from-txHash` and
 | Read | Path | Notes |
 | --- | --- | --- |
 | List escrows | `GET /escrows` | Filters (AND): `scope` (`mine` default, `all`), `status`, `type`, `contractVersion` (`v2` default), `engagementId`, `participant` (`G…`), `role`, `contractIds` (1–50), `platformId`, `subjectId`, `createdAfter`, `createdBefore`. Options: `limit`, `cursor`, `sort` (`createdAt`/`updatedAt`), `order`, `includeSnapshot`. |
-| Escrow detail | `GET /escrows/{contractId}` | `escrow` summary + first 200 `events` (oldest first) + up to 200 `deposits` (newest first) + `*HasMore` flags + `depositsTotal`. `404` right after deploy means "not indexed yet". |
+| Escrow detail | `GET /escrows/{contractId}` | `{ escrow, events, eventsHasMore, deposits, depositsHasMore, depositsTotal }`: first 200 `events` (oldest first), up to 200 `deposits` (newest first). `404 ESCROW_NOT_FOUND` right after deploy means "not indexed yet"; a malformed id is `400 BAD_REQUEST`. |
 | Batch detail | `GET /escrows/details?contractIds=…` | 1–50; unknown ids silently absent. |
 | Events | `GET /escrows/{contractId}/events` | Keyset, `order` `asc` (default) or `desc`. Catch-up source after missed webhooks. |
-| Deposits | `GET /escrows/{contractId}/deposits` | Full fund trail. |
+| Deposits | `GET /escrows/{contractId}/deposits` | Full fund trail, keyset (`{ data, hasMore, nextCursor }`). |
 | Milestones | `GET /escrows/{contractId}/milestones`, `GET /escrows/milestones?contractIds=…` | |
 | Financial | `GET /escrows/financial?contractIds=…` | Balances, 1–50. |
-| On-chain escrow | `GET /escrow/single-release/v2/{contractId}` | Calls `get_escrow` on the contract: **chain-authoritative** for settlement checks (approvals, dispute and released flags). Its `balance` field is always `0`. |
-| On-chain balances | `GET /escrow/single-release/v2/escrow-balances?addresses=…` | Chain-authoritative token balances, up to 20 escrows per request. |
+| On-chain escrow | `GET /escrow/single-release/v2/{contractId}` | Calls `get_escrow` on the contract: **chain-authoritative** for settlement checks (approvals, dispute and released flags). Amounts are numbers; `platformFee` is a percent; `trustline` is `{ address, contractId, symbol }`, the first two both the SAC id; milestones carry `approvals: { target, approvalCount, approvedBy }` (**not** `approvalsTarget`); also `contractBaseId`, `receiverMemo`. Its `balance` field is always `0`. A contract that is not an escrow answers `503 STELLAR_UNKNOWN_CONTRACT_METHOD`: unavailability, not proof. |
+| On-chain balances | `GET /escrow/single-release/v2/escrow-balances?addresses=…` | Chain-authoritative token balances, up to 20 escrows per request: `[{ address, balance, decimals }]`, `balance` a number. |
 | GraphQL | `POST /graphql` | Same filters as REST list. |
 
 Read-model fields worth checking:
@@ -144,8 +148,8 @@ Read-model fields worth checking:
 | `asset` | `name`, `address`, `contractId`, `decimals`, `resolved` — while `resolved` is `false`, `decimals` is a 7-decimal fallback. |
 | `anomalies` | TW invariant violations. The factory is public, so escrows can be deployed outside the API with trap parameters. **Non-empty = not a compliant TW escrow.** |
 | `lastLedgerSeq` | Highest ledger applied; use it to discard stale data. |
-| `snapshot` | Full contract state (camelCase; `platformFee` as percent; `engagementId`, `roles`, `milestones`). |
-| Deposit row | `fromAddress`, `amount`, `assetInfo`, `txHash`, `ledgerSeq`, `ledgerClosedAt`. |
+| `snapshot` | Full contract state (camelCase; `platformFee` as a percent string, `"1"`; `engagementId`, `roles`, `milestones` with `approvals.target`; `trustline` is `{ address: <SAC id> }`). |
+| Deposit row | `fromAddress`, `amount`, `assetInfo` (object, not the SDK's `asset` string), `txHash`, `ledgerSeq` (numeric string), `ledgerClosedAt`. |
 
 ## 7. Webhooks
 
@@ -204,7 +208,7 @@ Event types: `escrow.initialized`, `escrow.funded`, `escrow.deposited`, `escrow.
 }
 ```
 
-## 8. JS SDK — `@trustless-work/escrow-js@beta`
+## 8. JS SDK — `@trustless-work/escrow-js@1.0.0-beta.4`
 
 Source: [Getting started](https://docs.trustlesswork.com/trustless-work/v2-en/escrow-js-sdk/getting-started) ·
 [Escrows](https://docs.trustlesswork.com/trustless-work/v2-en/escrow-js-sdk/escrows) ·
@@ -213,10 +217,11 @@ Source: [Getting started](https://docs.trustlesswork.com/trustless-work/v2-en/es
 | ID | Fact |
 | --- | --- |
 | TW-SDK-1 | Framework-agnostic, zero dependencies, native `fetch`, Node ≥ 18. Entry points: root, `/rest`, `/graphql`, `/types`. Out of scope: auth, users, platforms, wallets, signing. |
-| TW-SDK-2 | `new TrustlessWorkClient({ baseURL, apiKey?, getAccessToken?, defaultHeaders?, fetch?, timeoutMs? })`. `baseURL`: `development` (beta v2), `mainNet`, or any URL. Module-level alternative: `configureTrustlessWork()` + `escrowRest()` / `escrowGraphql()`. |
+| TW-SDK-2 | `new TrustlessWorkClient({ baseURL, apiKey?, getAccessToken?, defaultHeaders?, fetch?, timeoutMs? })`. `baseURL`: `development` (beta v2), `mainNet`, or any URL; in 1.0.0-beta.4 **both constants are `https://beta.api.trustlesswork.com`**. **No default timeout**: without `timeoutMs` a request never aborts; with it, a timeout throws a `DOMException` `TimeoutError` that `toTrustlessWorkError()` returns unchanged. Errors carry no response headers (`Retry-After` is lost unless a custom `fetch` reads it). Module-level alternative: `configureTrustlessWork()` + `escrowRest()` / `escrowGraphql()`. |
+| TW-SDK-8 | Versions (2026-12-24): dist-tag `beta` = `1.0.0-beta.4` (published 2026-12-09), `latest` = `1.0.0-beta.1` (older). Pin the exact version, no caret. |
 | TW-SDK-3 | Build methods take `type: "single-release" \| "multi-release"`: `deployEscrow(payload, type, { platformId?, subjectId? }?)` → `{ unsignedXdr, txHash, contractId }`; `fundEscrow`, `changeMilestoneStatus`, `approveMilestones`, `releaseFunds`, `startDispute`, `resolveDispute`, `withdrawRemainingFunds`, `updateEscrow`, `manageMilestones` → `{ unsignedXdr, txHash }`. |
-| TW-SDK-4 | `approveAndReleaseMilestones(payload)` is documented as **multi-release only** (no `type`), although the REST API exposes the single-release endpoint. Verify the installed version before relying on it for single-release. |
-| TW-SDK-5 | Reads: `listEscrows`, `getEscrow(contractId)`, `getEscrowDetails`, `listEscrowEvents`, `getEscrowsFinancial`, `getEscrowMilestones`, `getEscrowsMilestones`; GraphQL `client.graphql.getEscrow`, `client.graphql.listEscrows`. Submit: `sendTransaction(signedXdr)`. |
+| TW-SDK-4 | `approveAndReleaseMilestones(payload)` **always calls the multi-release path** (checked in 1.0.0-beta.4 `dist/index.js`), although the REST API exposes `POST /escrow/single-release/v2/approve-and-release-milestones`. |
+| TW-SDK-5 | Reads: `listEscrows`, `getEscrow(contractId)` (the read-model detail), `getEscrowDetails`, `listEscrowEvents`, `getEscrowsFinancial`, `getEscrowMilestones`, `getEscrowsMilestones`; GraphQL `client.graphql.getEscrow`, `client.graphql.listEscrows`. Submit: `sendTransaction(signedXdr)`. **No method** for the on-chain escrow, `escrow-balances` or `/escrows/{id}/deposits`, and the transport is private. SDK types lag the API (no `contractVersion`, `anomalies`, `asset.decimals`, `eventsHasMore`, `depositsHasMore`, `depositsTotal`; deposits typed with `asset: string`). |
 | TW-SDK-6 | Errors: `TrustlessWorkApiError` (`status`, `code`, `detail`, `traceId`, `type`, `title`, `instance`, `extensions`, `isEscrowError()`, `asEscrowProblem()`), `TrustlessWorkNetworkError` (`status`, `body`). Catch as `unknown`, normalize with `toTrustlessWorkError()`; `formatApiErrorMessage()` for display. |
 | TW-SDK-7 | The React SDK `@trustless-work/escrow` (`TrustlessWorkConfig`, `useEscrowRest`, `useEscrowGraphql`) is configured in the browser and its docs use `NEXT_PUBLIC_API_KEY`, which **exposes the API key**. |
 

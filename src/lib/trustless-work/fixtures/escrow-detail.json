@@ -1,0 +1,119 @@
+{
+  "escrow": {
+    "network": "testnet",
+    "contractId": "CA2UD6HGKUUT63EDZKRPBBUR4D2QPUXTLUSMEMCHVY4DU5ZGBXAQJUAT",
+    "type": "single-release",
+    "contractVersion": "v2",
+    "apiVersion": null,
+    "status": "active",
+    "anomalies": [],
+    "amount": "1",
+    "balance": "1",
+    "asset": {
+      "name": "USDC",
+      "address": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "decimals": 7,
+      "resolved": true
+    },
+    "lastLedgerSeq": "6407085",
+    "createdAt": "2026-12-23T20:50:55.184Z",
+    "updatedAt": "2026-12-23T20:51:25.939Z",
+    "firstLedgerClosedAt": "2026-12-23T20:50:53.000Z",
+    "lastLedgerClosedAt": "2026-12-23T20:51:23.000Z",
+    "snapshot": {
+      "title": "e2e-identity spike",
+      "description": "Spike F-01",
+      "engagementId": "e2e-identity-1798059039897",
+      "roles": {
+        "admin": "GBJXYNFTFSFD2GFKQ6HEHINKBUND4LAQ5J4P4AADSOC47DN7DU55OIVP",
+        "platform": "GDJNNT6DCIETEKWEXUNEUYTJXA4UQCB672PIPAUPURIY7Z73I3TV3SDT",
+        "receiver": "GA6NTRUOMSO5LKSU7WCS3QM6VJ6NMXWO64F6WRZV56RPPV6KWJ5HLYJB",
+        "approvers": [
+          "GAISZS57X2XZCIVCHUPDUN6SVX4CDLYH2Y5CBHLEM42T4RT46Y2FGZJJ"
+        ],
+        "observers": [],
+        "releaseSigners": [
+          "GAISZS57X2XZCIVCHUPDUN6SVX4CDLYH2Y5CBHLEM42T4RT46Y2FGZJJ"
+        ],
+        "disputeResolvers": [
+          "GBCCFS4H55BV52M5TAYHB5DZ2HIRKW6J4JRMFXLCHH2JRE6NMCOKTLAP"
+        ],
+        "serviceProviders": [
+          "GA6NTRUOMSO5LKSU7WCS3QM6VJ6NMXWO64F6WRZV56RPPV6KWJ5HLYJB"
+        ]
+      },
+      "trustline": {
+        "address": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+      },
+      "amount": "1",
+      "platformFee": "1",
+      "milestones": [
+        {
+          "status": "pending",
+          "evidence": "",
+          "approvals": {
+            "target": 1,
+            "approvedBy": [],
+            "approvalCount": 0
+          },
+          "description": "Payment confirmed"
+        }
+      ],
+      "dispute": {
+        "reason": "",
+        "resolved": false,
+        "isDisputed": false
+      },
+      "released": false
+    }
+  },
+  "events": [
+    {
+      "kind": "tw_init",
+      "actor": null,
+      "ledgerSeq": "6407079",
+      "txHash": "6d3d4f1c4924f9a75cf0b4d0fa39ebdd2332c229f59ed22b5877816d7e44e209",
+      "ledgerClosedAt": "2026-12-23T20:50:53.000Z",
+      "topics": ["tw_init", "e2e-identity-1798059039897"],
+      "payload": {
+        "amount": "1",
+        "receiver": "GA6NTRUOMSO5LKSU7WCS3QM6VJ6NMXWO64F6WRZV56RPPV6KWJ5HLYJB",
+        "trustline": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+        "platformFee": "1"
+      }
+    },
+    {
+      "kind": "tw_fund",
+      "actor": null,
+      "ledgerSeq": "6407082",
+      "txHash": "eae414267930610867fbd75f5a73d46b12993a2080be4841d1d944c4ae167c49",
+      "ledgerClosedAt": "2026-12-23T20:51:08.000Z",
+      "topics": ["tw_fund", "e2e-identity-1798059039897"],
+      "payload": {
+        "amount": "1",
+        "funder": "GAISZS57X2XZCIVCHUPDUN6SVX4CDLYH2Y5CBHLEM42T4RT46Y2FGZJJ",
+        "fundedTotal": "10000000"
+      }
+    }
+  ],
+  "eventsHasMore": false,
+  "deposits": [
+    {
+      "fromAddress": "GAISZS57X2XZCIVCHUPDUN6SVX4CDLYH2Y5CBHLEM42T4RT46Y2FGZJJ",
+      "assetInfo": {
+        "name": "USDC",
+        "address": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+        "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+        "decimals": 7,
+        "resolved": true
+      },
+      "amount": "1",
+      "txHash": "eae414267930610867fbd75f5a73d46b12993a2080be4841d1d944c4ae167c49",
+      "ledgerSeq": "6407082",
+      "ledgerClosedAt": "2026-12-23T20:51:08.000Z"
+    }
+  ],
+  "depositsHasMore": false,
+  "depositsTotal": 1
+}

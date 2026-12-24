@@ -41,6 +41,9 @@ importers:
       '@tanstack/react-query':
         specifier: ^5.108.9
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+      '@trustless-work/escrow-js':
+        specifier: 1.0.0-beta.4
+        version: 1.0.0-beta.4
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -1631,6 +1634,10 @@ packages:
         optional: true
       '@types/react-dom':
         optional: true
+
+  '@trustless-work/escrow-js@1.0.0-beta.4':
+    resolution: {integrity: sha512-6jcgSWi/RFHMbYK22mKiS0mFnUcgfFmuZlIXR/H+EIpwCgXKBU1PZBhNeSBiWcVgZ4MHIhQRAlTshVf70UobDA==}
+    engines: {node: '>=18'}
 
   '@ts-morph/common@0.29.1':
     resolution: {integrity: sha512-P6hGYQ+taPsxmoY4svs0uFNiaLdOPDE+F5FqTBwoA76x8HmEggQXbEhSo78ZsyrGzUxbQfdr/5P7lHYUHF0r2Q==}
@@ -6382,6 +6389,8 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.4
       '@types/react-dom': 19.3.0(@types/react@19.3.4)
+
+  '@trustless-work/escrow-js@1.0.0-beta.4': {}
 
   '@ts-morph/common@0.29.1':
     dependencies:

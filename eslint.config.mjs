@@ -7,6 +7,16 @@ const ORDER_WRITES =
 const ONLY_ORDER_WRITER =
   "Only src/server/order-transitions.ts writes orders and their history (BR-16).";
 
+// Escrow helpers of the Cavos kit call the contract directly, outside the adapter.
+const CAVOS_ESCROW_EXPORTS = [
+  "TrustlessWorkEscrow",
+  "deployEscrow",
+  "buildEscrowScVal",
+  "EscrowInput",
+  "EscrowState",
+  "MilestoneInput",
+];
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -25,11 +35,19 @@ const eslintConfig = defineConfig([
       "no-restricted-imports": [
         "error",
         {
-          paths: ["process", "node:process"].map((name) => ({
-            name,
-            importNames: ["env"],
-            message: "Read configuration from src/lib/env (ENV.mdc).",
-          })),
+          paths: [
+            ...["process", "node:process"].map((name) => ({
+              name,
+              importNames: ["env"],
+              message: "Read configuration from src/lib/env (ENV.mdc).",
+            })),
+            {
+              name: "@cavos/kit",
+              importNames: CAVOS_ESCROW_EXPORTS,
+              message:
+                "Escrows go through src/lib/trustless-work (escrow-integration.md §9).",
+            },
+          ],
         },
       ],
     },

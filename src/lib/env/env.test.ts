@@ -188,7 +188,12 @@ describe("escrow settings", () => {
   it.each([
     ["PLATFORM_WALLET_SECRET_KEY", platform.publicKey()],
     ["PLATFORM_WALLET_SECRET_KEY", "SABC"],
-    ["SETTLEMENT_RESOLVER_SECRET_KEY", resolver.secret().slice(0, -1) + "A"],
+    // Wrong checksum: the last character always changes (it is part of the checksum).
+    [
+      "SETTLEMENT_RESOLVER_SECRET_KEY",
+      resolver.secret().slice(0, -1) +
+        (resolver.secret().endsWith("A") ? "B" : "A"),
+    ],
     ["ESCROW_ADMIN_ADDRESS", resolver.secret()],
     // Right shape, wrong checksum.
     [

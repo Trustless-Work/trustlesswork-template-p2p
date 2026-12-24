@@ -94,7 +94,6 @@ export const serverEnvSchema = createEnv({
       .refine((value) => Number(value) <= 99),
     PLATFORM_WALLET_SECRET_KEY: stellarSecretKey.optional(),
     SETTLEMENT_RESOLVER_SECRET_KEY: stellarSecretKey.optional(),
-    TRUSTLESS_WORK_API_KEY: z.string().optional(),
     NODE_ENV: z.enum(["development", "test", "production"]),
     // Private S3-compatible bucket for evidence (OD-T18).
     S3_ENDPOINT: z.url({ protocol: /^https?$/ }),
@@ -102,6 +101,14 @@ export const serverEnvSchema = createEnv({
     S3_BUCKET: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/),
     S3_ACCESS_KEY_ID: z.string().min(1),
     S3_SECRET_ACCESS_KEY: z.string().min(1),
+    TRUSTLESS_WORK_API_URL: z
+      .url({ protocol: /^https$/ })
+      .default("https://beta.api.trustlesswork.com"),
+    // Optional: without it no escrow can be built (TW-API-1).
+    TRUSTLESS_WORK_API_KEY: z
+      .string()
+      .regex(/^[^.\s]+\.[^.\s]+$/, { message: "Must be <id>.<secret>" })
+      .optional(),
   },
   runtimeEnv: {
     ARBITER_WALLET_ADDRESS: process.env.ARBITER_WALLET_ADDRESS,
@@ -113,13 +120,14 @@ export const serverEnvSchema = createEnv({
     PLATFORM_FEE_PERCENT: process.env.PLATFORM_FEE_PERCENT,
     PLATFORM_WALLET_SECRET_KEY: process.env.PLATFORM_WALLET_SECRET_KEY,
     SETTLEMENT_RESOLVER_SECRET_KEY: process.env.SETTLEMENT_RESOLVER_SECRET_KEY,
-    TRUSTLESS_WORK_API_KEY: process.env.TRUSTLESS_WORK_API_KEY,
     NODE_ENV: process.env.NODE_ENV,
     S3_ENDPOINT: process.env.S3_ENDPOINT,
     S3_REGION: process.env.S3_REGION,
     S3_BUCKET: process.env.S3_BUCKET,
     S3_ACCESS_KEY_ID: process.env.S3_ACCESS_KEY_ID,
     S3_SECRET_ACCESS_KEY: process.env.S3_SECRET_ACCESS_KEY,
+    TRUSTLESS_WORK_API_URL: process.env.TRUSTLESS_WORK_API_URL,
+    TRUSTLESS_WORK_API_KEY: process.env.TRUSTLESS_WORK_API_KEY,
   },
   createFinalSchema: (shape) =>
     z.object(shape).superRefine(checkEscrowSettings),
