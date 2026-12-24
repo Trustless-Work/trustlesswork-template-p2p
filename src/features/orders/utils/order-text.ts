@@ -46,7 +46,6 @@ export const ACTOR_LABELS: Readonly<Record<Actor, string>> = {
 export const ACTIONS: Readonly<
   Partial<Record<OrderAction, { readonly label: string; feature: string }>>
 > = {
-  DEPOSIT_VERIFIED: { label: "Deposit", feature: "F-04" },
   PAYMENT_NOTICE: { label: "I have paid", feature: "F-05" },
   SELLER_CONFIRMATION: { label: "Confirm and release", feature: "F-05" },
   BUYER_CANCELLATION: { label: "Cancel", feature: "F-06" },

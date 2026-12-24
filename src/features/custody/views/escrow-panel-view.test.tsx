@@ -6,10 +6,13 @@ import {
   screen,
   within,
 } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { createWrapper } from "@/hooks/testing/wallet"
 import { http, HttpError } from "@/lib/http"
+import { orderQueryKeys } from "@/lib/query-keys"
 
 import { EscrowPanelView } from "./escrow-panel-view"
 
@@ -187,5 +190,59 @@ describe("escrow panel", () => {
     show()
     expect(await screen.findByRole("alert")).toBeTruthy()
     expect(screen.queryByRole("link")).toBeNull()
+  })
+
+  it("is read again when the order's state changes, whoever moved it", async () => {
+    // The order room shows the deposit steps only in CREATED: on IN_CUSTODY they unmount, so the panel
+    // cannot rely on them. Here the order query moves first, as when its own poll, another tab or the
+    // server does it.
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    client.setQueryData(orderQueryKeys.detail("o1"), {
+      id: "o1",
+      state: "CREATED",
+    })
+    get.mockResolvedValueOnce(panel({ balance: "0", deposits: [] }))
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    render(<EscrowPanelView orderId="o1" />, { wrapper })
+    expect(await screen.findByText("No deposits yet.")).toBeTruthy()
+    expect(get).toHaveBeenCalledTimes(1)
+
+    get.mockResolvedValueOnce(panel({ balance: "1.7340267" }))
+    client.setQueryData(orderQueryKeys.detail("o1"), {
+      id: "o1",
+      state: "IN_CUSTODY",
+    })
+
+    expect(await screen.findByText(/From seller/)).toBeTruthy()
+    expect(get).toHaveBeenCalledTimes(2)
+    // The panel already shown stays while it is read again: no skeleton flash.
+    expect(screen.queryByText("Loading the escrow")).toBeNull()
+  })
+
+  it("an order that does not change does not read Trustless Work again", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    client.setQueryData(orderQueryKeys.detail("o1"), {
+      id: "o1",
+      state: "IN_CUSTODY",
+    })
+    get.mockResolvedValue(panel())
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    render(<EscrowPanelView orderId="o1" />, { wrapper })
+    await screen.findByText(/From seller/)
+    client.setQueryData(orderQueryKeys.detail("o1"), {
+      id: "o1",
+      state: "IN_CUSTODY",
+      now: "later",
+    })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(get).toHaveBeenCalledTimes(1)
   })
 })

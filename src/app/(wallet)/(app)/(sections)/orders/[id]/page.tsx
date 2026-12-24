@@ -1,3 +1,4 @@
+import { DepositView } from "@/features/custody/views/deposit-view"
 import { EscrowPanelView } from "@/features/custody/views/escrow-panel-view"
 import { EvidenceArea } from "@/features/evidence/views/evidence-area"
 import { OrderRoomView } from "@/features/orders/views/order-room-view"
@@ -13,6 +14,7 @@ export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
   return (
     <OrderRoomView
       id={id}
+      custody={<DepositView orderId={id} />}
       chat={<Pending>feature F-05 adds the messages.</Pending>}
       escrow={<EscrowPanelView orderId={id} />}
       evidence={<EvidenceArea orderId={id} />}

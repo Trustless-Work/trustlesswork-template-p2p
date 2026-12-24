@@ -21,6 +21,7 @@ const VERBS = { buyer: "Buy", seller: "Sell", arbiter: "Dispute over" }
 interface OrderRoomViewProps {
   id: string
   /** Of other features: the page puts them here. */
+  custody: React.ReactNode
   chat: React.ReactNode
   escrow: React.ReactNode
   evidence: React.ReactNode
@@ -41,6 +42,7 @@ const Area = ({
 
 export const OrderRoomView = ({
   id,
+  custody,
   chat,
   escrow,
   evidence,
@@ -95,6 +97,9 @@ export const OrderRoomView = ({
       <div className="grid items-start gap-6 lg:grid-cols-5">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-3">
           <NextStep order={order} />
+          {order.state === "CREATED" && order.role !== "arbiter" && (
+            <Area title="Deposit">{custody}</Area>
+          )}
           <Area title="Chat">{chat}</Area>
           <Area title="Evidence">{evidence}</Area>
           <OrderHistory order={order} />
