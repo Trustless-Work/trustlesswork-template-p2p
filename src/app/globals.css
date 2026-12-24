@@ -138,6 +138,8 @@
     }
   html {
     @apply font-sans;
+    /* A page that scrolls and one that does not keep their content in the same place. */
+    scrollbar-gutter: stable;
     }
 }
 

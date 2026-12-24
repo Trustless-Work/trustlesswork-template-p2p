@@ -58,7 +58,7 @@ export const OwnOffersView = () => {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="headline text-2xl">My offers</h1>
-        <Link href="/offers/new" className={buttonVariants({ size: "lg" })}>
+        <Link href="/offers/new" className={buttonVariants({ size: "lg", className: "-my-1" })}>
           Publish offer
         </Link>
       </div>

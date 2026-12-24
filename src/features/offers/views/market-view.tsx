@@ -36,7 +36,11 @@ export const MarketView = ({ assetCode }: { assetCode: string }) => {
         <h1 className="headline text-2xl">Market</h1>
         <Link
           href="/offers/new"
-          className={buttonVariants({ variant: "outline", size: "lg" })}
+          className={buttonVariants({
+            variant: "outline",
+            size: "lg",
+            className: "-my-1",
+          })}
         >
           Publish offer
         </Link>
