@@ -23,6 +23,7 @@ interface OrderRoomViewProps {
   /** Of other features: the page puts them here. */
   chat: React.ReactNode
   escrow: React.ReactNode
+  evidence: React.ReactNode
 }
 
 const Area = ({
@@ -38,7 +39,12 @@ const Area = ({
   </Card>
 )
 
-export const OrderRoomView = ({ id, chat, escrow }: OrderRoomViewProps) => {
+export const OrderRoomView = ({
+  id,
+  chat,
+  escrow,
+  evidence,
+}: OrderRoomViewProps) => {
   const router = useRouter()
   const { data: order, error, isFetching, refetch } = useOrder(id)
 
@@ -90,6 +96,7 @@ export const OrderRoomView = ({ id, chat, escrow }: OrderRoomViewProps) => {
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-3">
           <NextStep order={order} />
           <Area title="Chat">{chat}</Area>
+          <Area title="Evidence">{evidence}</Area>
           <OrderHistory order={order} />
         </div>
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">

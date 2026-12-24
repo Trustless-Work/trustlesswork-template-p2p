@@ -86,6 +86,11 @@ user, conditions, chat, escrow panel and history.
 - The **escrow panel** is fetched from Trustless Work and links to the escrow viewer and the
   Stellar explorer. If Trustless Work does not answer, only the panel shows an error.
 - The history lists every transition with actor, time and transaction link.
+- The **Evidence** area lists the files and texts of the order, oldest first, with author, time, kind and, for a file,
+  its type, size and hash. Images open in a viewer; PDFs download. The buyer, the seller and the arbiter of a disputed
+  order see it. It shows the uploader only when the server says this person may add dispute evidence now; the receipt
+  uploader belongs to *I have paid* (F-05). Nothing shows as saved before the server answers; after a lost connection
+  the list is read again before another try, because evidence cannot be deleted.
 
 ## 6. Dashboard (`/dashboard`)
 

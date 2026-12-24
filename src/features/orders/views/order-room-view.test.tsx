@@ -14,9 +14,17 @@ const get = vi.spyOn(http, "get")
 const HASH = "ab".repeat(32)
 
 const show = () =>
-  render(<OrderRoomView id="o1" chat="chat area" escrow="escrow area" />, {
-    wrapper: createWrapper(),
-  })
+  render(
+    <OrderRoomView
+      id="o1"
+      chat="chat area"
+      escrow="escrow area"
+      evidence="evidence area"
+    />,
+    {
+      wrapper: createWrapper(),
+    }
+  )
 
 async function showWith(overrides: Record<string, unknown>) {
   get.mockResolvedValue(orderDetailResponse(overrides))
@@ -83,6 +91,7 @@ describe("order room", () => {
       "Deposit verified in escrowSeller ·",
       "chat area",
       "escrow area",
+      "Evidenceevidence area",
     ]) {
       expect(text).toContain(part)
     }

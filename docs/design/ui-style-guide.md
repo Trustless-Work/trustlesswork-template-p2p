@@ -207,6 +207,30 @@ Rule: **one single primary button per view.**
 - Header: a `headline` title, one line and an `outline` icon to close. Footer: one primary button that names the action, and any error.
 - At most two large figures: what the person gives and what they get. The rest is a list of names and values.
 
+### 5.13 File drop zone
+
+- For adding one file to a record, such as evidence. It sits in the card of its list (§5.11), never in a dialog.
+- An area with a 1 px **dashed** `border`, `rounded-control` and `field` background, like the `dashed` button. Inside: a
+  Hugeicons icon in `muted-foreground`, one line (*Drop a file here or choose one*) and the limits in mono (types, size,
+  files left) in `foreground`: `muted-foreground` on `field` is below 4.5:1 at that size.
+- The way in is always a real button: `outline` *Choose a file*, and below `md` also `outline` *Take photo*. Dropping is
+  an extra for a mouse. While a file is dragged over it, the border is solid `foreground`; hover raises the border
+  luminosity as everywhere (§7).
+- A chosen file replaces the area with one row: a preview (`rounded-control`, 1 px border, the image covered; a PDF shows
+  an icon), the name as plain text on one line, its size in mono, and an `outline` icon button to remove it.
+- Progress is a 1 px-high bar on `muted` filled with `foreground` (the primary button keeps the only accent), with the
+  percentage in mono, announced to screen readers.
+- The warnings go above the send button, in a `Notice` (§5.9), before anything is sent. The send button is the primary
+  button and names what it sends.
+
+### 5.14 Image viewer
+
+- A Dialog (§5.12) that shows one image of a list. It decides nothing: no primary button and no result panel.
+- Header: the file name as plain text in the `headline` title (cut to one line) and one line with the author and the time.
+- Body: the image whole (`object-contain`), on `muted/50`, never wider or taller than the body.
+- Footer: type, size and hash in mono, and an `outline` link to download it.
+- `Escape` and the close icon close it, and the focus goes back to the button that opened it.
+
 ---
 
 ## 6. Content patterns
@@ -334,6 +358,8 @@ These piece types apply to graphic and marketing pieces. Product screens inside 
 | Menu (§5.8) | `src/components/ui/dropdown-menu.tsx` |
 | Dialog (§5.12) | `src/components/ui/dialog.tsx` |
 | Notice (§5.9) | `src/components/ui/notice.tsx` |
+| Textarea (§5.2): same surface, border, focus and placeholder as the input, at least 3 lines | `src/components/ui/textarea.tsx` |
+| File drop zone (§5.13), image viewer (§5.14) | `src/features/evidence/ui/evidence-uploader.tsx`, `src/features/evidence/ui/image-viewer.tsx` |
 | `NoData`, `Skeleton` | `src/components/shared/no-data.tsx`, `src/components/ui/skeleton.tsx` |
 | Toast: `popover` surface, 1 px border, `shadow-card dark:shadow-none`, Hugeicons | `src/components/ui/sonner.tsx` |
 
