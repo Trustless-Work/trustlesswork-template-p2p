@@ -1,10 +1,11 @@
 "use client"
 
+import { Figures } from "@/components/shared/figures"
 import { Card, CardHeader, CardLabel } from "@/components/ui/card"
 import type { FeePercents } from "@/domain/money"
+import { amountText } from "@/helpers/trade-text.helper"
 import type { OfferFormValues } from "@/lib/schemas/offer.schema"
 
-import { amountText } from "../utils/offer-text"
 import { summarizeOffer } from "../utils/summarize-offer"
 
 interface OfferSummaryProps {
@@ -12,24 +13,6 @@ interface OfferSummaryProps {
   assetCode: string
   fees: FeePercents
 }
-
-const Figures = ({
-  rows,
-}: {
-  rows: ReadonlyArray<{ readonly label: string; readonly value: string }>
-}) => (
-  <dl className="flex flex-col gap-3">
-    {rows.map(({ label, value }) => (
-      <div
-        key={label}
-        className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"
-      >
-        <dt className="text-sm text-muted-foreground">{label}</dt>
-        <dd className="font-mono text-sm break-all">{value}</dd>
-      </div>
-    ))}
-  </dl>
-)
 
 export const OfferSummary = ({ offer, assetCode, fees }: OfferSummaryProps) => {
   const { minFiat, maxFiat, totalFiat, example } = summarizeOffer(offer, fees)

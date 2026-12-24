@@ -2,6 +2,11 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+const ORDER_WRITES =
+  "/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/";
+const ONLY_ORDER_WRITER =
+  "Only src/server/order-transitions.ts writes orders and their history (BR-16).";
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -42,6 +47,33 @@ const eslintConfig = defineConfig([
               message: "src/domain imports only src/types (architecture.md §5).",
             },
           ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: [
+      "src/server/order-transitions.ts",
+      "**/*.test.{ts,tsx}",
+      "src/**/testing/**",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: `CallExpression[callee.property.name=${ORDER_WRITES}][callee.object.property.name=/^(order|orderTransition)$/]`,
+          message: ONLY_ORDER_WRITER,
+        },
+        {
+          // A write through a relation, for example `offer.update({ data: { orders: { … } } })`.
+          selector: `Property[key.name=/^(orders|ordersAsBuyer|ordersAsSeller|transitions)$/] > ObjectExpression > Property[key.name=/^(create|createMany|connectOrCreate|update|updateMany|upsert|set|delete|deleteMany)$/]`,
+          message: ONLY_ORDER_WRITER,
+        },
+        {
+          selector:
+            "TemplateElement[value.raw=/(UPDATE|INTO)\\s+\"(Order|OrderTransition)\"/i]",
+          message: ONLY_ORDER_WRITER,
         },
       ],
     },

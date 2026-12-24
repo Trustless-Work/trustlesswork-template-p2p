@@ -4,14 +4,14 @@ import { useState } from "react"
 import { Tag01Icon } from "@hugeicons/core-free-icons"
 import Link from "next/link"
 
+import { LoadError } from "@/components/shared/load-error"
+import { LoadMore } from "@/components/shared/load-more"
 import { NoData } from "@/components/shared/no-data"
 import { buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 
 import { useOwnOffers } from "../hooks/use-offers"
-import { LoadMore } from "../ui/load-more"
-import { OffersError } from "../ui/offers-error"
 import { OwnOfferRow } from "../ui/own-offer-row"
 
 const LIST_CLASS = "flex flex-col divide-y"
@@ -58,7 +58,10 @@ export const OwnOffersView = () => {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="headline text-2xl">My offers</h1>
-        <Link href="/offers/new" className={buttonVariants({ size: "lg", className: "-my-1" })}>
+        <Link
+          href="/offers/new"
+          className={buttonVariants({ size: "lg", className: "-my-1" })}
+        >
           Publish offer
         </Link>
       </div>
@@ -87,11 +90,15 @@ export const OwnOffersView = () => {
           />
         )
       ) : isError ? (
-        <OffersError isRetrying={isFetching} onRetry={refetch} />
+        <LoadError
+          what="the offers"
+          isRetrying={isFetching}
+          onRetry={refetch}
+        />
       ) : (
         <OwnOffersSkeleton />
       )}
-      {offers && <LoadMore {...pages} />}
+      {offers && <LoadMore what="offers" {...pages} />}
     </div>
   )
 }

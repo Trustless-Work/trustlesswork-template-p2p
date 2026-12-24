@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
 
 interface LoadMoreProps {
+  /** Plural, for example `offers`. */
+  what: string
   hasNextPage: boolean
   isFetchingNextPage: boolean
   isFetchNextPageError: boolean
@@ -11,6 +13,7 @@ interface LoadMoreProps {
 }
 
 export const LoadMore = ({
+  what,
   hasNextPage,
   isFetchingNextPage,
   isFetchNextPageError,
@@ -21,7 +24,7 @@ export const LoadMore = ({
   return (
     <div className="flex flex-col items-center gap-3">
       {isFetchNextPageError && (
-        <Notice variant="error" title="We could not load more offers">
+        <Notice variant="error" title={`We could not load more ${what}`}>
           Check your connection and try again.
         </Notice>
       )}

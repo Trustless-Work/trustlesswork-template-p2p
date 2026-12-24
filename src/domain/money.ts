@@ -88,6 +88,34 @@ export function calculateFiatAmount(
   return toAmount((product + divisor / BigInt(2)) / divisor, FIAT_DECIMALS)
 }
 
+/** The fiat limits of an order, rounded inwards: what they buy is always within `min` and `max`. */
+export function fiatLimits(
+  min: DecimalAmount,
+  max: DecimalAmount,
+  price: DecimalAmount
+): { readonly min: DecimalAmount; readonly max: DecimalAmount } {
+  const divisor = BigInt(10) ** BigInt(2 * ASSET_DECIMALS - FIAT_DECIMALS)
+  const minProduct = toAssetUnits(min) * toAssetUnits(price)
+  const maxProduct = toAssetUnits(max) * toAssetUnits(price)
+
+  return {
+    min: toAmount((minProduct + divisor - BigInt(1)) / divisor, FIAT_DECIMALS),
+    max: toAmount(maxProduct / divisor, FIAT_DECIMALS),
+  }
+}
+
+/** How much asset an amount of fiat buys, rounded down to 7 decimals. */
+export function calculateAssetAmount(
+  fiatAmount: DecimalAmount,
+  price: DecimalAmount
+): DecimalAmount {
+  const scale = BigInt(10) ** BigInt(ASSET_DECIMALS)
+  return toAmount(
+    (toAssetUnits(fiatAmount) * scale) / toAssetUnits(price),
+    ASSET_DECIMALS
+  )
+}
+
 /** Negative when `a` is smaller, zero when they are equal, positive when it is bigger. */
 export function compareAmounts(a: DecimalAmount, b: DecimalAmount): number {
   const difference = toAssetUnits(a) - toAssetUnits(b)

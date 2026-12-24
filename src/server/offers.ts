@@ -7,13 +7,14 @@ import {
   situationOf,
 } from "@/domain/offer"
 import { Prisma } from "@/generated/prisma/client"
+import { toDecimalAmount } from "@/helpers/decimal.helper"
 import { shortenAddress } from "@/helpers/stellar.helper"
 import { ApiError } from "@/lib/api/api-error"
 import type { AuthSession } from "@/lib/auth/session"
 import { db } from "@/lib/db"
 import { serverEnv } from "@/lib/env/server"
 import type { MarketFilters } from "@/lib/schemas/market-filters.schema"
-import { type DecimalAmount, isDecimalAmount, isEntityId } from "@/types"
+import { type DecimalAmount, isEntityId } from "@/types"
 
 import { lockPaymentAccounts } from "./payment-accounts"
 
@@ -72,18 +73,12 @@ function notFound(): ApiError {
   return new ApiError(404, "OFFER_NOT_FOUND", "This offer does not exist")
 }
 
-function toAmount(value: Prisma.Decimal): DecimalAmount {
-  const amount = value.toFixed()
-  if (!isDecimalAmount(amount)) throw new Error("A stored amount is not valid")
-  return amount
-}
-
 function toSummary(offer: OfferRecord, userId: string): OfferSummary {
   const amounts = {
-    minAmount: toAmount(offer.minAmount),
-    maxAmount: toAmount(offer.maxAmount),
-    totalAmount: toAmount(offer.totalAmount),
-    availableAmount: toAmount(offer.availableAmount),
+    minAmount: toDecimalAmount(offer.minAmount),
+    maxAmount: toDecimalAmount(offer.maxAmount),
+    totalAmount: toDecimalAmount(offer.totalAmount),
+    availableAmount: toDecimalAmount(offer.availableAmount),
   }
 
   return {
@@ -92,7 +87,7 @@ function toSummary(offer: OfferRecord, userId: string): OfferSummary {
     situation: situationOf({ status: offer.status, ...amounts }),
     assetCode: offer.assetCode,
     fiatCurrency: offer.fiatCurrency,
-    price: toAmount(offer.price),
+    price: toDecimalAmount(offer.price),
     ...amounts,
     paymentWindowMinutes: offer.paymentWindowMinutes,
     methodCodes: offer.paymentMethods.map(({ methodCode }) => methodCode),
@@ -252,7 +247,7 @@ export async function withdrawOffer(userId: string, id: string): Promise<void> {
 }
 
 /**
- * Takes the amount of a new order from the offer, in the transaction that creates the order (F-03).
+ * Takes the amount of a new order from the offer, in the transaction that creates the order.
  * One statement checks and subtracts, so simultaneous orders never take more than there is. False when
  * the offer cannot give it: `findTakeProblem` says why.
  */

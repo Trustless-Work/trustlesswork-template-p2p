@@ -1,13 +1,6 @@
-import { Invoice01Icon } from "@hugeicons/core-free-icons"
+import { OrdersView } from "@/features/orders/views/orders-view"
 
-import { PendingSection } from "@/components/shared/pending-section"
-
+/** The orders come from the API, which checks the session. */
 export default function OrdersPage() {
-  return (
-    <PendingSection
-      title="Orders"
-      icon={Invoice01Icon}
-      description="Your trades, from the deposit to the release. Feature F-03 builds it."
-    />
-  )
+  return <OrdersView />
 }

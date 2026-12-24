@@ -35,6 +35,7 @@ export const MarketListSkeleton = () => (
               </div>
             ))}
           </div>
+          <Skeleton className="h-8 rounded-full" />
         </Card>
       ))}
     </div>
@@ -45,6 +46,7 @@ export const MarketListSkeleton = () => (
             {MARKET_COLUMNS.map((column) => (
               <TableHead key={column}>{column}</TableHead>
             ))}
+            <TableHead />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -61,6 +63,9 @@ export const MarketListSkeleton = () => (
                   <Skeleton className={`h-5 ${width}`} />
                 </TableCell>
               ))}
+              <TableCell>
+                <Skeleton className="ms-auto h-8 w-14 rounded-full" />
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>

@@ -36,9 +36,14 @@ const get = vi.spyOn(http, "get")
 const lastPath = () => get.mock.lastCall?.[0]
 const replaceState = window.history.replaceState.bind(window.history)
 
-function show(search = "") {
+function show(
+  search = "",
+  renderAccept?: React.ComponentProps<typeof MarketView>["renderAccept"]
+) {
   replaceState(null, "", `/market${search}`)
-  return render(<MarketView assetCode="USDC" />, { wrapper: createWrapper() })
+  return render(<MarketView assetCode="USDC" renderAccept={renderAccept} />, {
+    wrapper: createWrapper(),
+  })
 }
 
 async function choose(menu: RegExp, option: string) {
@@ -90,16 +95,37 @@ describe("market", () => {
     expect(screen.queryByText("Your offer")).toBeNull()
   })
 
-  it("marks the own offers, and none can be accepted yet", async () => {
+  it("marks the own offers, which cannot be accepted", async () => {
     get.mockResolvedValue({
       offers: [offerResponse({ isOwn: true })],
       nextCursor: null,
     })
-    show()
+    show("", () => null)
     expect(await screen.findAllByText("Your offer")).toHaveLength(2)
-    expect(
-      screen.queryByRole("button", { name: /accept|buy|sell/i })
-    ).toBeNull()
+    expect(screen.queryByRole("button", { name: /^(Buy|Sell) / })).toBeNull()
+  })
+
+  it("has nothing to accept for who cannot trade", async () => {
+    show()
+    await screen.findAllByText("Ana")
+    expect(screen.queryByRole("button", { name: /^(Buy|Sell) / })).toBeNull()
+  })
+
+  it("opens an offer, keeps it open if it leaves the market, and reads the list again", async () => {
+    show("", ({ id }, onClose) => (
+      <button onClick={onClose}>Accepting {id}</button>
+    ))
+    const name = "Buy USDC: Ana, 0.92 EUR"
+    const [button] = await screen.findAllByRole("button", { name })
+    if (button) fireEvent.click(button)
+    get.mockResolvedValue({ offers: [], nextCursor: null })
+    fireEvent.click(screen.getByRole("radio", { name: "Sell" }))
+    await screen.findByText("No offers yet")
+
+    const calls = get.mock.calls.length
+    fireEvent.click(screen.getByText("Accepting o1"))
+    expect(screen.queryByText("Accepting o1")).toBeNull()
+    await waitFor(() => expect(get.mock.calls.length).toBe(calls + 1))
   })
 
   it("reads the filters of the address, and ignores the wrong ones", async () => {

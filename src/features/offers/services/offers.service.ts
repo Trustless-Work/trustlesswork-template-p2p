@@ -1,4 +1,5 @@
 import type { OfferConditions, OfferDirection } from "@/domain/offer"
+import { withQuery } from "@/helpers/query.helper"
 import { http } from "@/lib/http"
 import type { MarketFilters } from "@/lib/schemas/market-filters.schema"
 
@@ -10,18 +11,6 @@ import {
 } from "../schemas/offer-response.schema"
 
 const OFFERS_PATH = "/api/offers"
-
-/** The path with the values that exist. */
-function withQuery(
-  path: string,
-  values: Readonly<Record<string, string | null | undefined>>
-): string {
-  const query = new URLSearchParams()
-  for (const [name, value] of Object.entries(values)) {
-    if (value) query.set(name, value)
-  }
-  return query.size > 0 ? `${path}?${query}` : path
-}
 
 export async function listMarketOffers(
   direction: OfferDirection,

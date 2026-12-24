@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 
 import type { Offer, Order, User } from "@/generated/prisma/client"
 import type {
@@ -58,6 +58,7 @@ export async function createOrder(
     data: {
       ...ASSET,
       offerId: offer.id,
+      idempotencyKey: randomUUID(),
       buyerId: buyer.id,
       sellerId: seller.id,
       buyerAddress: buyer.walletAddress,
