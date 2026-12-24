@@ -386,6 +386,19 @@ describe("building the deploy", () => {
     expect(await rows()).toEqual([])
   })
 
+  it("a held order: refused before calling Trustless Work (#59, FR-023)", async () => {
+    await db.order.update({
+      where: { id: order.id },
+      data: { holdAt: new Date(), holdCode: "ESCROW_CHANGED" },
+    })
+
+    expect(await answer(await prepare(), 409)).toMatchObject({
+      code: "ORDER_ON_HOLD",
+    })
+    expect(tw.buildDeploy).not.toHaveBeenCalled()
+    expect(await rows()).toEqual([])
+  })
+
   it("refuses a deposit after the deadline at build, and at submit", async () => {
     const deploy = await answer(await prepare(), 200)
     await db.order.update({
