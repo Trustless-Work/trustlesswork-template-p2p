@@ -2,9 +2,9 @@
 
 import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
+import type { PaymentAccountSummary } from "@/lib/schemas/payment-account-list.schema"
 
 import { useArchivePaymentAccount } from "../hooks/use-payment-accounts"
-import type { PaymentAccountSummary } from "../schemas/profile.schema"
 import { describeRequestError } from "../utils/describe-request-error"
 
 interface ArchivePaymentAccountProps {

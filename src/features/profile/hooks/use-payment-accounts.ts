@@ -1,30 +1,16 @@
 "use client"
 
-import {
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
+import { paymentAccountsOptions } from "@/hooks/use-payment-accounts"
 import { HttpError } from "@/lib/http"
 
 import {
   archivePaymentAccount,
-  listPaymentAccounts,
   readPaymentAccount,
 } from "../services/profile.service"
 import { describeRequestError } from "../utils/describe-request-error"
-
-const accountsOptions = queryOptions({
-  queryKey: ["payment-accounts"] as const,
-  queryFn: ({ signal }) => listPaymentAccounts(signal),
-})
-
-export function usePaymentAccounts() {
-  return useQuery(accountsOptions)
-}
 
 /** Full details: read when the form opens, and forgotten when it closes. */
 export function useOwnPaymentAccount(id: string) {
@@ -39,7 +25,7 @@ export function useOwnPaymentAccount(id: string) {
 /** Reads the list again after a change, or when it turns out to be old. */
 export function useRefreshPaymentAccounts() {
   const queryClient = useQueryClient()
-  const refresh = () => queryClient.invalidateQueries(accountsOptions)
+  const refresh = () => queryClient.invalidateQueries(paymentAccountsOptions)
 
   return {
     refresh,
