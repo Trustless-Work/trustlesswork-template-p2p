@@ -29,9 +29,11 @@ import sendSubmitted from "./fixtures/send-submitted.json"
 // Fixtures. Recorded from read-only calls to https://beta.api.trustlesswork.com on
 // 2026-12-24: escrow-detail, escrow-deposits, onchain-escrow, escrow-balances and the
 // problems escrow-not-found (404), bad-request (400), unknown-contract-method (503) and
-// auth-credential-missing (401). Written from the vendor docs and SDK types, because they
-// need an escrow or a signed transaction: build, build-deploy, send-*, and the problems
-// too-many-requests, tx-too-late, fee-bump-rejected and receiver-trustline-missing.
+// auth-credential-missing (401). Recorded from the testnet escrows of T008 (2026-12-24):
+// build-deploy, build (fund), send-deployed and send-submitted; their unsignedXdr is a
+// placeholder. Written from the vendor docs, because no run produced them:
+// send-indexer-lagging and the problems too-many-requests, tx-too-late,
+// fee-bump-rejected and receiver-trustline-missing.
 
 const BASE = "https://tw.test"
 const KEY = "key-id.key-secret"
@@ -267,7 +269,7 @@ describe("a submit: sendTransaction", () => {
   it.each([
     [sendSubmitted, { result: "submitted" }],
     [sendLagging, { result: "indexer_lagging" }],
-    [sendDeployed, { result: "deployed", contractId: CONTRACT }],
+    [sendDeployed, { result: "deployed", contractId: sendDeployed.contractId }],
   ])("TW-TX-3: reads answer %#", async (body, expected) => {
     const fetchMock = recorded({ status: 200, body })
 
