@@ -58,5 +58,8 @@ inline; PDFs download. There are no public or shareable links.
 ## 7. Storage
 
 Any S3-compatible service (AWS S3, Cloudflare R2, Supabase Storage…) through one server-only
-module, `src/lib/storage/`. Locally, Docker Compose runs `adobe/s3mock`. The bucket must block
-public access.
+module, `src/lib/storage/` (`@aws-sdk/client-s3`, path-style addressing, configured by the `S3_*`
+variables). It stores, reads and removes objects under random keys `evidence/<uuid>`, which hold no
+user data. Locally, Docker Compose runs `adobe/s3mock`, which checks no credentials and serves
+anonymous reads, so it listens on `127.0.0.1` only. The bucket of a real provider must block
+public access: steps per provider in [`setup.md`](../guides/setup.md) §7.

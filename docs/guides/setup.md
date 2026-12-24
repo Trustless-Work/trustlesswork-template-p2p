@@ -100,8 +100,8 @@ missing or invalid, and names it.
 | `ARBITER_WALLET_ADDRESS` | no | Address of the arbiter's account. It opens the disputes section | now |
 | `TRUSTLESS_WORK_WEBHOOK_SECRET` | **yes** | `whsec_…` | F-13 |
 | `CRON_SECRET` | **yes** | Protects the scheduler route: `openssl rand -hex 32` | F-13 |
-| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | no | File storage | F-14 |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | **yes** | File storage credentials | F-14 |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | no | File storage: endpoint URL (`http(s)://…`, always path-style), region, a **private** bucket. Required | now |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | **yes** | File storage credentials, limited to that bucket. Required | now |
 
 ## 5. Webhooks locally
 
@@ -127,7 +127,7 @@ With Docker, put `docker compose exec app` before each one.
 | `pnpm dev`, `pnpm build`, `pnpm start` | Develop, build, serve | now |
 | `pnpm lint`, `pnpm typecheck`, `pnpm format` | Code quality | now |
 | `pnpm test`, `pnpm test:watch` | Tests that need no service | now |
-| `pnpm test:db` | Database tests. They create `p2p_test` again on each run, next to your data, and refuse a remote server | now |
+| `pnpm test:db` | Tests that need the local database and storage. They create `p2p_test` again on each run, next to your data, write files only to the bucket `p2p-evidence-test`, and refuse a remote server or storage | now |
 | `pnpm test:links` | External links of the landing page. Needs network; runs weekly in GitHub Actions | now |
 | `pnpm db:migrate`, `pnpm db:deploy`, `pnpm db:studio` | Create/apply migrations, apply in production, browse data | now |
 | `pnpm wallets:create` | Create and fund the platform wallets | F-04 |
@@ -139,7 +139,17 @@ The app is a standard Next.js server plus PostgreSQL, S3-compatible storage and 
 calls one URL every minute. No provider is mandatory.
 
 1. **Database:** create a PostgreSQL database. For serverless hosting use a pooled connection.
-2. **Storage:** create a **private** bucket and credentials limited to it.
+2. **Storage:** create a **private** bucket and credentials limited to it. The bucket must block public
+   access: files are served only through the app, which checks who asks.
+   - **AWS S3:** keep *Block all public access* on (bucket and account), no bucket policy, no ACLs.
+     `S3_ENDPOINT=https://s3.<region>.amazonaws.com`.
+   - **Cloudflare R2:** buckets are private by default; do not connect a public domain or enable the
+     `r2.dev` URL. `S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`, `S3_REGION=auto`.
+   - **Supabase Storage:** create the bucket with *Public bucket* off and use its S3 access keys.
+     `S3_ENDPOINT` is the endpoint shown in the project's Storage settings (S3 connection).
+
+   The local `adobe/s3mock` checks no credentials and lets anyone who reaches its port read files, so
+   `compose.yaml` binds it to `127.0.0.1` only. It is not a storage for real data.
 3. **Secrets:** set every variable from §4 in the host. Use new wallets and keys per
    environment. Never reuse the local ones.
 4. **Migrations:** run `pnpm db:deploy` before each release.
