@@ -198,6 +198,9 @@ function onChain(
     engagementId: order.id,
     amount: "50.0000000" as DeployedEscrow["amount"],
     platformFee: 1,
+    milestones: [
+      { description: "Buyer pays seller off-chain", approvals: { target: 1 } },
+    ],
     trustline: { address: config.trustline.contractId },
     roles: config.roles,
     ...change,
