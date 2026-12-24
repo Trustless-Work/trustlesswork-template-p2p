@@ -64,7 +64,7 @@ Facts re-checked on 2026-12-24 against primary sources. Read-only calls to `http
 | Platform trustline | Read at order creation with the buyer's (Horizon) | escrow-integration §2, 007 clarification | At deploy only: the order would wait for nothing |
 | Wallet command | `scripts/wallets-create.ts` run with `node` (type stripping, Node ≥ 22.18), Stellar SDK + friendbot; refuses unless `NEXT_PUBLIC_STELLAR_NETWORK=testnet` | Prints once, writes nothing | A route in the app |
 | Escrow panel | `GET /api/orders/[id]/escrow` reads the detail each time; roles named by comparing addresses with the order and the platform settings | `OD-T19` | Caching |
-| Links | Viewer `https://viewer.trustlesswork.com/<contractId>` (200 on 2026-12-24); explorer from `src/helpers/stellar.helper.ts` | Existing helpers | — |
+| Links | Viewer `https://viewer.trustlesswork.com/<contractId>` (200 on 2026-12-24; reads v2, checked with both T008 escrows: it redirects to `/testnet/v2/<contractId>`); explorer from `src/helpers/stellar.helper.ts` | Existing helpers | — |
 | Migration | None | §3 of `data-model.md` already has `Escrow`, `EscrowTransaction`, the `SUBMITTED` partial index | — |
 
 ## 3. Fee measurements (T008, before F-04 ships)

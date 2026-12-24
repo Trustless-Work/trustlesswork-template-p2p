@@ -21,9 +21,12 @@ check: { result: "pass" | "pending" | "failed", reason } | null, deadlineAt, now
 `TransactionStatus` = `{ id, action, status: "BUILT" | "SUBMITTED" | "CONFIRMED" | "FAILED" | "EXPIRED", txHash, errorCode,
 orderState, check }`. `orderState` changes only after confirmation.
 
-`EscrowPanel` = `{ exists: false }` or `{ exists: true, contractId, status, amount, balance, milestone: { description, status,
-approved }, roles: [{ role, address, name }], deposits: [{ from, fromName, amount, txHash, at }], depositsHasMore, viewerUrl,
-explorerUrl }`. `name` ∈ `buyer`, `seller`, `platform`, `arbiter`, `settlementResolver`, `admin`, `unknown`.
+`EscrowPanel` = `{ exists: false }` or `{ exists: true, contractId, assetCode, status, amount, balance, milestone: { description,
+status, approved }, roles: [{ role, address, name }], deposits: [{ from, fromName, amount, txHash, at }], depositsHasMore,
+viewerUrl, explorerUrl }`. `role` ∈ `approver`, `serviceProvider`, `releaseSigner`, `disputeResolver`, `receiver`, `platform`,
+`admin`, `observer`. `name` ∈ `buyer`, `seller`, `platform`, `arbiter`, `settlementResolver`, `admin`, `unknown`: addresses
+compared with the order and today's platform settings. `status`, `amount`, `balance` and deposits come from the read-model;
+roles and the milestone from the contract. A contract the read-model has not indexed yet answers `ESCROW_UNAVAILABLE`.
 
 | Code | Status | Endpoint | When |
 | --- | --- | --- | --- |

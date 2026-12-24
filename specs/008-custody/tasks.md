@@ -95,10 +95,10 @@ Depends on #46 (T005) and #47 (T011, role names). Parallel with #48. Files: `src
 `src/app/api/orders/[id]/escrow/route.ts`, `src/features/custody/{services,hooks,ui}/escrow-panel*`, the order page (one prop),
 `docs/engineering/architecture.md`.
 
-- [ ] T041 `GET /api/orders/[id]/escrow`: access as `GET /api/orders/[id]` (parties; arbiter only if disputed; same 404); fetch the detail each time; named roles; viewer and explorer URLs; `{ exists: false }` without escrow; db tests of access (Done when 1, FR-033, FR-034)
-- [ ] T042 Test that the database holds only the `Escrow` reference after a deposit fixture, and that the route writes nothing (Done when 2, FR-021)
-- [ ] T043 Panel UI with its own error and retry; the rest of the page unaffected; tests (FR-035, FR-036)
-- [ ] T044 Gate (Done when 3)
+- [x] T041 `GET /api/orders/[id]/escrow`: access as `GET /api/orders/[id]` (parties; arbiter only if disputed; same 404); fetch the detail each time; named roles; viewer and explorer URLs; `{ exists: false }` without escrow; db tests of access (Done when 1, FR-033, FR-034)
+- [x] T042 Test that the database holds only the `Escrow` reference after a deposit fixture, and that the route writes nothing (Done when 2, FR-021)
+- [x] T043 Panel UI with its own error and retry; the rest of the page unaffected; tests (FR-035, FR-036)
+- [x] T044 Gate (Done when 3)
 
 ## Epic #45 — closing
 

@@ -108,7 +108,7 @@ src/
 ├── providers/            # Cross-feature providers (theme, query client, wallet)
 ├── hooks/                # Cross-feature hooks only (useWallet, useWalletReadiness, usePaymentAccounts)
 ├── helpers/              # Pure shared helpers (*.helper.ts)
-├── server/               # Server-only use cases shared by routes, webhooks and scheduler (payment accounts, offers, orders, transitions, confirmation)
+├── server/               # Server-only use cases shared by routes, webhooks and scheduler (payment accounts, offers, orders, transitions, confirmation, escrow panel)
 ├── lib/                  # Infrastructure: env, http client, logger, encryption, Stellar network, utils
 │   ├── api/              # Route handler wrapper: request id, logs, errors, audit log, same origin, body
 │   ├── auth/             # Challenge, wallet signature, session (server-only)
@@ -126,7 +126,8 @@ Each feature follows `FOLDER_LAYOUT.mdc` (`ui/`, `views/`, `hooks/`, `services/`
 
 - `app/` → `features/*` (public views only) → `domain/`, `lib/`, `helpers/`, `types/`, `components/`.
 - `features/A` never imports `features/B` (`FEATURE_BOUNDARIES.mdc`). A screen that needs two is composed in `app/`: the
-  market gets the form that accepts an offer as a prop.
+  market gets the form that accepts an offer as a prop, and the order page gets the escrow panel of `custody` as a prop of
+  the order room.
 - `domain/` imports only `types/` (enforced by ESLint). It is the only place that knows the transition table
   and how to build settlement distributions.
 - `server/` → `domain/`, `lib/`, `helpers/`, `types/`. Only route handlers import it; features reach it over HTTP.
