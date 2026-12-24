@@ -1,0 +1,44 @@
+# Contract: custody API
+
+Same conventions as `specs/007-orders/contracts/orders-api.md`: `x-request-id`, errors `{ code, message, requestId }`, session
+required (401), `Origin` of the app for `POST` (403), 400 `VALIDATION_FAILED`, 404 `ORDER_NOT_FOUND` for unknown, malformed and
+foreign orders. No answer contains XDR other than `unsignedXdr` to its signer, secrets, payment details or raw upstream bodies.
+
+| Endpoint | Who | Input | Success | Issue |
+| --- | --- | --- | --- | --- |
+| `GET /api/orders/[id]/deposit` | buyer, seller | — | 200 `DepositStatus` | #48, #49 |
+| `POST /api/orders/[id]/deposit` | seller | — | 200 `BuiltTransaction` (new or reused) | #49 on #48 |
+| `POST /api/orders/[id]/escrow-transactions/[txId]/submit` | the expected signer | `{ signedXdr }` | 202 `TransactionStatus` | #48 |
+| `POST /api/orders/[id]/escrow-transactions/[txId]/confirm` | buyer, seller | — | 200 `TransactionStatus` | #48, #50 |
+| `GET /api/orders/[id]/escrow` | buyer, seller; arbiter if disputed | — | 200 `EscrowPanel` | #52 |
+
+`DepositStatus` = `{ step: "DEPLOY" | "FUND" | "VERIFY" | "WAIT" | null, transaction: TransactionStatus | null, contractId,
+readiness: { xlm, hasTrustline, assetBalance, problems: ("NO_XLM" | "NO_TRUSTLINE" | "NO_USDC")[] } | null (seller only),
+check: { result: "pass" | "pending" | "failed", reason } | null, deadlineAt, now }`.
+
+`BuiltTransaction` = `{ id, action, unsignedXdr, txHash, expiresAt }`.
+
+`TransactionStatus` = `{ id, action, status: "BUILT" | "SUBMITTED" | "CONFIRMED" | "FAILED" | "EXPIRED", txHash, errorCode,
+orderState, check }`. `orderState` changes only after confirmation.
+
+`EscrowPanel` = `{ exists: false }` or `{ exists: true, contractId, status, amount, balance, milestone: { description, status,
+approved }, roles: [{ role, address, name }], deposits: [{ from, fromName, amount, txHash, at }], depositsHasMore, viewerUrl,
+explorerUrl }`. `name` ∈ `buyer`, `seller`, `platform`, `arbiter`, `settlementResolver`, `admin`, `unknown`.
+
+| Code | Status | Endpoint | When |
+| --- | --- | --- | --- |
+| `TRANSITION_NOT_ALLOWED`, `DEADLINE_PASSED`, `SETTLEMENT_PENDING` | 409 | deposit `POST`, submit | `checkTransition` of `DEPOSIT_VERIFIED` |
+| `ACTOR_NOT_ALLOWED` | 403 | deposit `POST`, submit | Not the seller / not the expected signer |
+| `TRANSACTION_IN_FLIGHT` | 409 | deposit `POST` | A transaction of the order is `SUBMITTED` |
+| `ESCROW_UNAVAILABLE` | 503 | deposit, escrow | Escrow settings missing, or Trustless Work down, rate-limited or timed out |
+| `WALLET_NOT_READY` | 409 | deposit `POST` | `readiness.problems` not empty |
+| `BUYER_TRUSTLINE_MISSING` | 409 | deposit `POST` | Trustless Work `ESCROW_RECEIVER_TRUSTLINE_MISSING` |
+| `STELLAR_UNAVAILABLE` | 503 | deposit `POST` | Horizon could not be read (readiness) |
+| `XDR_MISMATCH` | 409 | submit | Hash ≠ stored, other order, other source, not signed by the signer, fee-bump, unparsable |
+| `TRANSACTION_EXPIRED` | 409 | submit | `maxTime` passed, or status `EXPIRED` |
+| `ALREADY_SUBMITTED` | 409 | submit | Status not `BUILT`, except a resend of the same hash after a 429 |
+| `TX_REJECTED` | 422 | submit | Trustless Work refused it **and** the hash is not on the network; `errorCode` holds its code. Status `FAILED` |
+| `RATE_LIMITED` | 429 | submit | Trustless Work answered 429; status stays `SUBMITTED`; body has `retryAfterSeconds`; send the same signed XDR again |
+
+Any other failure of the send answers 202 with status `SUBMITTED`: the page keeps confirming until the hash is resolved. The
+confirm route never answers an error for an unreachable network: it returns the current status.
