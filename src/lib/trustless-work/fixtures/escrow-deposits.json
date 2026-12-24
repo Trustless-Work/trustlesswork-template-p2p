@@ -1,0 +1,20 @@
+{
+  "data": [
+    {
+      "fromAddress": "GAISZS57X2XZCIVCHUPDUN6SVX4CDLYH2Y5CBHLEM42T4RT46Y2FGZJJ",
+      "assetInfo": {
+        "name": "USDC",
+        "address": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+        "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+        "decimals": 7,
+        "resolved": true
+      },
+      "amount": "1",
+      "txHash": "eae414267930610867fbd75f5a73d46b12993a2080be4841d1d944c4ae167c49",
+      "ledgerSeq": "6407082",
+      "ledgerClosedAt": "2026-12-23T20:51:08.000Z"
+    }
+  ],
+  "hasMore": false,
+  "nextCursor": null
+}

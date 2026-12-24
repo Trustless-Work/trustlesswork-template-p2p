@@ -1,0 +1,12 @@
+{
+  "type": "https://docs.trustlesswork.com/trustless-work/v2-en/api-rest/errors/stellar-unknown-contract-method",
+  "title": "Service Unavailable",
+  "status": 503,
+  "code": "STELLAR_UNKNOWN_CONTRACT_METHOD",
+  "detail": "Method \"get_escrow\" is not exposed by the contract client.",
+  "instance": "/escrow/single-release/v2/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  "traceId": "d2afb273-f719-44db-af3b-71bc06a2feec",
+  "extensions": {
+    "method": "get_escrow"
+  }
+}

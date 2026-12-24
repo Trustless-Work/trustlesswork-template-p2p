@@ -1,0 +1,587 @@
+import { describe, expect, it, vi } from "vitest"
+
+import type { DecimalAmount, StellarContractAddress } from "@/types"
+
+import {
+  type AdapterOptions,
+  createTrustlessWorkAdapter,
+  type DeployEscrowInput,
+} from "./client"
+import { EscrowServiceError } from "./errors"
+import buildFixture from "./fixtures/build.json"
+import buildDeployFixture from "./fixtures/build-deploy.json"
+import balancesFixture from "./fixtures/escrow-balances.json"
+import depositsFixture from "./fixtures/escrow-deposits.json"
+import detailFixture from "./fixtures/escrow-detail.json"
+import onChainFixture from "./fixtures/onchain-escrow.json"
+import authMissing from "./fixtures/problem-auth-credential-missing.json"
+import badRequest from "./fixtures/problem-bad-request.json"
+import notFound from "./fixtures/problem-escrow-not-found.json"
+import feeBumpRejected from "./fixtures/problem-fee-bump-rejected.json"
+import trustlineMissing from "./fixtures/problem-receiver-trustline-missing.json"
+import tooManyRequests from "./fixtures/problem-too-many-requests.json"
+import tooLate from "./fixtures/problem-tx-too-late.json"
+import unknownMethod from "./fixtures/problem-unknown-contract-method.json"
+import sendDeployed from "./fixtures/send-deployed.json"
+import sendLagging from "./fixtures/send-indexer-lagging.json"
+import sendSubmitted from "./fixtures/send-submitted.json"
+
+// Fixtures. Recorded from read-only calls to https://beta.api.trustlesswork.com on
+// 2026-12-24: escrow-detail, escrow-deposits, onchain-escrow, escrow-balances and the
+// problems escrow-not-found (404), bad-request (400), unknown-contract-method (503) and
+// auth-credential-missing (401). Written from the vendor docs and SDK types, because they
+// need an escrow or a signed transaction: build, build-deploy, send-*, and the problems
+// too-many-requests, tx-too-late, fee-bump-rejected and receiver-trustline-missing.
+
+const BASE = "https://tw.test"
+const KEY = "key-id.key-secret"
+const CONTRACT = detailFixture.escrow.contractId as StellarContractAddress
+const SELLER = "GAISZS57X2XZCIVCHUPDUN6SVX4CDLYH2Y5CBHLEM42T4RT46Y2FGZJJ"
+const BUYER = "GA6NTRUOMSO5LKSU7WCS3QM6VJ6NMXWO64F6WRZV56RPPV6KWJ5HLYJB"
+const SIGNED_XDR = "AAAAAgAAAABzaWduZWQ="
+
+interface Recorded {
+  readonly status: number
+  readonly body?: unknown
+  readonly headers?: Record<string, string>
+}
+
+function answer({ status, body, headers }: Recorded): Response {
+  return new Response(body === undefined ? null : JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", ...headers },
+  })
+}
+
+/** A fetch that answers a recorded response and keeps what it was asked. */
+function recorded(response: Recorded) {
+  return vi.fn<typeof fetch>(async () => answer(response))
+}
+
+/** A fetch that never answers, like a stuck upstream: only the abort signal ends it. */
+const hanging: typeof fetch = (_input, init) =>
+  new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(init.signal?.reason))
+  })
+
+function adapter(
+  fetchImpl: typeof fetch,
+  options: Partial<AdapterOptions> = {}
+) {
+  return createTrustlessWorkAdapter({
+    baseURL: BASE,
+    apiKey: KEY,
+    fetch: fetchImpl,
+    ...options,
+  })
+}
+
+async function failure(promise: Promise<unknown>): Promise<EscrowServiceError> {
+  const error: unknown = await promise.catch((cause) => cause)
+  if (!(error instanceof EscrowServiceError)) {
+    throw new Error(`Expected an EscrowServiceError, got ${String(error)}`)
+  }
+  return error
+}
+
+function request(fetchMock: ReturnType<typeof recorded>) {
+  const [input, init] = fetchMock.mock.calls[0] ?? []
+  const headers = new Headers(init?.headers)
+  return {
+    url: String(input),
+    method: init?.method ?? "GET",
+    apiKey: headers.get("x-api-key"),
+    body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+    hasTimeout: init?.signal instanceof AbortSignal,
+  }
+}
+
+const DEPLOY: DeployEscrowInput = {
+  signer: SELLER,
+  engagementId: "order-1",
+  title: "P2P order order-1",
+  description: "1.0000001 USDC, protocol fee 0.3 %, platform fee 1 %",
+  amount: "1.0000001" as DecimalAmount,
+  platformFee: "1.5",
+  roles: {
+    approvers: [SELLER],
+    serviceProviders: [BUYER],
+    releaseSigners: [SELLER],
+    disputeResolvers: [
+      "GBCCFS4H55BV52M5TAYHB5DZ2HIRKW6J4JRMFXLCHH2JRE6NMCOKTLAP",
+    ],
+    receiver: BUYER,
+    platform: "GDJNNT6DCIETEKWEXUNEUYTJXA4UQCB672PIPAUPURIY7Z73I3TV3SDT",
+    admin: "GBJXYNFTFSFD2GFKQ6HEHINKBUND4LAQ5J4P4AADSOC47DN7DU55OIVP",
+    observers: [],
+  },
+  milestones: [
+    {
+      description: "Buyer pays seller off-chain",
+      status: "pending",
+      approvalsTarget: 1,
+    },
+  ],
+  trustline: {
+    contractId: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    symbol: "USDC",
+  },
+}
+
+describe("a build: buildDeploy", () => {
+  it("sends numbers to the single-release path with the key, and returns the build", async () => {
+    const fetchMock = recorded({ status: 200, body: buildDeployFixture })
+
+    await expect(adapter(fetchMock).buildDeploy(DEPLOY)).resolves.toEqual(
+      buildDeployFixture
+    )
+    const sent = request(fetchMock)
+    expect(sent.url).toBe(`${BASE}/escrow/single-release/v2/deploy`)
+    expect(sent.method).toBe("POST")
+    expect(sent.apiKey).toBe(KEY)
+    expect(sent.hasTimeout).toBe(true)
+    expect(sent.body).toMatchObject({ amount: 1.0000001, platformFee: 1.5 })
+  })
+
+  it("keeps code, status and trace of a 4xx, without its detail", async () => {
+    const error = await failure(
+      adapter(recorded({ status: 422, body: trustlineMissing })).buildDeploy(
+        DEPLOY
+      )
+    )
+
+    expect(error).toMatchObject({
+      kind: "rejected",
+      operation: "buildDeploy",
+      status: 422,
+      code: "ESCROW_RECEIVER_TRUSTLINE_MISSING",
+      traceId: trustlineMissing.traceId,
+      outcomeUnknown: false,
+    })
+    expect(error.message).not.toContain(trustlineMissing.detail)
+  })
+
+  it("is rate limited by a 429, with Retry-After", async () => {
+    const error = await failure(
+      adapter(
+        recorded({
+          status: 429,
+          body: tooManyRequests,
+          headers: { "Retry-After": "7" },
+        })
+      ).buildDeploy(DEPLOY)
+    )
+
+    expect(error).toMatchObject({
+      kind: "rate_limited",
+      code: "TOO_MANY_REQUESTS",
+      retryAfterSeconds: 7,
+    })
+  })
+
+  it("times out when the service does not answer", async () => {
+    const error = await failure(
+      adapter(hanging, { timeoutMs: 20 }).buildDeploy(DEPLOY)
+    )
+
+    expect(error).toMatchObject({ kind: "timeout", status: null, code: null })
+  })
+
+  it("fails safely on an unexpected shape (G-12)", async () => {
+    const withoutContract = { ...buildDeployFixture, contractId: undefined }
+    const error = await failure(
+      adapter(recorded({ status: 200, body: withoutContract })).buildDeploy(
+        DEPLOY
+      )
+    )
+
+    expect(error.kind).toBe("unexpected")
+  })
+
+  it("refuses an amount it cannot send exactly, before any call", async () => {
+    const fetchMock = recorded({ status: 200, body: buildDeployFixture })
+
+    await expect(
+      adapter(fetchMock).buildDeploy({
+        ...DEPLOY,
+        amount: "100000000" as DecimalAmount,
+      })
+    ).rejects.toThrow(RangeError)
+    await expect(
+      adapter(fetchMock).buildDeploy({ ...DEPLOY, platformFee: "100" })
+    ).rejects.toThrow(RangeError)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe("buildFund and buildApproveAndRelease", () => {
+  it("funds with a number amount", async () => {
+    const fetchMock = recorded({ status: 200, body: buildFixture })
+
+    await expect(
+      adapter(fetchMock).buildFund({
+        contractId: CONTRACT,
+        signer: SELLER,
+        amount: "1.5000001" as DecimalAmount,
+      })
+    ).resolves.toEqual(buildFixture)
+    expect(request(fetchMock)).toMatchObject({
+      url: `${BASE}/escrow/single-release/v2/fund`,
+      body: { contractId: CONTRACT, signer: SELLER, amount: 1.5000001 },
+    })
+  })
+
+  it("G-10: approves and releases on the single-release path the SDK lacks", async () => {
+    const fetchMock = recorded({ status: 200, body: buildFixture })
+
+    await expect(
+      adapter(fetchMock).buildApproveAndRelease({
+        contractId: CONTRACT,
+        signer: SELLER,
+        milestoneIndexes: [0],
+      })
+    ).resolves.toEqual(buildFixture)
+    expect(request(fetchMock)).toMatchObject({
+      url: `${BASE}/escrow/single-release/v2/approve-and-release-milestones`,
+      method: "POST",
+      apiKey: KEY,
+      hasTimeout: true,
+      body: { contractId: CONTRACT, signer: SELLER, milestoneIndexes: [0] },
+    })
+  })
+
+  it("times out on our own calls too", async () => {
+    const error = await failure(
+      adapter(hanging, { timeoutMs: 20 }).buildApproveAndRelease({
+        contractId: CONTRACT,
+        signer: SELLER,
+        milestoneIndexes: [0],
+      })
+    )
+
+    expect(error.kind).toBe("timeout")
+  })
+})
+
+describe("a submit: sendTransaction", () => {
+  it.each([
+    [sendSubmitted, { result: "submitted" }],
+    [sendLagging, { result: "indexer_lagging" }],
+    [sendDeployed, { result: "deployed", contractId: CONTRACT }],
+  ])("TW-TX-3: reads answer %#", async (body, expected) => {
+    const fetchMock = recorded({ status: 200, body })
+
+    await expect(
+      adapter(fetchMock).sendTransaction(SIGNED_XDR)
+    ).resolves.toEqual({
+      txHash: body.txHash,
+      ledger: body.ledger,
+      ...expected,
+    })
+    expect(request(fetchMock)).toMatchObject({
+      url: `${BASE}/stellar/send-transaction`,
+      body: { signedXdr: SIGNED_XDR },
+    })
+  })
+
+  it("a 429 was not relayed: outcome known, Retry-After kept", async () => {
+    const error = await failure(
+      adapter(
+        recorded({
+          status: 429,
+          body: tooManyRequests,
+          headers: { "retry-after": "3" },
+        })
+      ).sendTransaction(SIGNED_XDR)
+    )
+
+    expect(error).toMatchObject({
+      kind: "rate_limited",
+      status: 429,
+      traceId: tooManyRequests.traceId,
+      retryAfterSeconds: 3,
+      outcomeUnknown: false,
+    })
+  })
+
+  it("a refusal before the network: outcome known", async () => {
+    const error = await failure(
+      adapter(recorded({ status: 422, body: feeBumpRejected })).sendTransaction(
+        SIGNED_XDR
+      )
+    )
+
+    expect(error).toMatchObject({
+      kind: "rejected",
+      code: "STELLAR_TX_FEE_BUMP_REJECTED",
+      outcomeUnknown: false,
+    })
+  })
+
+  it("a 4xx that may have landed: outcome unknown", async () => {
+    const error = await failure(
+      adapter(recorded({ status: 422, body: tooLate })).sendTransaction(
+        SIGNED_XDR
+      )
+    )
+
+    expect(error).toMatchObject({
+      kind: "rejected",
+      code: "STELLAR_TX_TOO_LATE",
+      traceId: tooLate.traceId,
+      outcomeUnknown: true,
+    })
+  })
+
+  it("a timeout after sending: outcome unknown", async () => {
+    const error = await failure(
+      adapter(hanging, { timeoutMs: 20 }).sendTransaction(SIGNED_XDR)
+    )
+
+    expect(error).toMatchObject({ kind: "timeout", outcomeUnknown: true })
+  })
+
+  it("an unexpected success shape: outcome unknown", async () => {
+    const error = await failure(
+      adapter(
+        recorded({ status: 200, body: { txHash: "nope" } })
+      ).sendTransaction(SIGNED_XDR)
+    )
+
+    expect(error).toMatchObject({ kind: "unexpected", outcomeUnknown: true })
+  })
+
+  it("a network failure: unavailable, outcome unknown", async () => {
+    const error = await failure(
+      adapter(
+        vi.fn<typeof fetch>().mockRejectedValue(new TypeError("fetch failed"))
+      ).sendTransaction(SIGNED_XDR)
+    )
+
+    expect(error).toMatchObject({
+      kind: "unavailable",
+      status: null,
+      outcomeUnknown: true,
+    })
+  })
+
+  it("without an API key: nothing is sent", async () => {
+    const fetchMock = recorded({ status: 200, body: sendSubmitted })
+    const error = await failure(
+      adapter(fetchMock, { apiKey: undefined }).sendTransaction(SIGNED_XDR)
+    )
+
+    expect(error).toMatchObject({
+      kind: "unavailable",
+      code: "TRUSTLESS_WORK_NOT_CONFIGURED",
+      outcomeUnknown: false,
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe("a read: readEscrow", () => {
+  it("reads the recorded detail", async () => {
+    const detail = await adapter(
+      recorded({ status: 200, body: detailFixture })
+    ).readEscrow(CONTRACT)
+
+    expect(detail.escrow).toMatchObject({
+      contractId: CONTRACT,
+      type: "single-release",
+      contractVersion: "v2",
+      amount: "1",
+      lastLedgerSeq: 6407085,
+      snapshot: { engagementId: "e2e-identity-1798059039897" },
+    })
+    expect(detail.deposits[0]).toMatchObject({
+      amount: "1",
+      ledgerSeq: 6407082,
+    })
+    expect(detail).toMatchObject({ depositsHasMore: false, depositsTotal: 1 })
+  })
+
+  it.each([
+    [404, notFound, "ESCROW_NOT_FOUND"],
+    [400, badRequest, "BAD_REQUEST"],
+    [401, authMissing, "AUTH_CREDENTIAL_MISSING"],
+  ])("rejects a recorded %d by code", async (status, body, code) => {
+    const error = await failure(
+      adapter(recorded({ status, body })).readEscrow(CONTRACT)
+    )
+
+    expect(error).toMatchObject({
+      kind: "rejected",
+      status,
+      code,
+      traceId: body.traceId,
+      outcomeUnknown: false,
+    })
+  })
+
+  it("is rate limited by a 429 without a body or Retry-After", async () => {
+    const error = await failure(
+      adapter(recorded({ status: 429 })).readEscrow(CONTRACT)
+    )
+
+    expect(error).toMatchObject({
+      kind: "rate_limited",
+      code: null,
+      retryAfterSeconds: null,
+    })
+  })
+
+  it("times out", async () => {
+    const error = await failure(
+      adapter(hanging, { timeoutMs: 20 }).readEscrow(CONTRACT)
+    )
+
+    expect(error.kind).toBe("timeout")
+  })
+
+  it.each([
+    ["a missing field", { ...detailFixture, depositsTotal: undefined }],
+    [
+      "a number amount",
+      { ...detailFixture, escrow: { ...detailFixture.escrow, amount: 1 } },
+    ],
+    ["an HTML page", "<html>Bad gateway</html>"],
+  ])("fails safely on %s", async (_name, body) => {
+    const error = await failure(
+      adapter(recorded({ status: 200, body })).readEscrow(CONTRACT)
+    )
+
+    expect(error.kind).toBe("unexpected")
+  })
+
+  it("a 4xx without Problem Details is unexpected", async () => {
+    const error = await failure(
+      adapter(recorded({ status: 404, body: "Not Found" })).readEscrow(CONTRACT)
+    )
+
+    expect(error).toMatchObject({ kind: "unexpected", status: 404, code: null })
+  })
+})
+
+describe("the reads the SDK lacks", () => {
+  it("reads a deposits page with the cursor", async () => {
+    const fetchMock = recorded({ status: 200, body: depositsFixture })
+
+    await expect(
+      adapter(fetchMock).readEscrowDeposits(CONTRACT, "next/page")
+    ).resolves.toMatchObject({
+      hasMore: false,
+      nextCursor: null,
+      data: [{ amount: "1" }],
+    })
+    expect(request(fetchMock).url).toBe(
+      `${BASE}/escrows/${CONTRACT}/deposits?limit=200&cursor=next%2Fpage`
+    )
+  })
+
+  it("TW-API-6: reads on-chain numbers as 7-decimal amounts", async () => {
+    const fetchMock = recorded({ status: 200, body: onChainFixture })
+    const escrow = await adapter(fetchMock).readOnChainEscrow(CONTRACT)
+
+    expect(request(fetchMock).url).toBe(
+      `${BASE}/escrow/single-release/v2/${CONTRACT}`
+    )
+    expect(escrow).toMatchObject({
+      amount: "1.0000000",
+      platformFee: 1,
+      trustline: {
+        address: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      },
+      milestones: [{ approvals: { target: 1 } }],
+      dispute: { isDisputed: false },
+      released: false,
+    })
+  })
+
+  it("an on-chain read of a non-escrow is unavailable, not proof (503)", async () => {
+    const error = await failure(
+      adapter(recorded({ status: 503, body: unknownMethod })).readOnChainEscrow(
+        CONTRACT
+      )
+    )
+
+    expect(error).toMatchObject({
+      kind: "unavailable",
+      status: 503,
+      code: "STELLAR_UNKNOWN_CONTRACT_METHOD",
+      traceId: unknownMethod.traceId,
+    })
+  })
+
+  it("refuses an on-chain amount at or above 10^8", async () => {
+    const error = await failure(
+      adapter(
+        recorded({
+          status: 200,
+          body: { ...onChainFixture, amount: 100_000_000 },
+        })
+      ).readOnChainEscrow(CONTRACT)
+    )
+
+    expect(error.kind).toBe("unexpected")
+  })
+
+  it("reads the on-chain balance of the escrow", async () => {
+    const fetchMock = recorded({ status: 200, body: balancesFixture })
+
+    await expect(adapter(fetchMock).readOnChainBalance(CONTRACT)).resolves.toBe(
+      "1.0000000"
+    )
+    expect(request(fetchMock).url).toBe(
+      `${BASE}/escrow/single-release/v2/escrow-balances?addresses=${CONTRACT}`
+    )
+  })
+
+  it("an answer without this escrow's balance is unexpected", async () => {
+    const error = await failure(
+      adapter(recorded({ status: 200, body: [] })).readOnChainBalance(CONTRACT)
+    )
+
+    expect(error.kind).toBe("unexpected")
+  })
+})
+
+describe("the API key (FR-006)", () => {
+  it("is never sent on to another host by a redirect", async () => {
+    const fetchMock = recorded({ status: 200, body: buildFixture })
+    const call = adapter(fetchMock)
+
+    await call.buildFund({
+      contractId: CONTRACT,
+      signer: SELLER,
+      amount: "1" as DecimalAmount,
+    })
+    await call.buildApproveAndRelease({
+      contractId: CONTRACT,
+      signer: SELLER,
+      milestoneIndexes: [0],
+    })
+
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init?.redirect).toBe("error")
+    }
+  })
+})
+
+describe("server-only (FR-006)", () => {
+  it("cannot be loaded where server-only code is rejected", async () => {
+    vi.resetModules()
+    // Its own import must refuse, not only the one of the env module it reads.
+    vi.doMock("@/lib/env/server", () => ({ serverEnv: {} }))
+    vi.doMock("server-only", () => {
+      throw new Error("client bundle")
+    })
+
+    try {
+      await expect(import("./client")).rejects.toThrow()
+    } finally {
+      vi.doUnmock("server-only")
+      vi.doUnmock("@/lib/env/server")
+    }
+  })
+})

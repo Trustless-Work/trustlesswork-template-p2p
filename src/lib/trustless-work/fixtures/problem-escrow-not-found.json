@@ -1,0 +1,12 @@
+{
+  "type": "https://docs.trustlesswork.com/trustless-work/v2-en/api-rest/errors/escrow-not-found",
+  "title": "Not Found",
+  "status": 404,
+  "code": "ESCROW_NOT_FOUND",
+  "detail": "Escrow not found",
+  "instance": "/escrows/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  "traceId": "efd27925-3d34-4552-a499-4e0aebfec5ef",
+  "extensions": {
+    "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+  }
+}

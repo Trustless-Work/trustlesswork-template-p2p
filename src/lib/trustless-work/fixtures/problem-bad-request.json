@@ -1,0 +1,14 @@
+{
+  "type": "https://docs.trustlesswork.com/trustless-work/v2-en/api-rest/errors/bad-request",
+  "title": "Bad Request",
+  "status": 400,
+  "code": "BAD_REQUEST",
+  "detail": "contractId must be a valid Soroban contract address (C... 56 chars)",
+  "instance": "/escrows/not-a-contract",
+  "traceId": "6cc7918c-4d6f-4fac-a13b-56e3e4a0e465",
+  "extensions": {
+    "errors": [
+      "contractId must be a valid Soroban contract address (C... 56 chars)"
+    ]
+  }
+}
