@@ -152,7 +152,7 @@ Rule: **one single primary button per view.**
 
 ### 5.7 Chips
 
-- Small, in mono or sans, thin border and no loud fill. They serve for categories, not actions.
+- Small, in mono or sans, pill shape, thin border and no loud fill. They serve for categories, not actions.
 - **Order status chips** (`OD-T09`) are neutral: 1 px `border`, `foreground` text with the state name, and a small dot. Only the dot changes, always with an existing token. The text carries the meaning, never the color alone.
 
 | State | Label | Dot |
@@ -163,6 +163,14 @@ Rule: **one single primary button per view.**
 | `IN_DISPUTE` | In dispute | `destructive`, filled |
 | `COMPLETED` | Completed | `foreground`, filled |
 | `CANCELLED` | Cancelled | `muted-foreground`, filled |
+
+- **Offer status chips** follow the same rule:
+
+| Situation | Label | Dot |
+| --- | --- | --- |
+| `ACTIVE` | Active | `primary`, filled |
+| `SOLD_OUT` | Sold out | `muted-foreground`, outlined |
+| `WITHDRAWN` | Withdrawn | `muted-foreground`, filled |
 
 ### 5.8 Menu
 
@@ -306,6 +314,9 @@ These piece types apply to graphic and marketing pieces. Product screens inside 
 | Form parts (`Form`, `FormField`, `FormItem`, `FormLabel`, `FormControl`, `FormDescription`, `FormMessage`) on top of `Field` | `src/components/ui/form.tsx` |
 | `Card`: `card` surface, 1 px border, `rounded-card`, `shadow-card dark:shadow-none`, mono label + headline header | `src/components/ui/card.tsx` |
 | `ChoiceGroup` and `ChoiceOption` with radio: `list` and `segment` (§5.3) | `src/components/ui/choice-option.tsx` |
+| Checkbox: `control` border, `foreground` fill when checked | `src/components/ui/checkbox.tsx` |
+| Chip with an optional dot (§5.7); offer status chip | `src/components/ui/chip.tsx`, `src/features/offers/ui/offer-situation-chip.tsx` |
+| Table: 1 px dividers, headers in mono (§6.3) | `src/components/ui/table.tsx` |
 | Menu (§5.8) | `src/components/ui/dropdown-menu.tsx` |
 | Notice (§5.9) | `src/components/ui/notice.tsx` |
 | `NoData`, `Skeleton` | `src/components/shared/no-data.tsx`, `src/components/ui/skeleton.tsx` |
@@ -317,5 +328,4 @@ Whoever first needs one adds it **as specified in this guide** (components in `s
 
 | Item | Guide says |
 | --- | --- |
-| Checkbox | `control` border, `foreground` fill when checked |
 | Order status chip | §5.7 (`OD-T09`), created in F-03 |

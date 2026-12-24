@@ -103,10 +103,11 @@ screen is described in [App flow](docs/product/app-flow.md).
 | Sign-in with Google, GitHub or an email code, and a Stellar wallet for each person | ✅ Works with your own Cavos App ID |
 | Preparing the wallet on the test network: XLM, USDC, passkey | ✅ Works |
 | Profile: name, wallet, and encrypted accounts where sellers are paid | ✅ Works |
-| App sections: market, offers, orders, dashboard, disputes | ✅ Navigation only: each one says that it is not built yet |
-| Database: tables, history that cannot be edited, audit log, encryption of personal data | ✅ Ready. Sign-in and the profile already use it |
+| Offers: publish, find with filters, and withdraw | ✅ Works. Accepting one arrives with orders |
+| App sections: orders, dashboard, disputes | ✅ Navigation only: each one says that it is not built yet |
+| Database: tables, history that cannot be edited, audit log, encryption of personal data | ✅ Ready. Sign-in, the profile and offers already use it |
 | Business rules and technical plan | ✅ Written in [`docs/`](docs/README.md) |
-| Offers, orders, escrow, disputes, dashboard | 🚧 Not built yet |
+| Orders, escrow, disputes, dashboard | 🚧 Not built yet |
 
 No screen uses the file storage yet. The build order is in the [feature map](docs/product/feature-map.md), and progress is in
 the [issues](https://github.com/Trustless-Work/trustlesswork-template-p2p/issues).

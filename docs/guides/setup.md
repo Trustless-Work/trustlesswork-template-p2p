@@ -93,7 +93,7 @@ missing or invalid, and names it.
 | `TRUSTLESS_WORK_API_URL` | no | `https://beta.api.trustlesswork.com` | F-04 |
 | `TRUSTLESS_WORK_API_KEY` | **yes** | From the Backoffice, `<id>.<secret>` | F-04 |
 | `ESCROW_ASSET_CODE`, `ESCROW_ASSET_ISSUER` | no | Testnet USDC (issuer in `platforms/trustless-work.md`, TW-ENV-5) | now |
-| `PLATFORM_FEE_PERCENT` | no | Your fee, e.g. `1` | F-03 |
+| `PLATFORM_FEE_PERCENT` | no | Your fee, from `0` to `99` with up to 2 decimals, e.g. `1`. Required | now |
 | `PLATFORM_WALLET_SECRET_KEY` | **yes** | Platform wallet | F-04 |
 | `SETTLEMENT_RESOLVER_SECRET_KEY` | **yes** | Returns funds on cancellations | F-04 |
 | `ESCROW_ADMIN_ADDRESS` | no | Admin public address | F-04 |

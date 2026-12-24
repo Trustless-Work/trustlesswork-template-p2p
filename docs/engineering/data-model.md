@@ -90,9 +90,13 @@ Route handlers get all this from `withRequest` (`src/lib/api/with-request.ts`).
 - `ActorRole` is uppercase here and `Actor` lowercase in `src/domain/`: `actorRoleOf()` translates (`RD-08`).
 - Nothing is deleted: relations use `onDelete: Restrict`. Users archive payment accounts and
   withdraw offers.
-- An account of an active offer cannot be archived: one `UPDATE` checks both things. Publishing an offer must lock its
-  accounts first, in the same transaction (`SELECT … FOR UPDATE` where `archivedAt` is null). Without it, an archive at
-  the same moment would not see the new offer (F-02).
+- An account of an active offer cannot be archived. Publishing an offer and archiving an account **both** lock the account
+  first (`lockPaymentAccounts`, `SELECT … FOR UPDATE` where `archivedAt` is null) and check in a **later** statement. One lock
+  is not enough: a statement that waits for a lock still uses its old snapshot of the other tables, so an archive in one
+  statement would not see the offer published meanwhile.
+- `reserveLiquidity` (`src/server/offers.ts`) is the only place that lowers `availableAmount`. F-03 calls it in the
+  transaction that creates the order.
+- "Sold out" is not stored: an offer is sold out when `availableAmount` is below `minAmount` (`situationOf`).
 - In `AuditLog`, `actorRole` is null when a user acts outside an order: there is no buyer or seller yet.
 - One database per Stellar network.
 

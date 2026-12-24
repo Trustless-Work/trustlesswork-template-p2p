@@ -59,12 +59,12 @@ that builds it updates that text (`content.ts` and `views/landing-view.tsx`).
 
 - **Buy tab** lists sell offers; **Sell tab** lists buy offers. The tab names say what *the
   user* wants to do.
-- Filters: fiat currency, payment method, amount.
+- Filters: fiat currency, payment method, amount in USDC. They stay in the address of the page. Newest first.
 - Each offer shows price, limits, available amount, payment methods and payment window.
 - Accepting asks for the amount and shows the frozen conditions, both fees and the estimated
   net before confirming (BR-07, `OD-B12`). When a seller accepts a buy offer, they choose
   where to be paid.
-- Publishing a sell offer needs at least one payment account.
+- Publishing a sell offer needs at least one payment account, one per payment method. Publishing moves no funds.
 
 ## 5. Order room (`/orders/[id]`)
 
