@@ -21,6 +21,7 @@ import {
   Prisma,
 } from "@/generated/prisma/client"
 import type { EscrowAction, EscrowTxStatus } from "@/generated/prisma/enums"
+import { toDecimalAmount } from "@/helpers/decimal.helper"
 import { ApiError } from "@/lib/api/api-error"
 import type { AuthSession } from "@/lib/auth/session"
 import { db } from "@/lib/db"
@@ -235,6 +236,7 @@ async function payoutRowsOf(
       protocolFeePercent: order.protocolFeePercent.toFixed(),
       platformFeePercent: order.platformFeePercent.toFixed(),
     },
+    orderAmount: toDecimalAmount(order.assetAmount),
   })
   if ("mismatch" in result) {
     await reportMoneyMismatch(
@@ -341,7 +343,10 @@ const STEP_ACTIONS = Object.keys(STEP_MOVE_OF) as EscrowAction[]
  * tests: `MARK_PAID` in #69 (T010), `APPROVE_AND_RELEASE` in #70 (T017, `releaseMoney` is its
  * proof). Until then an own one changes nothing and waits.
  */
-const OWN_STEP_EFFECTS: readonly EscrowAction[] = ["DISPUTE"]
+const OWN_STEP_EFFECTS: readonly EscrowAction[] = [
+  "DISPUTE",
+  "APPROVE_AND_RELEASE",
+]
 
 interface ConfirmStepOptions extends ConfirmOptions {
   /** The caller applies the step effects itself, in ledger order (`reconcileOrder`, FR-036). */

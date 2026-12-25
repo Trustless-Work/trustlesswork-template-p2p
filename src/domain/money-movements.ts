@@ -55,6 +55,8 @@ export interface PayoutContext {
   /** The platform wallet of today's settings; null without them. */
   readonly platformAddress: string | null
   readonly fees: FeePercents
+  /** The order's amount: exactly what a release pays out, gross (TW-LC-5, FR-015). */
+  readonly orderAmount: DecimalAmount
 }
 
 export type PayoutResult =
@@ -125,7 +127,8 @@ const isZero = (amount: DecimalAmount) =>
 /**
  * The money rows of a confirmed payout, from its Horizon effects (research §3, FR-015, FR-017).
  * The gross is what left the escrow in the order's asset; both fees must be what
- * `calculateSettlement` gives for it, to the stroop (then the parties got its net). Buyer → `PAYOUT_TO_BUYER`; seller →
+ * `calculateSettlement` gives for it, to the stroop (then the parties got its net), and a release's
+ * gross is the order's amount. Buyer → `PAYOUT_TO_BUYER`; seller →
  * `EXCESS_TO_SELLER` on a withdraw or next to a buyer payout, else `RETURN_TO_SELLER`; platform
  * wallet → `PLATFORM_FEE`; the one other recipient of exactly the protocol fee → `PROTOCOL_FEE`.
  * Anything else is a mismatch, and then no row is right.
@@ -179,6 +182,13 @@ export function movementsOf(
   }
   if (!isZero(expected.protocolFee) && !kinds.has("PROTOCOL_FEE")) {
     return { mismatch: "PROTOCOL_FEE" }
+  }
+  // A release pays the configured amount; any excess stays for `withdraw-remaining-funds`.
+  if (
+    context.action === "APPROVE_AND_RELEASE" &&
+    compareAmounts(gross, context.orderAmount) !== 0
+  ) {
+    return { mismatch: "GROSS" }
   }
   // The gross is the sum of the credits: with both fees exact, the parties got the net.
   return { movements }
