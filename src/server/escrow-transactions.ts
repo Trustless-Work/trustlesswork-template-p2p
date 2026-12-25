@@ -43,10 +43,12 @@ import { raiseIntegrityAlert } from "./integrity"
 import { expectedEscrowConfig } from "./escrow-config"
 import { moveOrder, onHoldError, transitionError } from "./order-transitions"
 
-/** The order action that each on-chain action of F-04 serves. */
+/** The order action that each on-chain action a party submits serves (F-04, F-05). */
 const ORDER_ACTION_OF: Partial<Record<EscrowAction, OrderAction>> = {
   DEPLOY: "DEPOSIT_VERIFIED",
   FUND: "DEPOSIT_VERIFIED",
+  MARK_PAID: "PAYMENT_NOTICE",
+  APPROVE_AND_RELEASE: "SELLER_CONFIRMATION",
 }
 const OPEN: EscrowTxStatus[] = ["BUILT", "SUBMITTED"]
 /** Trustless Work answered 429: nothing was relayed, the same signed XDR may go again. */
@@ -676,29 +678,66 @@ export async function submitEscrowTransaction(
     )
   }
 
+  return claimAndSend(
+    { orderId, txId, signedXdr, now },
+    (transaction) => assertCanSubmit(transaction, session, now),
+    { requestId },
+    log
+  )
+}
+
+interface SignedSend {
+  readonly orderId: string
+  readonly txId: string
+  /** Already checked against the build: hash, source, signature and expiry. */
+  readonly signedXdr: string
+  /** The time of sending: what counts against a deadline (FR-031). */
+  readonly now: Date
+}
+
+/**
+ * The write-ahead claim and the send (FR-032), the one way a signed transaction leaves: under the
+ * lock of the order, `assertAllowed` checks it again and the row turns SUBMITTED before anything
+ * is sent; then Trustless Work relays it. Only the network ends it. Used by the parties' submit
+ * and, in #71, by the platform signer.
+ */
+async function claimAndSend(
+  { orderId, txId, signedXdr, now }: SignedSend,
+  assertAllowed: (transaction: EscrowTransaction & { order: Order }) => void,
+  { requestId }: ConfirmOptions,
+  log: Logger
+): Promise<SubmitResult> {
   // Under the lock of the order: a cancellation (F-06) cannot slip between the checks and the
   // claim. Committed before sending; no network call inside.
-  let wait: { seconds: number; transaction: EscrowTransaction } | null
+  let claimed: {
+    wait: { seconds: number; transaction: EscrowTransaction } | null
+    txHash: string
+  }
   try {
-    wait = await db.$transaction(async (tx) => {
+    claimed = await db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM "Order" WHERE "id" = ${orderId}::uuid FOR UPDATE`
       const transaction = await tx.escrowTransaction.findFirst({
         where: { id: txId, orderId },
         include: { order: true },
       })
       if (!transaction) throw notFound()
-      assertCanSubmit(transaction, session, now)
+      assertAllowed(transaction)
 
       if (transaction.status === "SUBMITTED") {
         const elapsed =
           now.getTime() - (transaction.submittedAt?.getTime() ?? 0)
         const remaining = Math.ceil(RESEND_AFTER_SECONDS - elapsed / 1000)
-        if (remaining > 0) return { seconds: remaining, transaction }
+        if (remaining > 0) {
+          return {
+            wait: { seconds: remaining, transaction },
+            txHash: transaction.txHash,
+          }
+        }
       }
       if (!(await claim(tx, transaction, now))) {
         throw conflict("ALREADY_SUBMITTED", "This transaction was already sent")
       }
-      return null
+      return { wait: null, txHash: transaction.txHash }
     })
   } catch (error) {
     // The partial index allows one SUBMITTED per order.
@@ -710,6 +749,7 @@ export async function submitEscrowTransaction(
     }
     throw error
   }
+  const { wait, txHash } = claimed
   if (wait) {
     return {
       outcome: "rate_limited",
@@ -717,7 +757,7 @@ export async function submitEscrowTransaction(
       retryAfterSeconds: wait.seconds,
     }
   }
-  log.info("escrow_tx.submitted", { txHash: found.txHash })
+  log.info("escrow_tx.submitted", { txHash })
 
   try {
     const sent = await trustlessWork().sendTransaction(signedXdr)
@@ -725,7 +765,7 @@ export async function submitEscrowTransaction(
       where: { id: txId, status: "SUBMITTED" },
       data: { ledgerSeq: sent.ledger },
     })
-    log.info("escrow_tx.relayed", { txHash: found.txHash, result: sent.result })
+    log.info("escrow_tx.relayed", { txHash, result: sent.result })
   } catch (error) {
     return afterFailedSend(txId, error, { requestId }, log)
   }

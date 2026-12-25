@@ -640,6 +640,84 @@ describe("submitting", () => {
   })
 })
 
+describe("submitting the F-05 steps (T004): the same claim, checked by the order's rule", () => {
+  const minutes = (n: number) => new Date(Date.now() + n * 60_000)
+
+  async function stepBuilt(
+    action: "MARK_PAID" | "APPROVE_AND_RELEASE",
+    by: Person
+  ) {
+    const { transaction } = await storeBuilt(
+      order.id,
+      {
+        action,
+        unsignedXdr: unsigned(by.keypair),
+        signer: {
+          role: by === buyer ? "buyer" : "seller",
+          userId: by.userId,
+          address: by.keypair.publicKey(),
+        },
+      },
+      { requestId: "test", assertAllowed: () => {} }
+    )
+    return {
+      transaction,
+      xdr: signed(transaction.unsignedXdr ?? "", by.keypair),
+    }
+  }
+
+  it("relays the buyer's notice in custody before the payment deadline", async () => {
+    await db.order.update({
+      where: { id: order.id },
+      data: { state: "IN_CUSTODY", paymentDeadlineAt: minutes(30) },
+    })
+    const { transaction, xdr } = await stepBuilt("MARK_PAID", buyer)
+
+    await answer(await submit(transaction.id, xdr, buyer), 202)
+
+    expect(sendTransaction).toHaveBeenCalledExactlyOnceWith(xdr)
+    expect(await rowOf(transaction.id)).toMatchObject({ status: "SUBMITTED" })
+  })
+
+  it("refuses a notice sent after the payment deadline, before it reaches the network (FR-031)", async () => {
+    await db.order.update({
+      where: { id: order.id },
+      data: { state: "IN_CUSTODY", paymentDeadlineAt: minutes(30) },
+    })
+    const { transaction, xdr } = await stepBuilt("MARK_PAID", buyer)
+    await db.order.update({
+      where: { id: order.id },
+      data: { paymentDeadlineAt: minutes(-1) },
+    })
+
+    expect(
+      await answer(await submit(transaction.id, xdr, buyer), 409)
+    ).toMatchObject({ code: "DEADLINE_PASSED" })
+    expect(sendTransaction).not.toHaveBeenCalled()
+    expect((await rowOf(transaction.id)).status).toBe("BUILT")
+  })
+
+  it("refuses a release before the notice, and relays it after the notice in time", async () => {
+    await db.order.update({
+      where: { id: order.id },
+      data: { state: "IN_CUSTODY", paymentDeadlineAt: minutes(30) },
+    })
+    const { transaction, xdr } = await stepBuilt("APPROVE_AND_RELEASE", seller)
+
+    expect(await answer(await submit(transaction.id, xdr), 409)).toMatchObject({
+      code: "TRANSITION_NOT_ALLOWED",
+    })
+    expect(sendTransaction).not.toHaveBeenCalled()
+
+    await db.order.update({
+      where: { id: order.id },
+      data: { state: "PAYMENT_MARKED", confirmationDeadlineAt: minutes(60) },
+    })
+    await answer(await submit(transaction.id, xdr), 202)
+    expect(sendTransaction).toHaveBeenCalledExactlyOnceWith(xdr)
+  })
+})
+
 describe("confirming", () => {
   async function submitted() {
     const { transaction } = await build()
