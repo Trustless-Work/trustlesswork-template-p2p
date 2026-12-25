@@ -84,6 +84,19 @@ describe("http", () => {
     })
   })
 
+  it("keeps the seconds to wait of a 429", async () => {
+    reply(429, {
+      code: "CHAT_RATE_LIMITED",
+      message: "Wait",
+      retryAfterSeconds: 12,
+    })
+
+    expect(await rejection(http.post("/api/x", {}))).toMatchObject({
+      kind: "rate_limited",
+      retryAfterSeconds: 12,
+    })
+  })
+
   it("reports a success response that is not JSON", async () => {
     fetchMock.mockResolvedValueOnce(new Response("<html>"))
 

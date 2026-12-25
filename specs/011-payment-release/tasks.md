@@ -28,10 +28,10 @@ Files: `src/lib/trustless-work/client.ts`, `schemas.ts`, `fixtures/`, `src/domai
 No dependency. Files: `src/domain/payment-details.ts`, `src/server/payment-details.ts`,
 `src/app/api/orders/[id]/payment-details/route.ts`, `docs/engineering/data-model.md` §3.
 
-- [ ] T005 [P] `DETAILS_STATES` (OD-B21) and `paymentReference(id)`: the last 8 hex characters, `XXXX-XXXX`; unit tests: two ids with the same timestamp part (created in the same second) get different references; the result has no character of the timestamp part (FR-001, FR-005)
-- [ ] T006 `getPaymentDetails(orderId, session)`: buyer only in `DETAILS_STATES`, seller always, others `404`; decrypt; first reveal audited once under the order lock (two parallel calls → one row); no detail in logs or audit metadata; db tests per actor × state (FR-001–FR-004, #68 Done when 1, 2)
-- [ ] T007 Route `GET …/payment-details` with `no-store`; route tests per actor; a test that `GET /api/offers*`, `GET /api/orders/[id]` and the escrow and deposit routes never contain the decrypted value (SC-005, #68 Done when 1)
-- [ ] T008 Gate (#68 Done when 3)
+- [x] T005 [P] `DETAILS_STATES` (OD-B21) and `paymentReference(id)`: the last 8 hex characters, `XXXX-XXXX`; unit tests: two ids with the same timestamp part (created in the same second) get different references; the result has no character of the timestamp part (FR-001, FR-005)
+- [x] T006 `getPaymentDetails(orderId, session)`: buyer only in `DETAILS_STATES`, seller in every state but `CREATED` (nobody before the deposit, FR-002), others `404`; decrypt; first reveal audited once under the order lock (two parallel calls → one row); no detail in logs or audit metadata; db tests per actor × state (FR-001–FR-004, #68 Done when 1, 2)
+- [x] T007 Route `GET …/payment-details` with `no-store`; route tests per actor; a test that `GET /api/offers*`, `GET /api/orders/[id]` and the escrow and deposit routes never contain the decrypted value (SC-005, #68 Done when 1)
+- [x] T008 Gate (#68 Done when 3)
 
 ## #69 Implement mark as paid
 
@@ -77,11 +77,11 @@ Depends on #70 and on F-13 #58 (the scheduler) for T024. Files: `src/lib/trustle
 No dependency (can start at once). Files: `src/domain/chat.ts`, `src/server/chat.ts`,
 `src/app/api/orders/[id]/messages/route.ts`, `src/features/chat/**`, `src/lib/redact.ts` (chat body key).
 
-- [ ] T028 [P] `src/domain/chat.ts`: `CHAT_MAX_LENGTH`, `CHAT_RATE`, `canReadChat(role, state)`, `canWriteChat(role, state)`; tests per role × state (FR-021, FR-024)
-- [ ] T029 `listMessages` (latest page, `before`, `after`, keyset on `(createdAt, id)`, `hasOlder`) / `postMessage`: `toPlainText` + `findTextProblem`; rate count under the order lock (11th in 60 s → `429` with `retryAfterSeconds`; 20 parallel → at most 10 stored); body never logged; db tests (FR-022, FR-023, FR-027, #72 Done when 1)
-- [ ] T030 Route `GET|POST …/messages`; route tests: stranger 404, arbiter reads only in `IN_DISPUTE`, arbiter writing 403, closed order 409; **60 messages: the latest page has 50 and `hasOlder`, `before` returns the first 10 (also for the arbiter in a dispute)**; `before` with `after` → 400 (FR-021, FR-024, FR-025)
-- [ ] T031 [P] `ChatPanel`: text nodes only, no linkify, polling 5 s paused when hidden, `aria-live` announcement of the other party's new messages; tests: `<script>` shown as text, a URL is not a link, announcement fires (FR-022, FR-025, FR-026, #72 Done when 2, 3)
-- [ ] T032 Gate (#72 Done when 4)
+- [x] T028 [P] `src/domain/chat.ts`: `CHAT_MAX_LENGTH`, `CHAT_RATE`, `canReadChat(role, state)`, `canWriteChat(role, state)`; tests per role × state (FR-021, FR-024)
+- [x] T029 `listMessages` (latest page, `before`, `after`, keyset on `(createdAt, id)`, `hasOlder`) / `postMessage`: `toPlainText` + `findTextProblem`; rate count under the order lock (11th in 60 s → `429` with `retryAfterSeconds`; 20 parallel → at most 10 stored); body never logged; db tests (FR-022, FR-023, FR-027, #72 Done when 1)
+- [x] T030 Route `GET|POST …/messages`; route tests: stranger 404, arbiter reads only in `IN_DISPUTE`, arbiter writing 403, closed order 409; **60 messages: the latest page has 50 and `hasOlder`, `before` returns the first 10 (also for the arbiter in a dispute)**; `before` with `after` → 400 (FR-021, FR-024, FR-025)
+- [x] T031 [P] `ChatPanel`: text nodes only, no linkify, polling 5 s paused when hidden, `aria-live` announcement of the other party's new messages; tests: `<script>` shown as text, a URL is not a link, announcement fires (FR-022, FR-025, FR-026, #72 Done when 2, 3)
+- [x] T032 Gate (#72 Done when 4)
 
 ## #73 Build payment and release screens
 
