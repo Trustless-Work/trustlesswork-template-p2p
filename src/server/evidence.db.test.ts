@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { GET as download } from "@/app/api/orders/[id]/evidence/[evidenceId]/route"
 import { GET, POST } from "@/app/api/orders/[id]/evidence/route"
 import type { EvidenceContext } from "@/domain/evidence"
+import { encrypt } from "@/lib/encryption"
 import { ORDER_STATES } from "@/domain/order"
 import type { Order } from "@/generated/prisma/client"
 import { createSession } from "@/lib/auth/testing/sign-in"
@@ -503,6 +504,121 @@ describe("submitting evidence (FR-010, FR-011)", () => {
     expect(control.keys).toEqual([])
   })
 
+  describe("text limit (OD-B18)", () => {
+    const text = (
+      order: Order,
+      kind: "BANK_REFERENCE" | "NOTE",
+      by: string,
+      context: EvidenceContext = "DISPUTE"
+    ) =>
+      db.dispute
+        .findUniqueOrThrow({ where: { orderId: order.id } })
+        .then((dispute) =>
+          createEvidence(order, {
+            submittedById: by,
+            context,
+            disputeId: context === "DISPUTE" ? dispute.id : null,
+            kind,
+            storageKey: null,
+            fileName: null,
+            mimeType: null,
+            sizeBytes: null,
+            sha256: null,
+            textCiphertext: encrypt("planted", {
+              table: "Evidence",
+              field: "textCiphertext",
+              ownerId: by,
+            }),
+          })
+        )
+
+    it("counts per person, order and kind, across contexts; the other kind, files and the other party stay free", async () => {
+      const { order, buyer, seller } = await orderIn("IN_DISPUTE")
+      for (let i = 0; i < 5; i++) {
+        await text(
+          order,
+          "BANK_REFERENCE",
+          buyer.userId,
+          i < 3 ? "PAYMENT_RECEIPT" : "DISPUTE"
+        )
+      }
+
+      const sixth = await submit(buyer, order, "DISPUTE", {
+        kind: "BANK_REFERENCE",
+        text: "TRX-6",
+      })
+      expect(await codeOf(sixth)).toEqual([409, "TEXT_LIMIT_REACHED"])
+      expect(
+        await db.evidence.count({
+          where: { orderId: order.id, kind: "BANK_REFERENCE" },
+        })
+      ).toBe(5)
+
+      expect(
+        (await submit(buyer, order, "DISPUTE", { kind: "NOTE", text: "n" }))
+          .status
+      ).toBe(201)
+      expect((await submit(buyer, order, "DISPUTE")).status).toBe(201)
+      expect(
+        (
+          await submit(seller, order, "DISPUTE", {
+            kind: "BANK_REFERENCE",
+            text: "TRX-1",
+          })
+        ).status
+      ).toBe(201)
+
+      const listed = (await (await list(buyer, order)).json()) as EvidenceList
+      expect(listed.canAdd).toEqual([
+        {
+          context: "DISPUTE",
+          kinds: ["FILE", "BANK_REFERENCE", "NOTE"],
+          filesLeft: 4,
+          textsLeft: { BANK_REFERENCE: 0, NOTE: 4 },
+        },
+      ])
+    })
+
+    it("rows above the limit, stored before it, are kept and nothing more is taken", async () => {
+      const { order, buyer } = await orderIn("IN_DISPUTE")
+      for (let i = 0; i < 7; i++) await text(order, "NOTE", buyer.userId)
+
+      const refused = await submit(buyer, order, "DISPUTE", {
+        kind: "NOTE",
+        text: "eighth",
+      })
+
+      expect(await codeOf(refused)).toEqual([409, "TEXT_LIMIT_REACHED"])
+      expect(
+        await db.evidence.count({ where: { orderId: order.id, kind: "NOTE" } })
+      ).toBe(7)
+      const listed = (await (await list(buyer, order)).json()) as EvidenceList
+      expect(listed.canAdd[0]?.textsLeft).toEqual({
+        BANK_REFERENCE: 5,
+        NOTE: 0,
+      })
+    })
+
+    it("ten notes at the same time leave five: the count is under the order lock", async () => {
+      const { order, buyer } = await orderIn("IN_DISPUTE")
+
+      const responses = await Promise.all(
+        Array.from({ length: 10 }, (_, i) =>
+          submit(buyer, order, "DISPUTE", { kind: "NOTE", text: `note ${i}` })
+        )
+      )
+
+      const answers = await Promise.all(responses.map(codeOf))
+      expect(answers.filter(([status]) => status === 201)).toHaveLength(5)
+      expect(
+        answers.filter(([, code]) => code === "TEXT_LIMIT_REACHED")
+      ).toHaveLength(5)
+      expect(
+        await db.evidence.count({ where: { orderId: order.id, kind: "NOTE" } })
+      ).toBe(5)
+    })
+  })
+
   it("SC-004: ten simultaneous uploads leave five rows and five objects", async () => {
     const { order, buyer } = await orderIn("IN_CUSTODY")
 
@@ -645,6 +761,7 @@ describe("submitting evidence (FR-010, FR-011)", () => {
         context: "DISPUTE",
         kinds: ["FILE", "BANK_REFERENCE", "NOTE"],
         filesLeft: 4,
+        textsLeft: { BANK_REFERENCE: 4, NOTE: 5 },
       },
     ])
     expect(

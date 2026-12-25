@@ -19,8 +19,10 @@ import {
   kindsFor,
   MAX_FILE_BYTES,
   MAX_FILES,
+  MAX_TEXTS,
   type SubmitProblem,
   TEXT_LIMITS,
+  textsLeft,
 } from "@/domain/evidence"
 import type { OrderRole, OrderState } from "@/domain/order"
 import { findTextProblem, toPlainText } from "@/domain/plain-text"
@@ -71,6 +73,8 @@ export interface CanAdd {
   readonly context: EvidenceContext
   readonly kinds: readonly EvidenceKind[]
   readonly filesLeft: number
+  /** For each text kind of the context: how many this person can still add to the order (`OD-B18`). */
+  readonly textsLeft: Partial<Record<EvidenceTextKind, number>>
 }
 
 export interface EvidenceList {
@@ -251,6 +255,39 @@ async function assertFileLeft(
   }
 }
 
+/** Texts of one kind by this person in the order, in every context (`OD-B18`). */
+function countTexts(
+  client: Pick<Prisma.TransactionClient, "evidence">,
+  orderId: string,
+  userId: string,
+  kind: EvidenceTextKind
+): Promise<number> {
+  return client.evidence.count({
+    where: { orderId, submittedById: userId, kind },
+  })
+}
+
+const TEXT_NAMES: Readonly<Record<EvidenceTextKind, string>> = {
+  BANK_REFERENCE: "bank references",
+  NOTE: "notes",
+}
+
+/** Counted under the order lock, so requests at the same time cannot pass it. Stored rows are never deleted. */
+async function assertTextLeft(
+  client: Pick<Prisma.TransactionClient, "evidence">,
+  orderId: string,
+  userId: string,
+  kind: EvidenceTextKind
+): Promise<void> {
+  if ((await countTexts(client, orderId, userId, kind)) >= MAX_TEXTS) {
+    throw new ApiError(
+      409,
+      "TEXT_LIMIT_REACHED",
+      `You already added ${MAX_TEXTS} ${TEXT_NAMES[kind]} to this order`
+    )
+  }
+}
+
 function bodyTypeOf(request: Request): "file" | "text" {
   const type = (request.headers.get("content-type") ?? "").toLowerCase()
   if (type.startsWith("multipart/form-data")) return "file"
@@ -406,6 +443,8 @@ function record(
     assertCanSubmit(context, { reader, state: locked.state, dispute })
     if (submission.kind === "FILE") {
       await assertFileLeft(tx, orderId, session.userId, context)
+    } else {
+      await assertTextLeft(tx, orderId, session.userId, submission.kind)
     }
 
     const evidence = await tx.evidence.create({
@@ -598,11 +637,20 @@ export async function listEvidence(
       disputeOpen: isOpen(access.dispute),
     })
     if (problem) continue
+    const kinds = kindsFor(context)
     const submitted = await countFiles(db, orderId, session.userId, context)
+    const left: Partial<Record<EvidenceTextKind, number>> = {}
+    for (const kind of kinds) {
+      if (kind === "FILE") continue
+      left[kind] = textsLeft(
+        await countTexts(db, orderId, session.userId, kind)
+      )
+    }
     canAdd.push({
       context,
-      kinds: kindsFor(context),
+      kinds,
       filesLeft: filesLeft(submitted),
+      textsLeft: left,
     })
   }
 

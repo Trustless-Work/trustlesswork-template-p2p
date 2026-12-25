@@ -5,8 +5,13 @@ import { INVISIBLE } from "./plain-text"
 
 /** 4 MiB per file. */
 export const MAX_FILE_BYTES = 4 * 1024 * 1024
-/** Files per person, order and context. Texts are not counted. */
+/** Files per person, order and context. Texts have their own limit. */
 export const MAX_FILES = 5
+/**
+ * Bank references, and notes, per person and order: 5 of each kind, whatever the context (`OD-B18`).
+ * Rows already stored are never deleted, even above it.
+ */
+export const MAX_TEXTS = 5
 /** `Evidence.fileName` is `VarChar(120)`: characters, as PostgreSQL counts them. */
 export const MAX_FILE_NAME_LENGTH = 120
 
@@ -83,6 +88,11 @@ export function kindsFor(context: EvidenceContext): readonly EvidenceKind[] {
 /** Files a person can still add, given those already submitted in the context. */
 export function filesLeft(submitted: number): number {
   return Math.max(0, MAX_FILES - submitted)
+}
+
+/** Texts of one kind a person can still add to the order, given those already submitted. */
+export function textsLeft(submitted: number): number {
+  return Math.max(0, MAX_TEXTS - submitted)
 }
 
 export const EVIDENCE_FILE_TYPES = [
