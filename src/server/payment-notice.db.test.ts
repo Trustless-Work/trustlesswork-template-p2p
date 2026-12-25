@@ -323,15 +323,38 @@ describe("preparing the notice (T009, FR-006, FR-007, FR-034)", () => {
     )
   })
 
-  it("returns the same build while it is valid, even after a newer receipt", async () => {
-    const first = await prepared()
+  it("returns the same build while it names the latest receipt", async () => {
     await createEvidence(order)
+    const first = await prepared()
 
     const second = await prepared()
 
     expect(second).toEqual(first)
     expect(tw.buildChangeMilestoneStatus).toHaveBeenCalledOnce()
     expect(await notices()).toHaveLength(1)
+  })
+
+  it("builds again after a newer receipt; the older build is left to the network", async () => {
+    // Prepared, refused in the wallet, then a receipt added (User Story 2, scenario 2).
+    const first = await prepared()
+    const receipt = await createEvidence(order)
+
+    const second = await prepared()
+
+    expect(second.id).not.toBe(first.id)
+    expect(tw.buildChangeMilestoneStatus).toHaveBeenLastCalledWith(
+      expect.objectContaining({ evidence: `p2p-evidence:${receipt.id}` })
+    )
+    expect(
+      (await notices()).map(({ id, status }) => [id, status]).sort()
+    ).toEqual(
+      [
+        [first.id, "BUILT"],
+        [second.id, "BUILT"],
+      ].sort()
+    )
+    // Asked again with the same receipt: the new build.
+    expect((await prepared()).id).toBe(second.id)
   })
 
   it("two tabs at once store one build and both get it", async () => {
@@ -438,14 +461,21 @@ describe("preparing the notice (T009, FR-006, FR-007, FR-034)", () => {
     ],
     ["another status", () => noticeXdr({ status: "released" })],
   ])(
-    "never stores a build with %s than the one asked for",
+    "never stores a build with %s than the one asked for: 503 and an alert",
     async (_, xdrOf) => {
       tw.buildChangeMilestoneStatus.mockImplementation(async () => ({
         unsignedXdr: xdrOf(),
       }))
 
-      expect((await prepare()).status).toBe(500)
+      expect(await answer(await prepare(), 503)).toMatchObject({
+        code: "ESCROW_UNAVAILABLE",
+      })
       expect(await notices()).toHaveLength(0)
+      const alerts = vi
+        .mocked(console.error)
+        .mock.calls.map(([line]) => JSON.parse(String(line)))
+        .filter(({ event }) => event === "payment_notice.build_mismatch")
+      expect(alerts).toMatchObject([{ alert: true, orderId: order.id }])
     }
   )
 })
@@ -668,7 +698,27 @@ describe("confirmOpenSteps for F-06 (T012, FR-035)", () => {
     expect(findTransaction).not.toHaveBeenCalled()
   })
 
-  it("a release that landed before the confirmation deadline is confirmed, never IN_DISPUTE (its effect is #70)", async () => {
+  it("a CONFIRMED notice whose effect waited (a hold) is applied before the timeout acts", async () => {
+    const notice = await submitted("MARK_PAID", minutes(-5))
+    await hold()
+    vi.mocked(findTransaction).mockResolvedValue(landed())
+    await confirmOpenSteps(order.id, "MARK_PAID", OPTIONS)
+    expect(await stored()).toMatchObject({ state: "IN_CUSTODY" })
+    await liftHold(order.id, { reason: "checked", requestId: "op" })
+    await setOrder({ paymentDeadlineAt: minutes(-1) })
+    vi.mocked(findTransaction).mockClear()
+
+    expect(
+      await confirmOpenSteps(order.id, "MARK_PAID", OPTIONS)
+    ).toMatchObject([{ id: notice.id, status: "CONFIRMED" }])
+    expect(await stored()).toMatchObject({ state: "PAYMENT_MARKED" })
+    // Settled already: no network read, only its effect.
+    expect(findTransaction).not.toHaveBeenCalled()
+    // Applied: the next call has nothing left to do.
+    expect(await confirmOpenSteps(order.id, "MARK_PAID", OPTIONS)).toEqual([])
+  })
+
+  it("a release that landed before the confirmation deadline ends COMPLETED, not IN_DISPUTE", async () => {
     await setOrder({
       state: "PAYMENT_MARKED",
       confirmationDeadlineAt: minutes(30),
@@ -677,11 +727,25 @@ describe("confirmOpenSteps for F-06 (T012, FR-035)", () => {
     await setOrder({ confirmationDeadlineAt: minutes(-1) })
     vi.mocked(findTransaction).mockResolvedValue(landed())
     vi.mocked(readTransactionEffects).mockResolvedValue(releaseEffects())
+    tw.readOnChainEscrow.mockResolvedValue({
+      released: true,
+      milestones: [
+        {
+          approvals: {
+            target: 1,
+            approvalCount: 1,
+            approvedBy: [seller.keypair.publicKey()],
+          },
+        },
+      ],
+    })
 
     expect(
       await confirmOpenSteps(order.id, "APPROVE_AND_RELEASE", OPTIONS)
-    ).toMatchObject([{ id: release.id, status: "CONFIRMED" }])
-    expect((await stored()).state).not.toBe("IN_DISPUTE")
+    ).toMatchObject([
+      { id: release.id, status: "CONFIRMED", orderState: "COMPLETED" },
+    ])
+    expect(await stored()).toMatchObject({ state: "COMPLETED" })
   })
 })
 
@@ -728,6 +792,39 @@ describe("a confirmed notice with no page open (T010, FR-037)", () => {
         where: { orderId: order.id, escrowTransactionId: notice.id },
       })
     ).toMatchObject({ reason: "PAYMENT_NOTICE", toState: "PAYMENT_MARKED" })
+  })
+
+  it("an older build signed anyway: only one notice moves the order, the other raises no alert", async () => {
+    const older = await prepared()
+    await createEvidence(order)
+    const newer = await prepared()
+    await answer(await submit(newer.id, signed(newer.unsignedXdr)), 202)
+    vi.mocked(findTransaction).mockResolvedValue(landed())
+    await answer(await confirm(newer.id), 200)
+    expect(await stored()).toMatchObject({ state: "PAYMENT_MARKED" })
+
+    // Through the app it is refused before the network…
+    expect(
+      await answer(await submit(older.id, signed(older.unsignedXdr)), 409)
+    ).toMatchObject({ code: "TRANSITION_NOT_ALLOWED" })
+    expect(tw.sendTransaction).toHaveBeenCalledOnce()
+    // …and sent from elsewhere it lands too: the scheduler settles it and moves nothing.
+    await runTick({ requestId: "tick", memory: newSchedulerMemory() })
+
+    expect(await stored()).toMatchObject({ state: "PAYMENT_MARKED" })
+    expect(
+      await db.escrowTransaction.findUniqueOrThrow({ where: { id: older.id } })
+    ).toMatchObject({ status: "CONFIRMED" })
+    expect(
+      await db.orderTransition.findMany({
+        where: { orderId: order.id, reason: "PAYMENT_NOTICE" },
+      })
+    ).toMatchObject([{ escrowTransactionId: newer.id }])
+    expect(
+      await db.auditLog.count({
+        where: { action: "INTEGRITY_ALERT", entityId: order.id },
+      })
+    ).toBe(0)
   })
 
   it("a SUBMITTED notice that landed is confirmed and applied by a scheduler run", async () => {

@@ -2,6 +2,7 @@ import "server-only"
 
 import { MILESTONE_STATUS_PAID } from "@/domain/escrow-config"
 import { checkTransition, roleIn } from "@/domain/order-state-machine"
+import type { EscrowParties } from "@/domain/outside-action"
 import { isNoticeBuild, noticeEvidence } from "@/domain/payment-notice"
 import type {
   Escrow,
@@ -15,7 +16,7 @@ import { createLogger, type Logger } from "@/lib/logger"
 import { readInvocation } from "@/lib/stellar-transaction"
 import { trustlessWork } from "@/lib/trustless-work/client"
 import { isEscrowServiceError } from "@/lib/trustless-work/errors"
-import { isStellarContractAddress } from "@/types"
+import { isStellarContractAddress, type StellarContractAddress } from "@/types"
 
 import {
   confirmEscrowTransaction,
@@ -118,20 +119,36 @@ async function latestReceipt(order: Order): Promise<string | null> {
   return receipt && noticeEvidence(receipt.id)
 }
 
-/** Trustless Work builds the notice; it is checked to be exactly that call before it is stored. */
-async function buildNotice(
-  order: NoticeOrder,
-  log: Logger
-): Promise<{ unsignedXdr: string; contractId: string; escrowId: string }> {
+type NoticeParties = EscrowParties & {
+  readonly contractId: StellarContractAddress
+}
+
+function partiesOf(order: NoticeOrder): NoticeParties {
   const { escrow } = order
   if (!escrow || !isStellarContractAddress(escrow.contractId)) {
     throw new Error("A payment notice needs the order's escrow")
   }
-  const evidence = await latestReceipt(order)
+  return {
+    contractId: escrow.contractId,
+    buyerAddress: order.buyerAddress,
+    sellerAddress: order.sellerAddress,
+  }
+}
+
+/**
+ * Trustless Work builds the notice. Anything but exactly that call, with `evidence`, is never
+ * stored: 503 and an alert for the operator, as for the release.
+ */
+async function buildNotice(
+  order: NoticeOrder,
+  parties: NoticeParties,
+  evidence: string | null,
+  log: Logger
+): Promise<string> {
   let unsignedXdr: string
   try {
     const built = await trustlessWork().buildChangeMilestoneStatus({
-      contractId: escrow.contractId,
+      contractId: parties.contractId,
       signer: order.buyerAddress,
       status: MILESTONE_STATUS_PAID,
       ...(evidence !== null && { evidence }),
@@ -147,22 +164,25 @@ async function buildNotice(
     })
     throw escrowUnavailable(error)
   }
-  const parties = {
-    contractId: escrow.contractId,
-    buyerAddress: order.buyerAddress,
-    sellerAddress: order.sellerAddress,
+  const call = readInvocation(unsignedXdr)
+  if (!isNoticeBuild(call, parties, evidence)) {
+    log.error("payment_notice.build_mismatch", {
+      alert: true,
+      orderId: order.id,
+      contractId: parties.contractId,
+      functionName: call?.functionName ?? null,
+    })
+    throw escrowUnavailable()
   }
-  if (!isNoticeBuild(readInvocation(unsignedXdr), parties, evidence)) {
-    throw new Error("Trustless Work built another call than the payment notice")
-  }
-  return { unsignedXdr, contractId: escrow.contractId, escrowId: escrow.id }
+  return unsignedXdr
 }
 
 /**
  * The buyer's *I have paid* to sign (FR-006, FR-007, contract §2): `change-milestone-status` index
- * 0 → `payment_marked`, with the opaque id of the buyer's latest receipt. The same build is returned
- * while it can still reach the ledger, even if a newer receipt was added since; the rules are
- * checked again under the lock of the order. Signing, sending and confirming are the F-04 routes.
+ * 0 → `payment_marked`, with the opaque id of the buyer's latest receipt. A live build is returned
+ * again only while it names that receipt (decoded from its XDR); after a newer receipt a new one is
+ * built, and the older build is left to the network (only one notice can move the order). The rules
+ * are checked again under the lock of the order. Signing, sending and confirming are the F-04 routes.
  */
 export async function preparePaymentNotice(
   session: AuthSession,
@@ -182,23 +202,33 @@ export async function preparePaymentNotice(
 
   const order = await findNoticeOrder(session, orderId)
   assertBuyerMayMarkPaid(order, session, new Date())
-  const live = await db.escrowTransaction.findFirst({
-    where: {
-      orderId,
-      action: "MARK_PAID",
-      status: "BUILT",
-      signerAddress: order.buyerAddress,
-    },
-    orderBy: { builtAt: "desc" },
-  })
+  const parties = partiesOf(order)
+  const evidence = await latestReceipt(order)
+  const serves = ({ unsignedXdr }: EscrowTransaction) =>
+    unsignedXdr !== null &&
+    isNoticeBuild(readInvocation(unsignedXdr), parties, evidence)
+
+  const live = (
+    await db.escrowTransaction.findMany({
+      where: {
+        orderId,
+        action: "MARK_PAID",
+        status: "BUILT",
+        signerAddress: order.buyerAddress,
+      },
+      orderBy: { builtAt: "desc" },
+    })
+  ).find(serves)
   if (live) return toBuilt(live)
 
-  const built = await buildNotice(order, log)
+  const unsignedXdr = await buildNotice(order, parties, evidence, log)
   const { transaction } = await storeBuilt(
     orderId,
     {
       action: "MARK_PAID",
-      ...built,
+      unsignedXdr,
+      contractId: parties.contractId,
+      escrowId: order.escrow?.id ?? null,
       signer: {
         role: "buyer",
         userId: session.userId,
@@ -209,29 +239,43 @@ export async function preparePaymentNotice(
       requestId,
       assertAllowed: (fresh) =>
         assertBuyerMayMarkPaid(fresh, session, new Date()),
+      serves,
     }
   )
   return toBuilt(transaction)
 }
 
 /**
- * For F-06 (FR-035): before a timeout acts, every `SUBMITTED` transaction of the step its deadline
- * guards is confirmed by hash and its effect applied: `MARK_PAID` before the payment timeout,
- * `APPROVE_AND_RELEASE` before the confirmation timeout. One that landed in time moves the order
- * by the time it was sent, so the timeout then finds nothing to do. No session: the caller decides.
+ * For F-06 (FR-035): before a timeout acts, the step its deadline guards is settled and applied:
+ * `MARK_PAID` before the payment timeout, `APPROVE_AND_RELEASE` before the confirmation timeout.
+ * Every `SUBMITTED` transaction of that action is confirmed by hash, and every `CONFIRMED` one with
+ * no transition yet gets its effect applied again. One that landed in time moves the order by the
+ * time it was sent, so the timeout then finds nothing to do.
+ *
+ * F-06 acts only if the order is still in the guarded state afterwards **and** no transaction of
+ * that action is still `SUBMITTED` or `CONFIRMED` without a transition (a hold, a read not
+ * readable yet, an earlier step pending): such a step may still count, so the timeout waits for
+ * the next tick. No session: the caller decides.
  */
 export async function confirmOpenSteps(
   orderId: string,
   action: "MARK_PAID" | "APPROVE_AND_RELEASE",
   { requestId }: Options
 ): Promise<TransactionStatus[]> {
-  const submitted = await db.escrowTransaction.findMany({
-    where: { orderId, action, status: "SUBMITTED" },
+  const open = await db.escrowTransaction.findMany({
+    where: {
+      orderId,
+      action,
+      OR: [
+        { status: "SUBMITTED" },
+        { status: "CONFIRMED", transitions: { none: {} } },
+      ],
+    },
     select: { id: true },
     orderBy: { builtAt: "asc" },
   })
   const statuses: TransactionStatus[] = []
-  for (const { id } of submitted) {
+  for (const { id } of open) {
     statuses.push(await confirmEscrowTransaction(id, { requestId }))
   }
   return statuses
