@@ -176,8 +176,10 @@ idempotent, and move orders only through `moveOrder`:
   because its confirmation was late (FR-016, FR-028).
 - **F-06's payment and confirmation timeouts** call `confirmOpenSteps(orderId, action, { requestId })`
   (`src/server/payment-notice.ts`, F-05 FR-035) first: it confirms every `SUBMITTED` `MARK_PAID` (payment timeout) or
-  `APPROVE_AND_RELEASE` (confirmation timeout) of the order by hash and applies its effect. A notice or release sent
-  before the deadline then moves the order by the time it was sent, and the timeout finds nothing to do.
+  `APPROVE_AND_RELEASE` (confirmation timeout) of the order by hash, and applies the effect of every `CONFIRMED` one with
+  no transition yet. A notice or release sent before the deadline then moves the order by the time it was sent, and the
+  timeout finds nothing to do. If one is still `SUBMITTED` or `CONFIRMED` without a transition afterwards (a hold, a
+  read not ready, an earlier step pending), the timeout does not act and tries again on the next tick.
 
 Terminal transitions (`COMPLETED`, and `CANCELLED` after custody) and the
 `IN_CUSTODY` verification read the **chain-authoritative** endpoints (on-chain escrow and
