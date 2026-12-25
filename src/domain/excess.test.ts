@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest"
 
-import { ORDER_STATES } from "./order"
+import { readInvocation } from "@/lib/stellar-transaction"
 import type { DecimalAmount } from "@/types"
+
+import { ORDER_STATES } from "./order"
 
 import {
   EXCESS_WATCH_DAYS,
   excessFromRows,
+  isExcessReturnInvocation,
   MIN_EXCESS,
   shouldReturnExcess,
 } from "./excess"
@@ -111,5 +114,82 @@ describe("shouldReturnExcess (FR-017, FR-018, FR-020)", () => {
         now
       )
     ).toBe(false)
+  })
+})
+
+// The resolver's withdraw of the T008 run on testnet (2026-12-24, `specs/008-custody/research.md` §3,
+// tx 3633eba8…2b61): 0.5000061 to the seller. Public chain data, read from Horizon.
+const LANDED_WITHDRAW =
+  "AAAAAgAAAADTKaswORsNtRH/FKz73rVPHNzauUDVAtRe6miWZCJ8/AAAWecAYeWvAAAAAQAAAAEAAAAAAAAAAAAAAABrLObkAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAAB5LnLCmtQpl/frloKxXOIRTmnrX+Ud61PaKL5qVqIpVcAAAAYd2l0aGRyYXdfcmVtYWluaW5nX2Z1bmRzAAAAAwAAABIAAAAAAAAAANMpqzA5Gw21Ef8UrPvetU8c3Nq5QNUC1F7qaJZkInz8AAAAEgAAAAAAAAAAxr/zbNydbxm8O4CqdAIH4N34kShu0+Ohl87o6G90jMgAAAARAAAAAQAAAAEAAAASAAAAAAAAAADzJS4Bz9lN1cFnDw8q62iwv4zF2bBJcFnVthUfJnq5XgAAAAoAAAAAAAAAAAAAAAAATEt9AAAAAQAAAAAAAAAAAAAAAeS5ywprUKZf365aCsVziEU5p61/lHetT2ii+alaiKVXAAAAGHdpdGhkcmF3X3JlbWFpbmluZ19mdW5kcwAAAAMAAAASAAAAAAAAAADTKaswORsNtRH/FKz73rVPHNzauUDVAtRe6miWZCJ8/AAAABIAAAAAAAAAAMa/82zcnW8ZvDuAqnQCB+Dd+JEobtPjoZfO6OhvdIzIAAAAEQAAAAEAAAABAAAAEgAAAAAAAAAA8yUuAc/ZTdXBZw8PKutosL+MxdmwSXBZ1bYVHyZ6uV4AAAAKAAAAAAAAAAAAAAAAAExLfQAAAAAAAAABAAAAAAAAAAMAAAAGAAAAAVBFzV7Acpp2j9WtAlBYUt9PAo3Ogw5axSIJukhIOy8BAAAAFAAAAAEAAAAGAAAAAeS5ywprUKZf365aCsVziEU5p61/lHetT2ii+alaiKVXAAAAFAAAAAEAAAAHIKzqSHWtH6ObU46SLyVhtd92hcr+hxlY6HaT5tJZucMAAAAGAAAAAQAAAAB/OFuFDJtcoti3WfG/ufJmWd7/M6zaGZ5KYfxfrNO0ZgAAAAFVU0RDAAAAAEI+fQXy7K+/7BkrIVo/G+lq7bjY5wJUq+NBPgIH3layAAAAAQAAAADGv/Ns3J1vGbw7gKp0Agfg3fiRKG7T46GXzujob3SMyAAAAAFVU0RDAAAAAEI+fQXy7K+/7BkrIVo/G+lq7bjY5wJUq+NBPgIH3layAAAAAQAAAADzJS4Bz9lN1cFnDw8q62iwv4zF2bBJcFnVthUfJnq5XgAAAAFVU0RDAAAAAEI+fQXy7K+/7BkrIVo/G+lq7bjY5wJUq+NBPgIH3layAAAABgAAAAFQRc1ewHKado/VrQJQWFLfTwKNzoMOWsUiCbpISDsvAQAAABAAAAABAAAAAgAAAA8AAAAHQmFsYW5jZQAAAAASAAAAAeS5ywprUKZf365aCsVziEU5p61/lHetT2ii+alaiKVXAAAAAQAAAAYAAAAB5LnLCmtQpl/frloKxXOIRTmnrX+Ud61PaKL5qVqIpVcAAAAQAAAAAQAAAAEAAAAPAAAABkVzY3JvdwAAAAAAAQAAAAYAAAAB5LnLCmtQpl/frloKxXOIRTmnrX+Ud61PaKL5qVqIpVcAAAAQAAAAAQAAAAEAAAAPAAAAClJlZW50cmFuY3kAAAAAAAEAG82PAAABXAAACDgAAAAAAABZgwAAAAFkInz8AAAAQO9cttR/lsX0Srz4eAjBMs2uPmsXsx/mEGHydhfwFyVuJnfb5wqwHPaArIk1JUl9goPQ73Y0gTtDmO1BZ2qCrgA="
+const REAL = {
+  contractId: "CDSLTSYKNNIKMX67VZNAVRLTRBCTTJ5NP6KHPLKPNCRPTKK2RCSVPDM3",
+  resolverAddress: "GDJSTKZQHENQ3NIR74KKZ666WVHRZXG2XFANKAWUL3VGRFTEEJ6PYGPJ",
+  sellerAddress: "GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H",
+  amount: amount("0.5000061"),
+}
+const OTHER = "GB7734Z3XAJUTYYNOIFF32LFLZIOCDL4D53XSVFZGH7NTKHW3VK4RT4A"
+
+describe("isExcessReturnInvocation (FR-017, FR-018)", () => {
+  const call = () => {
+    const decoded = readInvocation(LANDED_WITHDRAW)
+    if (!decoded) throw new Error("The fixture is one contract call")
+    return decoded
+  }
+  const args = () => call().args
+
+  it("accepts the real withdraw of the expected amount to the seller, by the resolver", () => {
+    expect(isExcessReturnInvocation(call(), REAL)).toBe(true)
+  })
+
+  it.each([
+    ["another amount", { amount: amount("0.5000060") }],
+    ["another seller", { sellerAddress: OTHER }],
+    [
+      "another escrow",
+      {
+        contractId: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      },
+    ],
+    ["another resolver", { resolverAddress: OTHER }],
+  ])("refuses it for %s", (_, change) => {
+    expect(isExcessReturnInvocation(call(), { ...REAL, ...change })).toBe(false)
+  })
+
+  it.each([
+    ["no call", () => null],
+    [
+      "another function",
+      () => ({ ...call(), functionName: "resolve_dispute" }),
+    ],
+    ["another source", () => ({ ...call(), source: OTHER })],
+    ["a missing argument", () => ({ ...call(), args: args().slice(0, 2) })],
+    [
+      "another signer argument",
+      () => ({ ...call(), args: [OTHER, args()[1], args()[2]] }),
+    ],
+    [
+      "two distributions",
+      () => ({
+        ...call(),
+        args: [
+          args()[0],
+          args()[1],
+          { [REAL.sellerAddress]: BigInt(5000000), [OTHER]: BigInt(61) },
+        ],
+      }),
+    ],
+    [
+      "a list of distributions",
+      () => ({ ...call(), args: [args()[0], args()[1], [args()[2]]] }),
+    ],
+    [
+      "an amount that is not a contract integer",
+      () => ({
+        ...call(),
+        args: [args()[0], args()[1], { [REAL.sellerAddress]: 5000061 }],
+      }),
+    ],
+  ])("refuses %s", (_, changed) => {
+    expect(isExcessReturnInvocation(changed(), REAL)).toBe(false)
   })
 })
