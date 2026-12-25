@@ -28,10 +28,10 @@ Files: `src/lib/trustless-work/client.ts`, `schemas.ts`, `fixtures/`, `src/domai
 No dependency. Files: `src/domain/payment-details.ts`, `src/server/payment-details.ts`,
 `src/app/api/orders/[id]/payment-details/route.ts`, `docs/engineering/data-model.md` §3.
 
-- [ ] T005 [P] `DETAILS_STATES` (OD-B21) and `paymentReference(id)`: the last 8 hex characters, `XXXX-XXXX`; unit tests: two ids with the same timestamp part (created in the same second) get different references; the result has no character of the timestamp part (FR-001, FR-005)
-- [ ] T006 `getPaymentDetails(orderId, session)`: buyer only in `DETAILS_STATES`, seller always, others `404`; decrypt; first reveal audited once under the order lock (two parallel calls → one row); no detail in logs or audit metadata; db tests per actor × state (FR-001–FR-004, #68 Done when 1, 2)
-- [ ] T007 Route `GET …/payment-details` with `no-store`; route tests per actor; a test that `GET /api/offers*`, `GET /api/orders/[id]` and the escrow and deposit routes never contain the decrypted value (SC-005, #68 Done when 1)
-- [ ] T008 Gate (#68 Done when 3)
+- [x] T005 [P] `DETAILS_STATES` (OD-B21) and `paymentReference(id)`: the last 8 hex characters, `XXXX-XXXX`; unit tests: two ids with the same timestamp part (created in the same second) get different references; the result has no character of the timestamp part (FR-001, FR-005)
+- [x] T006 `getPaymentDetails(orderId, session)`: buyer only in `DETAILS_STATES`, seller in every state but `CREATED` (nobody before the deposit, FR-002), others `404`; decrypt; first reveal audited once under the order lock (two parallel calls → one row); no detail in logs or audit metadata; db tests per actor × state (FR-001–FR-004, #68 Done when 1, 2)
+- [x] T007 Route `GET …/payment-details` with `no-store`; route tests per actor; a test that `GET /api/offers*`, `GET /api/orders/[id]` and the escrow and deposit routes never contain the decrypted value (SC-005, #68 Done when 1)
+- [x] T008 Gate (#68 Done when 3)
 
 ## #69 Implement mark as paid
 
