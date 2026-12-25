@@ -310,6 +310,7 @@ A PostgreSQL 16 is preinstalled: do not use it, the project uses 17.
 
 ```bash
 dockerd > /tmp/dockerd.log 2>&1 &
+until docker info >/dev/null 2>&1; do sleep 1; done
 docker compose up -d db storage
 ```
 
