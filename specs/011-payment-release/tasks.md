@@ -64,13 +64,13 @@ Depends on #70 and on F-13 #58 (the scheduler) for T024. Files: `src/lib/trustle
 (`buildWithdrawRemainingFunds`), `src/domain/excess.ts`, `src/server/excess.ts`, `src/server/platform-signer.ts`,
 `src/server/scheduler.ts`, `docs/platforms/trustless-work.md` (G-11), `docs/engineering/escrow-integration.md` §5.
 
-- [ ] T021 [P] Adapter `buildWithdrawRemainingFunds({ contractId, signer, distributions })`; fixture tests (FR-017)
-- [ ] T022 [P] `MIN_EXCESS` (OD-B22) and `EXCESS_WATCH_DAYS` (OD-B23); `excessFromRows(movements)` = Σ `DEPOSIT` − Σ payouts, excess returns and fees, and `shouldReturnExcess(excess, order)` pure: false below the minimum, outside the window, or when the order is not `COMPLETED`; unit tests; `excessText` (`src/features/custody/utils/deposit-text.ts`) tells the seller both limits before depositing (FR-017, FR-018, FR-020)
-- [ ] T023 `platformSubmit(txId)`: only rows whose signer is a platform key; signs with the matching server key; the shared claim and send of T004; the key never logged; tests: a party's row refused; one `SUBMITTED` per order (FR-032)
-- [ ] T024 `returnExcess(orderId)`: `COMPLETED` with an applied release, not held, no open transaction, database excess ≥ minimum → then (only then) `readOnChainBalance` and chain `released` → all of it to `order.sellerAddress`; confirmed → `EXCESS_TO_SELLER` + fee rows; db tests: before settlement nothing; held nothing; no excess in the rows → 0 Trustless Work calls; the distribution address is always the seller's; a failure is retried on the next run (FR-017–FR-020, #71 Done when 2)
-- [ ] T025 After #58: hook `returnExcess` into the hourly reconciliation of closed orders (not every tick); test with a fake clock that an order is checked at most once an hour within 7 days and the calls count in the tick's budget of 30 (FR-020, `research.md` §7)
-- [ ] T026 E2E: 1.05 deposited for 1 → seller receives the excess minus fees; document the measured fees (G-11) (SC-004, #71 Done when 1)
-- [ ] T027 Gate (#71 Done when 3)
+- [x] T021 [P] Adapter `buildWithdrawRemainingFunds({ contractId, signer, distributions })`; fixture tests (FR-017)
+- [x] T022 [P] `MIN_EXCESS` (OD-B22) and `EXCESS_WATCH_DAYS` (OD-B23); `excessFromRows(movements)` = Σ `DEPOSIT` − Σ payouts, excess returns and fees, and `shouldReturnExcess(excess, order)` pure: false below the minimum, outside the window, or when the order is not `COMPLETED`; unit tests; `excessText` (`src/features/custody/utils/deposit-text.ts`) tells the seller both limits before depositing (FR-017, FR-018, FR-020)
+- [x] T023 `platformSubmit(txId)`: only rows whose signer is a platform key; signs with the matching server key; the shared claim and send of T004; the key never logged; tests: a party's row refused; one `SUBMITTED` per order (FR-032)
+- [x] T024 `returnExcess(orderId)`: `COMPLETED` with an applied release, not held, no open transaction, database excess ≥ minimum → then (only then) `readOnChainBalance` and chain `released` → all of it to `order.sellerAddress`; confirmed → `EXCESS_TO_SELLER` + fee rows; db tests: before settlement nothing; held nothing; no excess in the rows → 0 Trustless Work calls; the distribution address is always the seller's; a failure is retried on the next run (FR-017–FR-020, #71 Done when 2)
+- [x] T025 After #58: hook `returnExcess` into the hourly reconciliation of closed orders (not every tick); test with a fake clock that an order is checked at most once an hour within 7 days and the calls count in the tick's budget of 30 (FR-020, `research.md` §7)
+- [x] T026 E2E: 1.05 deposited for 1 → seller receives the excess minus fees; document the measured fees (G-11) (SC-004, #71 Done when 1)
+- [x] T027 Gate (#71 Done when 3)
 
 ## #72 Build the order chat
 
