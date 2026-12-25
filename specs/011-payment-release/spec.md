@@ -4,9 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: Draft — three questions wait for the owner (marked `[NEEDS CLARIFICATION: OD-B21]`, `OD-B22`, `OD-B23`;
-options in `research.md` §9). They block `/speckit.plan` only for the parts they touch; the plan states the recommended default
-for each so the rest can proceed.
+**Status**: Ready. The owner decided `OD-B21`, `OD-B22` and `OD-B23` on 2026-12-25 (`docs/product/decisions.md`).
 
 **Input**: Epic #67 "[Epic F-05] Payment, chat and release" and its sub-issues #68–#73: complete the happy path. The
 buyer pays outside the app and the seller releases the USDC.
@@ -32,8 +30,8 @@ The gaps below had a reasonable default, taken without asking. They are open to 
   open orders).
 - Q: Who sees the seller's payment details? → A: The order's buyer, from `IN_CUSTODY` on (OD-B09), from the copy frozen
   into the order when it was created (BR-07). Never in `CREATED`, never to anyone else, never inside an offer. The
-  seller sees, in the order, the same copy: which of their accounts the buyer received. Until when the buyer keeps
-  seeing them is an owner question (`OD-B21`).
+  seller sees, in the order, the same copy: which of their accounts the buyer received. The buyer sees
+  them while the order is open, not after it closes (`OD-B21`).
 - Q: Which receipt id goes on-chain if the buyer attached several? → A: The latest one. All of them stay in the
   order's evidence.
 - Q: Can the seller release in `IN_CUSTODY`, before the notice? → A: No. The release needs `PAYMENT_MARKED`
@@ -208,8 +206,8 @@ a result screen at the end.
 
 ### Payment details (#68)
 
-- **FR-001**: The order's buyer MUST get the order's frozen payment details only when the order is `IN_CUSTODY` or
-  later `[NEEDS CLARIFICATION: OD-B21 — until which state]`, decrypted on the server (BR-01, OD-B09, B-4).
+- **FR-001**: The order's buyer MUST get the order's frozen payment details only while the order is
+  `IN_CUSTODY`, `PAYMENT_MARKED` or `IN_DISPUTE`, decrypted on the server (BR-01, OD-B09, OD-B21, B-4).
 - **FR-002**: No route MAY return the details for an order in `CREATED`, to anyone but the buyer and the seller, or
   inside an offer (#68 Done when 1).
 - **FR-003**: The first reveal to the buyer MUST be written once to the audit log, without the details (#68).
@@ -246,8 +244,8 @@ a result screen at the end.
 
 ### Excess (#71)
 
-- **FR-017**: After a release is confirmed, if the escrow still holds the order's asset above the minimum
-  `[NEEDS CLARIFICATION: OD-B22 — minimum]`, the platform MUST return all of it to the order's seller with
+- **FR-017**: After a release is confirmed, if the escrow still holds at least 0.01 of the order's
+  asset (OD-B22), the platform MUST return all of it to the order's seller with
   `withdraw-remaining-funds`, signed by the settlement resolver (P-8, TW-LC-5).
 - **FR-018**: The return MUST never start before the release is confirmed and the chain reads released, MUST pay only the
   order's seller, and MUST NOT start on a held order (#71 Done when 2, OD-B20).
@@ -255,7 +253,7 @@ a result screen at the end.
   money rows.
 - **FR-020**: A return that fails or is not confirmed MUST be tried again by the scheduler, idempotently, while the
   balance remains; the platform MUST keep checking a completed order for late deposits for
-  `[NEEDS CLARIFICATION: OD-B23 — how long]`.
+  7 days after it is completed (OD-B23). The seller MUST be told both limits before depositing (BR-02).
 
 ### Chat (#72)
 

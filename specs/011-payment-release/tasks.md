@@ -7,8 +7,8 @@ issue ends with the gate of `.claude/rules/local-checks.md`: lint, typecheck, te
 
 **Migration**: none.
 
-**Owner questions**: `OD-B21`, `OD-B22`, `OD-B23` (`research.md` §9). The tasks that touch them use the recommended
-default behind one constant and are marked `(OD-xx)`, so an answer changes one line and its test.
+**Owner decisions**: `OD-B21`, `OD-B22`, `OD-B23`, decided on 2026-12-25 (`docs/product/decisions.md`). Each one is one
+constant; the tasks that touch them are marked `(OD-xx)`.
 
 Tasks are grouped by GitHub issue. `[P]` = can run in parallel with the other `[P]` tasks of the same issue. The files
 listed are the ones each issue creates or edits.
@@ -65,7 +65,7 @@ Depends on #70 and on F-13 #58 (the scheduler) for T024. Files: `src/lib/trustle
 `src/server/scheduler.ts`, `docs/platforms/trustless-work.md` (G-11), `docs/engineering/escrow-integration.md` §5.
 
 - [ ] T021 [P] Adapter `buildWithdrawRemainingFunds({ contractId, signer, distributions })`; fixture tests (FR-017)
-- [ ] T022 [P] `MIN_EXCESS` (OD-B22) and `EXCESS_WATCH_DAYS` (OD-B23); `excessFromRows(movements)` = Σ `DEPOSIT` − Σ payouts, excess returns and fees, and `shouldReturnExcess(excess, order)` pure: false below the minimum, outside the window, or when the order is not `COMPLETED`; unit tests (FR-017, FR-018, FR-020)
+- [ ] T022 [P] `MIN_EXCESS` (OD-B22) and `EXCESS_WATCH_DAYS` (OD-B23); `excessFromRows(movements)` = Σ `DEPOSIT` − Σ payouts, excess returns and fees, and `shouldReturnExcess(excess, order)` pure: false below the minimum, outside the window, or when the order is not `COMPLETED`; unit tests; `excessText` (`src/features/custody/utils/deposit-text.ts`) tells the seller both limits before depositing (FR-017, FR-018, FR-020)
 - [ ] T023 `platformSubmit(txId)`: only rows whose signer is a platform key; signs with the matching server key; the shared claim and send of T004; the key never logged; tests: a party's row refused; one `SUBMITTED` per order (FR-032)
 - [ ] T024 `returnExcess(orderId)`: `COMPLETED` with an applied release, not held, no open transaction, database excess ≥ minimum → then (only then) `readOnChainBalance` and chain `released` → all of it to `order.sellerAddress`; confirmed → `EXCESS_TO_SELLER` + fee rows; db tests: before settlement nothing; held nothing; no excess in the rows → 0 Trustless Work calls; the distribution address is always the seller's; a failure is retried on the next run (FR-017–FR-020, #71 Done when 2)
 - [ ] T025 After #58: hook `returnExcess` into the hourly reconciliation of closed orders (not every tick); test with a fake clock that an order is checked at most once an hour within 7 days and the calls count in the tick's budget of 30 (FR-020, `research.md` §7)
@@ -95,7 +95,7 @@ Depends on #68, #69, #70 (and #72 for the chat slot). Files: `src/features/payme
 - [ ] T036 `result` in `GET /api/orders/[id]` from money rows; `TradeResult` (gross, fees, net, links); tests (FR-030)
 - [ ] T037 `next-step.tsx`: one primary action per state × role of app-flow §5; table test over every cell (FR-028, #73 Done when 1, 2)
 - [ ] T038 Browser E2E (quickstart Part A on testnet + screenshots at 1280 and 390, light and dark; axe) (SC-001, SC-002, SC-006)
-- [ ] T039 Docs: `app-flow.md` §5 (result screen, chat), `escrow-integration.md` §5 (verified steps), `data-model.md` §3 (reveal audit), `decisions.md` with the owner's answers to OD-B21–OD-B23
+- [ ] T039 Docs: `app-flow.md` §5 (result screen, chat), `escrow-integration.md` §5 (verified steps), `data-model.md` §3 (reveal audit)
 - [ ] T040 Gate (#73 Done when 3)
 
 ## Epic close (#67)
@@ -147,8 +147,7 @@ Files outside this feature that other open issues also touch: `src/server/escrow
 
 - **Coverage**: 35 of 35 FRs and 6 of 6 SCs have a task; every task cites a requirement, a Done when, a gate or the docs.
   42 tasks, no gaps or duplicates.
-- **Open**: `OD-B21`, `OD-B22`, `OD-B23` wait for the owner. The tasks use the defaults of `research.md` §9 behind one
-  constant each. Nothing else is `[NEEDS CLARIFICATION]`.
+- **Open**: nothing. `OD-B21`, `OD-B22` and `OD-B23` were decided on 2026-12-25.
 - **Dependencies outside F-05**:
   - T025 needs F-13 #58 (the scheduler), which is still open.
   - T003, T010 and T017 need the repair step for pending effects that #59 is adding inside `reconcileOrder` (T046).
@@ -180,4 +179,4 @@ The PM's review asked for five fixes, all applied without a migration:
 Also decided: the excess watch runs in #58's hourly reconciliation of closed orders, from the database. It costs 0
 Trustless Work calls unless there is an excess, then 2 (`research.md` §7, contract §6, T024, T025).
 
-Coverage: 37 of 37 FRs and 6 of 6 SCs; 42 tasks. `OD-B21`, `OD-B22`, `OD-B23` stay open with their defaults.
+Coverage: 37 of 37 FRs and 6 of 6 SCs; 42 tasks.
