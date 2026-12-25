@@ -16,6 +16,7 @@ import {
   type OrderAction,
   roleIn,
 } from "@/domain/order-state-machine"
+import { type TradeResult, tradeResultOf } from "@/domain/trade-result"
 import type { Offer, Order, Prisma } from "@/generated/prisma/client"
 import type { ActorRole, TransitionReason } from "@/generated/prisma/enums"
 import { toDecimalAmount } from "@/helpers/decimal.helper"
@@ -77,6 +78,8 @@ export interface OrderDetail extends OrderConditions {
   readonly estimatedNetAmount: DecimalAmount
   /** An accepted cancellation is returning the funds. */
   readonly isSettling: boolean
+  /** An operator reviews it (OD-B19, OD-B20): no action is offered meanwhile. */
+  readonly isHeld: boolean
   readonly actions: readonly OrderAction[]
   readonly history: readonly {
     readonly sequence: number
@@ -86,6 +89,8 @@ export interface OrderDetail extends OrderConditions {
     readonly createdAt: string
     readonly txHash: string | null
   }[]
+  /** Only for `COMPLETED`, from the money rows (contract §5). */
+  readonly result: TradeResult | null
   /** The clock of the server, for the countdown. */
   readonly now: string
 }
@@ -469,6 +474,7 @@ export async function findOrder(
     conditions.assetAmount,
     fees
   )
+  const isHeld = order.holdAt !== null
 
   return {
     ...conditions,
@@ -481,7 +487,8 @@ export async function findOrder(
     platformFee,
     estimatedNetAmount: toDecimalAmount(order.estimatedNetAmount),
     isSettling: order.settlementIntent !== null,
-    actions: actionsOf(order, { role, userId }, now),
+    isHeld,
+    actions: isHeld ? [] : actionsOf(order, { role, userId }, now),
     history: order.transitions.map(({ escrowTransaction, ...entry }) => ({
       sequence: entry.sequence,
       toState: entry.toState,
@@ -490,8 +497,40 @@ export async function findOrder(
       createdAt: entry.createdAt.toISOString(),
       txHash: escrowTransaction?.txHash ?? null,
     })),
+    result:
+      order.state === "COMPLETED"
+        ? await readResult(order.id, conditions.assetAmount)
+        : null,
     now: now.toISOString(),
   }
+}
+
+/** From the rows only, never from Trustless Work: what the chain was proven to pay. */
+async function readResult(
+  orderId: string,
+  assetAmount: DecimalAmount
+): Promise<TradeResult> {
+  const [rows, confirmed] = await Promise.all([
+    db.moneyMovement.findMany({
+      where: { orderId },
+      orderBy: [{ ledgerSeq: "asc" }, { id: "asc" }],
+      select: { kind: true, amount: true, txHash: true },
+    }),
+    db.escrowTransaction.findMany({
+      where: { orderId, status: "CONFIRMED" },
+      orderBy: [{ confirmedAt: "asc" }, { id: "asc" }],
+      select: { action: true, txHash: true },
+    }),
+  ])
+  return tradeResultOf(
+    assetAmount,
+    rows.map(({ kind, amount, txHash }) => ({
+      kind,
+      amount: toDecimalAmount(amount),
+      txHash,
+    })),
+    confirmed
+  )
 }
 
 /** The id of the URL, or the same 404 when it cannot be one. */

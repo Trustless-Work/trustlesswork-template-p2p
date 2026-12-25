@@ -11,7 +11,12 @@ import { POST as archiveAccount } from "@/app/api/payment-accounts/[id]/archive/
 import { POST as createAccount } from "@/app/api/payment-accounts/route"
 import { createSession } from "@/lib/auth/testing/sign-in"
 import { db } from "@/lib/db"
-import { createOrder, createTransition } from "@/lib/db/testing/records"
+import {
+  createEscrowTransaction,
+  createMovement,
+  createOrder,
+  createTransition,
+} from "@/lib/db/testing/records"
 import { decrypt } from "@/lib/encryption"
 import { serverEnv } from "@/lib/env/server"
 import { readWallet } from "@/lib/stellar-network"
@@ -529,6 +534,7 @@ describe("reading one order", () => {
       platformFee: "0.5000000",
       estimatedNetAmount: "49.35",
       isSettling: false,
+      isHeld: false,
       actions: ["BUYER_CANCELLATION"],
       history: [
         {
@@ -540,6 +546,7 @@ describe("reading one order", () => {
           txHash: null,
         },
       ],
+      result: null,
       now: expect.any(String),
     })
     expect(seller).toMatchObject({
@@ -586,6 +593,95 @@ describe("reading one order", () => {
     expect(await detailOf(taker, order.id)).toMatchObject({ actions: [] })
     // Not the person who is not the arbiter.
     expect((await read(request(author), at(order.id))).status).toBe(404)
+  })
+})
+
+describe("the result and the hold", () => {
+  const RELEASE = "e".repeat(64)
+  const detailOf = async (person: Person, id: string) => {
+    const response = await read(request(person), at(id))
+    expect(response.status).toBe(200)
+    return (await response.json()) as OrderDetail
+  }
+  /** An order of the taker, as its buyer. */
+  const ownOrder = (overrides: object = {}) =>
+    createOrder({
+      buyerId: taker.userId,
+      buyerAddress: taker.address,
+      ...overrides,
+    })
+
+  it("FR-030: a completed order has gross, both fees and net from its money rows", async () => {
+    const order = await ownOrder({ state: "COMPLETED", version: 4 })
+    const fund = await createEscrowTransaction(order, { status: "CONFIRMED" })
+    const deposit = await createMovement(order, { txHash: fund.txHash })
+    const pay = (
+      kind: "PAYOUT_TO_BUYER" | "PROTOCOL_FEE" | "PLATFORM_FEE",
+      amount: string
+    ) =>
+      db.moneyMovement.create({
+        data: {
+          orderId: order.id,
+          escrowId: deposit.escrowId,
+          kind,
+          amount,
+          assetCode: order.assetCode,
+          assetIssuer: order.assetIssuer,
+          fromAddress: deposit.toAddress,
+          toAddress: order.buyerAddress,
+          txHash: RELEASE,
+          ledgerSeq: BigInt(2),
+          occurredAt: new Date(),
+        },
+      })
+
+    // Released, and its rows not read yet: no figure.
+    expect((await detailOf(taker, order.id)).result).toMatchObject({
+      gross: null,
+      net: null,
+      transactions: [{ action: "FUND", txHash: fund.txHash }],
+    })
+
+    await pay("PAYOUT_TO_BUYER", "49.35")
+    await pay("PROTOCOL_FEE", "0.15")
+    await pay("PLATFORM_FEE", "0.5")
+    expect((await detailOf(taker, order.id)).result).toEqual({
+      gross: "50.0000000",
+      protocolFee: "0.1500000",
+      platformFee: "0.5000000",
+      net: "49.3500000",
+      excessReturned: "0.0000000",
+      transactions: [
+        { action: "FUND", txHash: fund.txHash },
+        { action: "APPROVE_AND_RELEASE", txHash: RELEASE },
+      ],
+    })
+  })
+
+  it("an open order has no result", async () => {
+    const order = await ownOrder({ state: "PAYMENT_MARKED", version: 2 })
+    expect((await detailOf(taker, order.id)).result).toBeNull()
+  })
+
+  it("OD-B19: a held order offers no action, and says it is held", async () => {
+    const order = await ownOrder({
+      state: "IN_CUSTODY",
+      version: 1,
+      paymentDeadlineAt: new Date(Date.now() + 600_000),
+    })
+    expect(await detailOf(taker, order.id)).toMatchObject({
+      isHeld: false,
+      actions: expect.arrayContaining(["PAYMENT_NOTICE"]),
+    })
+
+    await db.order.update({
+      where: { id: order.id },
+      data: { holdAt: new Date(), holdCode: "TEST" },
+    })
+    expect(await detailOf(taker, order.id)).toMatchObject({
+      isHeld: true,
+      actions: [],
+    })
   })
 })
 
