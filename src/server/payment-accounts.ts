@@ -159,6 +159,23 @@ export async function isPaidInAccount(
 }
 
 /**
+ * The details frozen into the order (BR-07). A failure throws a fresh error with no cause: a parse
+ * error message can quote the decrypted text.
+ */
+export function openOrderDetails({
+  sellerId,
+  paymentDetailsCiphertext,
+}: Pick<Order, "sellerId" | "paymentDetailsCiphertext">): PaymentDetails {
+  try {
+    return JSON.parse(
+      decrypt(paymentDetailsCiphertext, orderContextOf(sellerId))
+    ) as PaymentDetails
+  } catch {
+    throw new Error("The payment details of an order could not be read")
+  }
+}
+
+/**
  * The details of an account, encrypted again for the order that keeps them (BR-07). Locks the account
  * first. Null when the seller cannot be paid there.
  */
