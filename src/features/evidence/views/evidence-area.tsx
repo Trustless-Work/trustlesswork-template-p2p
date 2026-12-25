@@ -67,6 +67,7 @@ export const EvidenceArea = ({ orderId }: { orderId: string }) => {
             context="DISPUTE"
             kinds={dispute.kinds}
             filesLeft={dispute.filesLeft}
+            textsLeft={dispute.textsLeft}
           />
         </div>
       )}

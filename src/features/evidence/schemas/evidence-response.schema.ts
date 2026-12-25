@@ -31,6 +31,10 @@ export const evidenceListSchema = z.object({
       context: z.enum(EVIDENCE_CONTEXTS),
       kinds: z.array(z.enum(EVIDENCE_KINDS)),
       filesLeft: z.number().int().nonnegative(),
+      textsLeft: z.object({
+        BANK_REFERENCE: z.number().int().nonnegative().optional(),
+        NOTE: z.number().int().nonnegative().optional(),
+      }),
     })
   ),
 })

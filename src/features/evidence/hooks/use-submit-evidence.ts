@@ -48,6 +48,7 @@ export type SubmitState =
 const STALE_CODES = new Set([
   "ORDER_STATE_NOT_ALLOWED",
   "EVIDENCE_LIMIT_REACHED",
+  "TEXT_LIMIT_REACHED",
   "EVIDENCE_NOT_ALLOWED",
 ])
 

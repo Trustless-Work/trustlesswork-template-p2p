@@ -90,6 +90,7 @@ function show(
       context="DISPUTE"
       kinds={ALL_KINDS}
       filesLeft={5}
+      textsLeft={{ BANK_REFERENCE: 5, NOTE: 5 }}
       onSubmitted={onSubmitted}
       {...props}
     />,
@@ -144,7 +145,52 @@ describe("EvidenceUploader (FR-023 - FR-027)", () => {
   it("does not offer a file when none is left, and says why", () => {
     show({ filesLeft: 0, kinds: ["FILE"] })
 
-    expect(screen.getByText("You already added the most files")).toBeTruthy()
+    expect(
+      screen.getByText("You already added the most evidence here")
+    ).toBeTruthy()
+    expect(screen.getByText("You already added 5 files here.")).toBeTruthy()
+  })
+
+  describe("text limit (OD-B18)", () => {
+    it("says how many of the kind are left under the field", () => {
+      show({ kinds: ["BANK_REFERENCE"], textsLeft: { BANK_REFERENCE: 2 } })
+
+      expect(
+        screen.getByText("0 / 120 · 2 of 5 bank references left")
+      ).toBeTruthy()
+    })
+
+    it("does not offer a kind with none left, and says why; the others stay", () => {
+      show({ textsLeft: { BANK_REFERENCE: 0, NOTE: 3 } })
+
+      expect(screen.queryByRole("radio", { name: "Bank reference" })).toBeNull()
+      expect(screen.getByRole("radio", { name: "Note" })).toBeTruthy()
+      expect(
+        screen.getByText("You already added 5 bank references to this order.")
+      ).toBeTruthy()
+    })
+
+    it("with nothing left of any kind, offers nothing and says why for each", () => {
+      show({ filesLeft: 0, textsLeft: { BANK_REFERENCE: 0, NOTE: 0 } })
+
+      expect(
+        screen.getByText("You already added the most evidence here")
+      ).toBeTruthy()
+      expect(
+        screen.getByText(
+          "You already added 5 files here. You already added 5 bank references to this order. You already added 5 notes to this order."
+        )
+      ).toBeTruthy()
+      expect(screen.queryByRole("button", { name: /Send/ })).toBeNull()
+    })
+
+    it("a kind the server does not count is not offered", () => {
+      show({ kinds: ["NOTE"], textsLeft: {} })
+
+      expect(
+        screen.getByText("You already added the most evidence here")
+      ).toBeTruthy()
+    })
   })
 
   it("every control has a name and is a real button or field", () => {
@@ -284,6 +330,7 @@ describe("EvidenceUploader (FR-023 - FR-027)", () => {
     [503, "STORAGE_UNAVAILABLE", "Files cannot be stored right now"],
     [413, "FILE_TOO_LARGE", "The file is too large"],
     [409, "EVIDENCE_LIMIT_REACHED", "You already added the most files"],
+    [409, "TEXT_LIMIT_REACHED", "You already added the most of this kind"],
     [409, "ORDER_STATE_NOT_ALLOWED", "This order changed"],
     [403, "EVIDENCE_NOT_ALLOWED", "You cannot add this evidence"],
     [404, "ORDER_NOT_FOUND", "This order is not available"],
@@ -454,7 +501,9 @@ describe("EvidenceUploader (FR-023 - FR-027)", () => {
       const field = screen.getByRole("textbox", { name: "Bank reference" })
       expect(field.getAttribute("placeholder")).toMatch(/^e\.g\./)
       fireEvent.change(field, { target: { value: "  TRX-1 " } })
-      expect(screen.getByText("5 / 120")).toBeTruthy()
+      expect(
+        screen.getByText("5 / 120 · 5 of 5 bank references left")
+      ).toBeTruthy()
       fireEvent.click(screen.getByRole("button", { name: "Send reference" }))
 
       await waitFor(() => expect(onSubmitted).toHaveBeenCalledWith("t1"))
@@ -476,7 +525,9 @@ describe("EvidenceUploader (FR-023 - FR-027)", () => {
       })
 
       expect(
-        screen.getByText(/1001 \/ 1000 · Use 1 to 1000 characters/)
+        screen.getByText(
+          /1001 \/ 1000 · 5 of 5 notes left · Use 1 to 1000 characters/
+        )
       ).toBeTruthy()
       expect(
         screen

@@ -1,8 +1,10 @@
 import {
   type EvidenceContext,
   type EvidenceKind,
+  type EvidenceTextKind,
   MAX_FILE_BYTES,
   MAX_FILES,
+  MAX_TEXTS,
   TEXT_LIMITS,
 } from "@/domain/evidence"
 import type { ErrorText } from "@/helpers/request-error.helper"
@@ -17,6 +19,21 @@ export const KIND_LABELS: Readonly<Record<EvidenceKind, string>> = {
   FILE: "File",
   BANK_REFERENCE: "Bank reference",
   NOTE: "Note",
+}
+
+const TEXT_NAMES: Readonly<Record<EvidenceTextKind, string>> = {
+  BANK_REFERENCE: "bank references",
+  NOTE: "notes",
+}
+
+/** How many texts of a kind are left, under the field (`OD-B18`). */
+export function textsLeftText(kind: EvidenceTextKind, left: number): string {
+  return `${left} of ${MAX_TEXTS} ${TEXT_NAMES[kind]} left`
+}
+
+/** Why a text kind is no longer offered: the limit is per order, in every context. */
+export function textsFullText(kind: EvidenceTextKind): string {
+  return `You already added ${MAX_TEXTS} ${TEXT_NAMES[kind]} to this order.`
 }
 
 export const TYPE_LABELS: Readonly<Record<string, string>> = {
@@ -59,6 +76,10 @@ const BY_CODE: Readonly<Record<string, ErrorText>> = {
   EVIDENCE_LIMIT_REACHED: {
     title: "You already added the most files",
     description: `Each person can add ${MAX_FILES} files here. You can still add a reference or a note.`,
+  },
+  TEXT_LIMIT_REACHED: {
+    title: "You already added the most of this kind",
+    description: `Each person can add ${MAX_TEXTS} bank references and ${MAX_TEXTS} notes to an order. Nothing was saved.`,
   },
   FILE_TOO_LARGE: {
     title: "The file is too large",

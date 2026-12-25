@@ -30,6 +30,7 @@ const DISPUTE = {
   context: "DISPUTE" as const,
   kinds: ["FILE", "BANK_REFERENCE", "NOTE"] as const,
   filesLeft: 4,
+  textsLeft: { BANK_REFERENCE: 5, NOTE: 5 },
 }
 
 describe("EvidenceArea (FR-028)", () => {
@@ -58,6 +59,7 @@ describe("EvidenceArea (FR-028)", () => {
           context: "PAYMENT_RECEIPT" as const,
           kinds: ["FILE" as const],
           filesLeft: 5,
+          textsLeft: {},
         },
       ],
     ],

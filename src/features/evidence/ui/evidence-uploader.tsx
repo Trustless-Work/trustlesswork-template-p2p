@@ -34,6 +34,8 @@ import {
   KIND_LABELS,
   LIMITS_TEXT,
   sizeText,
+  textsFullText,
+  textsLeftText,
 } from "../utils/evidence-text"
 
 interface EvidenceUploaderProps {
@@ -42,6 +44,8 @@ interface EvidenceUploaderProps {
   /** From the server (`canAdd`): what this person may add here now. */
   kinds: readonly EvidenceKind[]
   filesLeft: number
+  /** From the server: texts of each kind this person can still add to the order (`OD-B18`). */
+  textsLeft: Partial<Record<EvidenceTextKind, number>>
   onSubmitted?: (id: string) => void
 }
 
@@ -55,6 +59,12 @@ const PLACEHOLDERS: Readonly<Record<EvidenceTextKind, string>> = {
   BANK_REFERENCE: "e.g. TRX-20261224-0042",
   NOTE: "e.g. I paid at 14:05 from my savings account; my bank shows it as sent.",
 }
+
+/** Why a kind is no longer offered here. */
+const fullText = (kind: EvidenceKind) =>
+  kind === "FILE"
+    ? `You already added ${MAX_FILES} files here.`
+    : textsFullText(kind)
 
 const percent = (fraction: number) => `${Math.round(fraction * 100)} %`
 
@@ -78,10 +88,14 @@ export const EvidenceUploader = ({
   context,
   kinds,
   filesLeft,
+  textsLeft,
   onSubmitted,
 }: EvidenceUploaderProps) => {
   const id = useId()
-  const offered = kinds.filter((kind) => kind !== "FILE" || filesLeft > 0)
+  const leftOf = (kind: EvidenceKind) =>
+    kind === "FILE" ? filesLeft : (textsLeft[kind] ?? 0)
+  const offered = kinds.filter((kind) => leftOf(kind) > 0)
+  const full = kinds.filter((kind) => leftOf(kind) === 0)
   const [kind, setKind] = useState<EvidenceKind | undefined>(offered[0])
   const [text, setText] = useState("")
   const [saved, setSaved] = useState("")
@@ -99,8 +113,8 @@ export const EvidenceUploader = ({
 
   if (!current) {
     return (
-      <Notice title="You already added the most files">
-        Each person can add {MAX_FILES} files here.
+      <Notice title="You already added the most evidence here">
+        {full.map(fullText).join(" ")}
       </Notice>
     )
   }
@@ -159,6 +173,11 @@ export const EvidenceUploader = ({
           </ChoiceGroup>
         </div>
       )}
+      {full.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {full.map(fullText).join(" ")}
+        </p>
+      )}
 
       {current === "FILE" ? (
         chosen ? (
@@ -177,6 +196,7 @@ export const EvidenceUploader = ({
         <TextField
           id={`${id}-text`}
           kind={current}
+          left={leftOf(current)}
           value={text}
           disabled={isBusy}
           problem={text === "" ? null : textProblem}
@@ -399,6 +419,7 @@ const ChosenFileRow = ({
 const TextField = ({
   id,
   kind,
+  left,
   value,
   disabled,
   problem,
@@ -406,6 +427,7 @@ const TextField = ({
 }: {
   id: string
   kind: EvidenceTextKind
+  left: number
   value: string
   disabled: boolean
   problem: string | null
@@ -438,7 +460,7 @@ const TextField = ({
           problem && "text-destructive"
         )}
       >
-        {count} / {max}
+        {count} / {max} · {textsLeftText(kind, left)}
         {problem && ` · ${problem}`}
       </p>
     </div>
