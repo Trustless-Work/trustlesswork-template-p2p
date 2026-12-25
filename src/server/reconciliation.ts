@@ -29,9 +29,10 @@ import { escrowAssetContractId } from "./escrow-config"
 import { confirmEscrowTransaction } from "./escrow-transactions"
 import { raiseIntegrityAlert } from "./integrity"
 import {
+  applySteps,
   checkUnreadState,
-  judgeOutsideActions,
   type OutsidePending,
+  type OwnTransaction,
 } from "./outside-actions"
 import { MAX_ATTEMPTS } from "./webhook-inbox"
 
@@ -139,26 +140,33 @@ function isUnrecordedDeploy({ action, status, escrowId }: OrderTransaction) {
 }
 
 /**
- * Confirmed transactions whose order move is their effect, besides the fund (step 4 re-checks the
- * deposit itself). A move refused by a hold is applied here once the hold is lifted, with no page
- * open and whatever the events' status (#59 T046).
+ * Transactions whose order move is their effect, besides the fund (step 4 re-checks the deposit
+ * itself). Step 3 applies a confirmed one whose move is pending in ledger order (FR-036), with no
+ * page open and whatever the events' status: after a hold is lifted, a read that showed nothing, or
+ * an earlier step applied (#59 T046, F-05 FR-037).
  */
-const MOVE_EFFECTS: readonly EscrowAction[] = ["DISPUTE"]
+const MOVE_EFFECTS: readonly EscrowAction[] = [
+  "DISPUTE",
+  "MARK_PAID",
+  "APPROVE_AND_RELEASE",
+]
 
-function hasPendingMove({ action, status, transitions }: OrderTransaction) {
-  return (
-    status === "CONFIRMED" &&
-    MOVE_EFFECTS.includes(action) &&
-    transitions.length === 0
-  )
+/** Steps 1 and 2: not settled by hash yet, or a landed deploy whose `Escrow` is not recorded. */
+function needsConfirm(transaction: OrderTransaction): boolean {
+  return OPEN.includes(transaction.status) || isUnrecordedDeploy(transaction)
 }
 
-function needsConfirm(transaction: OrderTransaction): boolean {
-  return (
-    OPEN.includes(transaction.status) ||
-    isUnrecordedDeploy(transaction) ||
-    hasPendingMove(transaction)
-  )
+function ownOf(transaction: OrderTransaction): OwnTransaction {
+  const { id, status, txHash, ledgerSeq, action, transitions } = transaction
+  return {
+    id,
+    status,
+    txHash,
+    ledgerSeq,
+    action,
+    isMove: MOVE_EFFECTS.includes(action),
+    isApplied: transitions.length > 0,
+  }
 }
 
 function loadOrder(orderId: string) {
@@ -184,6 +192,7 @@ function loadOrder(orderId: string) {
           action: true,
           status: true,
           txHash: true,
+          ledgerSeq: true,
           escrowId: true,
           transitions: { select: { id: true }, take: 1 },
         },
@@ -323,13 +332,15 @@ export async function reconcileOrder(
   const log = createLogger({ requestId, action: "reconcile.order" })
   const pending = new Set<PendingReason>()
 
-  // Steps 1 and 2: the order's open transactions, by hash; their effects run inside.
+  // Steps 1 and 2: the order's open transactions, by hash. Deploy and fund effects run inside;
+  // a move waits for step 3, which takes every step in ledger order (FR-036).
   const before = await loadOrder(orderId)
   let fundCheck: DepositCheck | null | undefined
   for (const transaction of before.escrowTransactions) {
     if (!needsConfirm(transaction)) continue
     const status = await confirmEscrowTransaction(transaction.id, {
       requestId,
+      deferSteps: true,
     })
     if (OPEN.includes(status.status)) pending.add("TRANSACTION_PENDING")
     if (status.action === "FUND" && status.status === "CONFIRMED") {
@@ -355,18 +366,25 @@ export async function reconcileOrder(
   if (escrow && isStellarContractAddress(escrow.contractId)) {
     const contractId = escrow.contractId
 
-    // Step 3: every transaction the order did not send, judged as one action (#59 T046).
+    // Step 3: the order's steps in ledger order: its own pending moves and every transaction it
+    // did not send, judged as one action (#59 T046, F-05 FR-036).
     const { events, isComplete } = await readAllEvents(contractId)
     for (const { txHash } of events) seen.add(txHash)
     const context = {
       order,
       escrow,
       contractId,
-      own: new Set(order.escrowTransactions.map(({ txHash }) => txHash)),
+      own: new Map(
+        order.escrowTransactions.map((transaction) => [
+          transaction.txHash,
+          ownOf(transaction),
+        ])
+      ),
+      isCut: !isComplete,
       requestId,
       log,
     }
-    const outside = await judgeOutsideActions(events, context)
+    const outside = await applySteps(events, context)
     for (const reason of outside.pending) pending.add(reason)
     if (!isComplete) {
       isFlooded = true

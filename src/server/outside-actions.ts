@@ -5,43 +5,70 @@ import { isPayoutAction } from "@/domain/money-movements"
 import {
   classifyOutsideAction,
   F13_VERIFIED_STEPS,
+  holds,
+  isOrderedStep,
   type OutsideAction,
   type OutsideEffect,
   signerRoleOf,
+  type VerifiedStep,
 } from "@/domain/outside-action"
+import type { EscrowAction, EscrowTxStatus } from "@/generated/prisma/enums"
 import { db } from "@/lib/db"
 import { serverEnv } from "@/lib/env/server"
 import { describeError, type Logger } from "@/lib/logger"
-import { readTransactionSource } from "@/lib/stellar-network"
+import {
+  readLandedInvocation,
+  readTransactionSource,
+} from "@/lib/stellar-network"
 import { trustlessWork } from "@/lib/trustless-work/client"
 import type { EscrowEvent } from "@/lib/trustless-work/schemas"
 import type { StellarContractAddress } from "@/types"
 
 import {
-  confirmEscrowTransaction,
+  applyStepEffect,
   recordOutsidePayout,
+  type StepOutcome,
 } from "./escrow-transactions"
 import {
   adoptTransaction,
   raiseIntegrityAlert,
-  verifyPartyDispute,
+  verifyOutsideStep,
 } from "./integrity"
 
-/** Why step 3 did not finish: a chain read has not shown it yet. Never an alert. */
+/** Why step 3 did not finish: a read has not shown something yet. Never an alert. */
 export type OutsidePending =
-  /** A party's dispute whose escrow does not read disputed yet. */
+  /** A party's step whose chain verifier does not show it yet. */
   | "OUTSIDE_ACTION_NOT_VERIFIED"
   /** An alerted payout whose Horizon effects are not readable yet: its money rows wait. */
   | "OUTSIDE_PAYOUT_UNREAD"
   /** An event with no signer in its payload whose transaction Horizon has not shown yet. */
   | "SIGNER_UNREAD"
+  /** A confirmed step whose effect waits for a read (its Horizon effects, the chain) (FR-037). */
+  | "STEP_EFFECT_PENDING"
+  /** Steps that share a ledger, whose order in it the network has not shown yet. */
+  | "LEDGER_ORDER_UNREAD"
+
+/** One of the order's transactions (built by the app or adopted before), as step 3 sees it. */
+export interface OwnTransaction {
+  readonly id: string
+  readonly status: EscrowTxStatus
+  readonly txHash: string
+  readonly ledgerSeq: bigint | null
+  readonly action: EscrowAction
+  /** Its effect is an order move (`MOVE_EFFECTS`). */
+  readonly isMove: boolean
+  /** An `OrderTransition` carries it. */
+  readonly isApplied: boolean
+}
 
 export interface OutsideContext {
   readonly order: OutsideAction["order"] & { readonly id: string }
   readonly escrow: { readonly id: string }
   readonly contractId: StellarContractAddress
-  /** The order's own transactions (built by the app or adopted before): never judged. */
-  readonly own: ReadonlySet<string>
+  /** The order's own transactions by hash: never judged as outside actions. */
+  readonly own: ReadonlyMap<string, OwnTransaction>
+  /** A flood cut the events read: a step it did not show may explain a refusal. */
+  readonly isCut: boolean
   readonly requestId: string
   readonly log: Logger
 }
@@ -67,28 +94,107 @@ async function hasMoneyRows(orderId: string, txHash: string): Promise<boolean> {
   return row !== null
 }
 
+/** The order as it stands now: an earlier step of this run may have moved it. */
+function currentOrder(orderId: string): Promise<OutsideContext["order"]> {
+  return db.order.findUniqueOrThrow({
+    where: { id: orderId },
+    select: {
+      id: true,
+      state: true,
+      buyerId: true,
+      sellerId: true,
+      settlementIntent: true,
+      depositDeadlineAt: true,
+      paymentDeadlineAt: true,
+      confirmationDeadlineAt: true,
+      buyerAddress: true,
+      sellerAddress: true,
+    },
+  })
+}
+
+/** Where a step stands after its turn: "waiting" holds every later party step back (FR-036). */
+type Turn = "done" | "waiting"
+
+/**
+ * A step's effect as `applyStepEffect` gave it. A refusal with every earlier step applied can never
+ * become applicable: the operator is told once (no hold), and it holds nothing back. With a cut
+ * events read, an unread step may explain it: no alert. Before custody it waits for the deposit.
+ */
+async function afterEffect(
+  outcome: StepOutcome,
+  txHash: string,
+  ctx: OutsideContext,
+  pending: Set<OutsidePending>
+): Promise<Turn> {
+  switch (outcome) {
+    case "applied":
+      return "done"
+    case "held":
+      return "waiting"
+    case "waiting":
+      pending.add("STEP_EFFECT_PENDING")
+      return "waiting"
+    case "refused":
+      // Before custody, step 4 (the deposit) may still move the order: tried again, no alert.
+      if ((await currentOrder(ctx.order.id)).state === "CREATED") {
+        pending.add("STEP_EFFECT_PENDING")
+        return "waiting"
+      }
+      if (!ctx.isCut) {
+        await raiseIntegrityAlert(
+          ctx.order.id,
+          "OUTSIDE_ACTION_NOT_ALLOWED",
+          { txHash, contractId: ctx.contractId, reason: "STEP_NOT_APPLICABLE" },
+          { hold: false, requestId: ctx.requestId }
+        )
+      }
+      return "done"
+  }
+}
+
+/** One of the order's own steps: landed and confirmed by hash, its effect applied in its turn. */
+async function applyOwn(
+  transaction: OwnTransaction,
+  isWaiting: boolean,
+  ctx: OutsideContext,
+  pending: Set<OutsidePending>
+): Promise<Turn> {
+  // Landed (the events show it) but not settled by its hash yet: steps 1-2 report it.
+  if (transaction.status !== "CONFIRMED" || isWaiting) return "waiting"
+  const outcome = await applyStepEffect(transaction.id, {
+    requestId: ctx.requestId,
+  })
+  return afterEffect(outcome, transaction.txHash, ctx, pending)
+}
+
 /** One transaction the app did not send: skip, adopt and apply, or alert (research.md §7). */
 async function judge(
   action: ChainAction,
+  isWaiting: boolean,
   ctx: OutsideContext,
   pending: Set<OutsidePending>
-): Promise<void> {
-  const { order, escrow, contractId, requestId, log } = ctx
+): Promise<Turn> {
+  const { escrow, contractId, requestId, log } = ctx
   // Anyone may deposit: a flood of deposits reads no signer and writes nothing here (FR-031).
-  if (action.effect === "DEPOSIT" || action.effect === "TTL_EXTENSION") return
+  if (action.effect === "DEPOSIT" || action.effect === "TTL_EXTENSION") {
+    return "done"
+  }
 
   let signerAddress: string
   try {
     signerAddress = await signerOf(action)
   } catch (error) {
     log.warn("reconcile.signer_unread", {
-      orderId: order.id,
+      orderId: ctx.order.id,
       txHash: action.txHash,
       ...describeError(error),
     })
     pending.add("SIGNER_UNREAD")
-    return
+    // Only an event of no known kind lacks a signer in its payload: it is never a party's step.
+    return action.effect === null ? "done" : "waiting"
   }
+  const order = await currentOrder(ctx.order.id)
   const wallets = serverEnv.escrow.platformAddresses
   const signerRole = signerRoleOf(signerAddress, order, wallets)
   if (signerRole === "stranger") {
@@ -97,7 +203,7 @@ async function judge(
       kinds: action.kinds,
       txHash: action.txHash,
     })
-    return
+    return "done"
   }
 
   if (action.effect === null) {
@@ -108,8 +214,10 @@ async function judge(
       { ...factsOf(action, contractId), signerRole, reason: "UNKNOWN_KIND" },
       { hold: false, requestId }
     )
-    return
+    return "done"
   }
+  // FR-036: judged against the state an earlier step that still waits would change. Not yet.
+  if (isWaiting && isOrderedStep(action.effect, signerRole)) return "waiting"
 
   const verdict = classifyOutsideAction({
     effect: action.effect,
@@ -119,35 +227,53 @@ async function judge(
     at: action.closedAt,
     verifiers: F13_VERIFIED_STEPS,
   })
-  if ("skip" in verdict) return
+  if ("skip" in verdict) return "done"
 
   if ("accept" in verdict) {
-    // F-13 verifies one step: a party's dispute (F13_VERIFIED_STEPS).
-    if (verdict.accept !== "PARTY_DISPUTE") {
-      throw new Error(`${verdict.accept} has no verifier yet`)
-    }
-    if (!(await verifyPartyDispute(contractId, signerRole))) {
-      log.info("reconcile.dispute_not_verified", {
+    // An accepted step is one of F13_VERIFIED_STEPS, named as its effect.
+    const step = action.effect as VerifiedStep
+    const verification = await verifyOutsideStep(
+      step,
+      {
+        txHash: action.txHash,
+        signerRole,
+        escrow: { ...order, contractId },
+      },
+      log
+    )
+    if (verification === "not_yet") {
+      log.info("reconcile.step_not_verified", {
         orderId: order.id,
+        step,
         txHash: action.txHash,
       })
       pending.add("OUTSIDE_ACTION_NOT_VERIFIED")
-      return
+      return "waiting"
     }
-    if (signerRole !== "buyer" && signerRole !== "seller") return
+    if (verification === "refused") {
+      // Not the step its event names (another status, milestone or signer): OD-B19 decides the hold.
+      await raiseIntegrityAlert(
+        order.id,
+        "OUTSIDE_ACTION_NOT_ALLOWED",
+        { ...factsOf(action, contractId), signerRole, reason: "CALL_MISMATCH" },
+        { hold: holds(action.effect, signerRole), requestId }
+      )
+      return "done"
+    }
+    if (signerRole !== "buyer" && signerRole !== "seller") return "done"
     const adopted = await adoptTransaction({
       orderId: order.id,
       escrowId: escrow.id,
       contractId,
-      action: "DISPUTE",
+      action: step,
       signer: { role: signerRole, address: signerAddress },
       txHash: action.txHash,
       ledgerSeq: BigInt(action.ledgerSeq),
       closedAt: action.closedAt,
       requestId,
     })
-    await confirmEscrowTransaction(adopted.id, { requestId })
-    return
+    const outcome = await applyStepEffect(adopted.id, { requestId })
+    return afterEffect(outcome, action.txHash, ctx, pending)
   }
 
   // The release or resolve alerted before from the escrow's state: its rows, no second hold.
@@ -176,22 +302,157 @@ async function judge(
     )
     if (!recorded) pending.add("OUTSIDE_PAYOUT_UNREAD")
   }
+  return "done"
+}
+
+/** One step of the order, own or outside, at its place on the ledger. */
+type Step =
+  | {
+      readonly kind: "own"
+      readonly txHash: string
+      readonly ledgerSeq: number
+      readonly transaction: OwnTransaction
+    }
+  | {
+      readonly kind: "outside"
+      readonly txHash: string
+      readonly ledgerSeq: number
+      readonly action: ChainAction
+    }
+
+/** The effects that are a party's or the arbiter's step, whose order inside a ledger matters. */
+const ORDERED_EFFECTS: readonly OutsideEffect[] = [
+  "MARK_PAID",
+  "DISPUTE",
+  "APPROVE_AND_RELEASE",
+  "RESOLVE_DISPUTE",
+]
+
+const isOrdered = (step: Step): boolean =>
+  step.kind === "own" ||
+  (step.action.effect !== null && ORDERED_EFFECTS.includes(step.action.effect))
+
+/**
+ * Every step to take: the outside actions read, the order's own steps whose effect is pending
+ * (read or not: a cut or lagging read never hides one), and the order's own steps the events show
+ * landed while their hash is not settled yet (they wait).
+ */
+function stepsOf(
+  actions: readonly ChainAction[],
+  own: ReadonlyMap<string, OwnTransaction>
+): Step[] {
+  const isPending = (transaction: OwnTransaction) =>
+    transaction.isMove &&
+    !transaction.isApplied &&
+    transaction.status !== "FAILED" &&
+    transaction.status !== "EXPIRED"
+  const steps: Step[] = []
+  const read = new Set<string>()
+  for (const action of actions) {
+    const { txHash, ledgerSeq } = action
+    const transaction = own.get(txHash)
+    if (!transaction) {
+      steps.push({ kind: "outside", txHash, ledgerSeq, action })
+      continue
+    }
+    read.add(txHash)
+    if (isPending(transaction)) {
+      steps.push({ kind: "own", txHash, ledgerSeq, transaction })
+    }
+  }
+  for (const transaction of own.values()) {
+    const { txHash, ledgerSeq, status } = transaction
+    if (status !== "CONFIRMED" || read.has(txHash) || !isPending(transaction)) {
+      continue
+    }
+    steps.push({
+      kind: "own",
+      txHash,
+      // Confirmed by hash always records its ledger; without one it goes last.
+      ledgerSeq:
+        ledgerSeq === null ? Number.MAX_SAFE_INTEGER : Number(ledgerSeq),
+      transaction,
+    })
+  }
+  return steps.sort((a, b) => a.ledgerSeq - b.ledgerSeq)
 }
 
 /**
- * Step 3 of `reconcileOrder` (#59 T046): every transaction of the events read that the order did not
- * send, judged as one action (the events of one transaction together). Returns what is not
- * readable yet, and whether a payout was among the events read.
+ * Ledger order inside one ledger (FR-036): the network's application order, read only when two
+ * party steps share a ledger (RPC `applicationOrder`, else Horizon's TOID). Neither the events nor
+ * our clocks know it. A ledger whose order cannot be read yet is marked: its party steps wait.
  */
-export async function judgeOutsideActions(
+async function withinLedgers(
+  steps: Step[],
+  log: Logger
+): Promise<{ steps: Step[]; unread: Set<Step> }> {
+  const unread = new Set<Step>()
+  const result: Step[] = []
+  for (let start = 0; start < steps.length;) {
+    let end = start
+    while (
+      end < steps.length &&
+      steps[end].ledgerSeq === steps[start].ledgerSeq
+    ) {
+      end += 1
+    }
+    const group = steps.slice(start, end)
+    const ordered = group.filter(isOrdered)
+    if (ordered.length > 1) {
+      try {
+        const position = new Map<Step, number>()
+        for (const step of ordered) {
+          const landed = await readLandedInvocation(step.txHash)
+          position.set(step, landed.applicationOrder)
+        }
+        ordered.sort((a, b) => (position.get(a) ?? 0) - (position.get(b) ?? 0))
+      } catch (error) {
+        log.warn("reconcile.ledger_order_unread", {
+          ledgerSeq: steps[start].ledgerSeq,
+          ...describeError(error),
+        })
+        for (const step of ordered) unread.add(step)
+      }
+      // The other steps of the ledger keep their place after the party steps.
+      result.push(...ordered, ...group.filter((step) => !isOrdered(step)))
+    } else {
+      result.push(...group)
+    }
+    start = end
+  }
+  return { steps: result, unread }
+}
+
+/**
+ * Step 3 of `reconcileOrder` (#59 T046, F-05 FR-036): every step of the order (its own confirmed
+ * steps whose effect is pending, and the transactions it did not send, the events of one together)
+ * taken in ledger order. Once a party step waits (a read, a verifier, a hold), every later party
+ * step waits with it, unjudged: no alert and no hold for what an earlier step would explain. A
+ * step that can never apply is alerted once and holds nothing back. Returns what is not readable
+ * yet, and the effects among the events read.
+ */
+export async function applySteps(
   events: readonly EscrowEvent[],
   ctx: OutsideContext
 ): Promise<{ pending: Set<OutsidePending>; effects: Set<OutsideEffect> }> {
   const pending = new Set<OutsidePending>()
   const actions = actionsOf(events)
-  for (const action of actions) {
-    if (ctx.own.has(action.txHash)) continue
-    await judge(action, ctx, pending)
+  const { steps, unread } = await withinLedgers(
+    stepsOf(actions, ctx.own),
+    ctx.log
+  )
+  let isWaiting = false
+  for (const step of steps) {
+    let turn: Turn
+    if (unread.has(step)) {
+      pending.add("LEDGER_ORDER_UNREAD")
+      turn = "waiting"
+    } else if (step.kind === "own") {
+      turn = await applyOwn(step.transaction, isWaiting, ctx, pending)
+    } else {
+      turn = await judge(step.action, isWaiting, ctx, pending)
+    }
+    if (turn === "waiting") isWaiting = true
   }
   const effects = new Set<OutsideEffect>()
   for (const { effect } of actions) if (effect !== null) effects.add(effect)

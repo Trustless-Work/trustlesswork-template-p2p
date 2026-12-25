@@ -2,16 +2,22 @@ import "server-only"
 
 import type { Actor } from "@/domain/order"
 import {
+  type EscrowParties,
   type IntegrityAlertCode,
+  isMarkPaidInvocation,
   isPartyDisputeVerified,
+  isReleaseInvocation,
+  isReleaseVerified,
   type SignerRole,
+  type VerifiedStep,
 } from "@/domain/outside-action"
 import { type EscrowTransaction, Prisma } from "@/generated/prisma/client"
 import type { EscrowAction } from "@/generated/prisma/enums"
 import { writeAuditLog } from "@/lib/api/audit-log"
 import { db } from "@/lib/db"
 import { actorRoleOf } from "@/lib/db/actor-role"
-import { createLogger } from "@/lib/logger"
+import { createLogger, describeError, type Logger } from "@/lib/logger"
+import { readLandedInvocation } from "@/lib/stellar-network"
 import { trustlessWork } from "@/lib/trustless-work/client"
 import type { StellarContractAddress } from "@/types"
 
@@ -191,4 +197,54 @@ export async function verifyPartyDispute(
   if (signer !== "buyer" && signer !== "seller") return false
   const onChain = await trustlessWork().readOnChainEscrow(contractId)
   return isPartyDisputeVerified(onChain, signer)
+}
+
+/** What a chain verifier says about an outside step (FR-033). */
+export type StepVerification =
+  /** The chain shows the step itself: adopt it. */
+  | "verified"
+  /** A read has not shown it yet, or failed: tried again, never an alert. */
+  | "not_yet"
+  /** The landed transaction is not that step (another status, milestone, signer…). */
+  | "refused"
+
+interface OutsideStepFact {
+  readonly txHash: string
+  readonly signerRole: SignerRole
+  readonly escrow: EscrowParties & {
+    readonly contractId: StellarContractAddress
+  }
+}
+
+/**
+ * T003: each step a party can take in a wallet goes to its own chain verifier (G-14, FR-033), which
+ * checks the step itself, never the absence of later steps:
+ * - a dispute: the escrow reads disputed or resolved (`verifyPartyDispute`);
+ * - the notice: its landed call, decoded (`isMarkPaidInvocation`); no state read;
+ * - the release: its landed call, then the escrow released with the seller's approval.
+ * A Trustless Work read that fails throws, as for the dispute: the caller retries.
+ */
+export async function verifyOutsideStep(
+  step: VerifiedStep,
+  { txHash, signerRole, escrow }: OutsideStepFact,
+  log: Logger
+): Promise<StepVerification> {
+  if (step === "DISPUTE") {
+    return (await verifyPartyDispute(escrow.contractId, signerRole))
+      ? "verified"
+      : "not_yet"
+  }
+  let landed: Awaited<ReturnType<typeof readLandedInvocation>>
+  try {
+    landed = await readLandedInvocation(txHash)
+  } catch (error) {
+    log.warn("reconcile.call_unread", { txHash, ...describeError(error) })
+    return "not_yet"
+  }
+  if (step === "MARK_PAID") {
+    return isMarkPaidInvocation(landed, escrow) ? "verified" : "refused"
+  }
+  if (!isReleaseInvocation(landed, escrow)) return "refused"
+  const onChain = await trustlessWork().readOnChainEscrow(escrow.contractId)
+  return isReleaseVerified(landed, onChain, escrow) ? "verified" : "not_yet"
 }

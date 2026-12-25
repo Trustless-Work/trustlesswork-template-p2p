@@ -11,8 +11,10 @@ import type { OrderRole, OrderState } from "@/domain/order"
 import {
   checkTransition,
   type OrderAction,
+  type OrderActor,
   roleIn,
 } from "@/domain/order-state-machine"
+import { isReleaseFinal } from "@/domain/outside-action"
 import {
   type EscrowTransaction,
   type Order,
@@ -322,12 +324,36 @@ async function settle(
 }
 
 /**
+ * The confirmed steps whose effect is an order move, and that move (#59 T046, F-05). Applied in
+ * ledger order (FR-036) by `reconcileOrder`; the page's confirm applies one directly only when no
+ * earlier step of the order waits.
+ */
+const STEP_MOVE_OF: Partial<Record<EscrowAction, OrderAction>> = {
+  DISPUTE: "PARTY_DISPUTE",
+  MARK_PAID: "PAYMENT_NOTICE",
+  APPROVE_AND_RELEASE: "SELLER_CONFIRMATION",
+}
+const STEP_ACTIONS = Object.keys(STEP_MOVE_OF) as EscrowAction[]
+/**
+ * The steps whose effect also applies to a transaction the app built. Adopted outside steps
+ * (`requestedById` null) always apply. The app's own notice and release plug in here with their
+ * tests: `MARK_PAID` in #69 (T010), `APPROVE_AND_RELEASE` in #70 (T017, `releaseMoney` is its
+ * proof). Until then an own one changes nothing and waits.
+ */
+const OWN_STEP_EFFECTS: readonly EscrowAction[] = ["DISPUTE"]
+
+interface ConfirmStepOptions extends ConfirmOptions {
+  /** The caller applies the step effects itself, in ledger order (`reconcileOrder`, FR-036). */
+  readonly deferSteps?: boolean
+}
+
+/**
  * Settles a transaction from the network and applies its effect. No session: the caller checked
  * who may ask (the confirm route, F-13 webhooks and reconciliation, F-06's timeout). Idempotent.
  */
 export async function confirmEscrowTransaction(
   txId: string,
-  { requestId }: ConfirmOptions
+  { requestId, deferSteps = false }: ConfirmStepOptions
 ): Promise<TransactionStatus> {
   const log = createLogger({ requestId, action: "escrow_tx.confirm" })
   const found = await db.escrowTransaction.findUnique({ where: { id: txId } })
@@ -347,50 +373,190 @@ export async function confirmEscrowTransaction(
     transaction.status === "CONFIRMED" && transaction.action === "FUND"
       ? await recheckDeposit(transaction.orderId, { requestId })
       : null
-  if (transaction.status === "CONFIRMED" && transaction.action === "DISPUTE") {
-    await applyPartyDispute(transaction, requestId, log)
+  if (
+    !deferSteps &&
+    transaction.status === "CONFIRMED" &&
+    STEP_ACTIONS.includes(transaction.action) &&
+    !(await waitsForEarlierStep(transaction))
+  ) {
+    await applyStepEffect(transaction.id, { requestId })
   }
   // Read after the effect: the order state it may have changed.
   return toStatus(transaction, check)
 }
 
 /**
- * The effect of a confirmed party dispute (#59 T046, adopted from the chain or sent by the app):
- * `PARTY_DISPUTE` with the transaction as proof, at the time it was sent. Idempotent through the
- * proof. A refusal (a hold, a state that moved on) changes nothing and is tried at the next
- * confirmation: after a lift, reconciliation confirms it again.
+ * FR-036 for a confirmation outside `reconcileOrder`: a confirmed step of the order that landed
+ * before this one, or in the same ledger, and whose effect is not applied yet goes first. Both stay
+ * pending; `reconcileOrder` applies them in ledger order.
  */
-async function applyPartyDispute(
-  transaction: EscrowTransaction,
-  requestId: string,
-  log: Logger
-): Promise<void> {
-  const { orderId, signerRole } = transaction
-  if (signerRole !== "BUYER" && signerRole !== "SELLER") return
+async function waitsForEarlierStep(
+  transaction: EscrowTransaction
+): Promise<boolean> {
+  if (transaction.ledgerSeq === null) return false
+  const earlier = await db.escrowTransaction.findFirst({
+    where: {
+      orderId: transaction.orderId,
+      id: { not: transaction.id },
+      status: "CONFIRMED",
+      action: { in: STEP_ACTIONS },
+      ledgerSeq: { lte: transaction.ledgerSeq },
+      transitions: { none: {} },
+    },
+    select: { id: true },
+  })
+  return earlier !== null
+}
+
+/** What applying a confirmed step's effect came to (FR-036, FR-037). */
+export type StepOutcome =
+  /** Its `OrderTransition` exists, from this call or an earlier one. */
+  | "applied"
+  /** The order is held: applied after the lift (OD-B20). */
+  | "held"
+  /** A read has not shown what it needs yet (Horizon effects, the chain), or the order just changed. */
+  | "waiting"
+  /** The order's rule refuses it now: state, time or signer. */
+  | "refused"
+
+function partyOf(
+  { signerRole }: EscrowTransaction,
+  order: Pick<Order, "buyerId" | "sellerId">
+): OrderActor | null {
+  if (signerRole === "BUYER") return { role: "buyer", userId: order.buyerId }
+  if (signerRole === "SELLER") return { role: "seller", userId: order.sellerId }
+  return null
+}
+
+/**
+ * The effect of a confirmed step, sent by the app or adopted from the chain: its order move with the
+ * transaction as proof, at the time it was sent (FR-031). A party's dispute → `PARTY_DISPUTE`; the
+ * buyer's notice → `PAYMENT_NOTICE`, proven by its own landed transaction (no state read); the
+ * seller's release → `SELLER_CONFIRMATION` only once proven (`releaseMoney`). Idempotent through the
+ * proof. Changes nothing when it is not applied; it never alerts: `reconcileOrder` decides what a
+ * refusal means in ledger order.
+ */
+export async function applyStepEffect(
+  txId: string,
+  { requestId }: ConfirmOptions
+): Promise<StepOutcome> {
+  const log = createLogger({ requestId, action: "escrow_tx.effect" })
+  const transaction = await db.escrowTransaction.findUniqueOrThrow({
+    where: { id: txId },
+  })
+  const action = STEP_MOVE_OF[transaction.action]
+  if (transaction.status !== "CONFIRMED" || !action) {
+    throw new Error(`${transaction.action} has no confirmed step to apply`)
+  }
+  const { orderId, txHash } = transaction
+  const isAdopted = transaction.requestedById === null
+  if (!isAdopted && !OWN_STEP_EFFECTS.includes(transaction.action)) {
+    log.warn("escrow_tx.effect_not_built", { orderId, txHash })
+    return "waiting"
+  }
+  const applied = await db.orderTransition.findFirst({
+    where: { orderId, escrowTransactionId: transaction.id },
+    select: { id: true },
+  })
+  if (applied) return "applied"
   const order = await db.order.findUniqueOrThrow({
     where: { id: orderId },
-    select: { buyerId: true, sellerId: true },
+    include: { escrow: true },
   })
-  const actor =
-    signerRole === "BUYER"
-      ? { role: "buyer" as const, userId: order.buyerId }
-      : { role: "seller" as const, userId: order.sellerId }
+  if (order.holdAt) return "held"
+
+  // The rule first, with no network call: a step that cannot apply costs no Trustless Work call.
+  const actor = partyOf(transaction, order)
+  const rule =
+    actor &&
+    checkTransition(order, {
+      action,
+      actor,
+      at: transaction.submittedAt ?? new Date(),
+      hasDeclaration: false,
+    })
+  if (!actor || !rule || "problem" in rule) {
+    log.warn("escrow_tx.effect_not_applied", {
+      orderId,
+      txHash,
+      code: rule && "problem" in rule ? rule.problem : "ACTOR_NOT_ALLOWED",
+    })
+    return "refused"
+  }
+
+  let money: Prisma.MoneyMovementCreateManyInput[] = []
+  if (transaction.action === "APPROVE_AND_RELEASE") {
+    const proven = await releaseMoney(transaction, order, log, requestId)
+    if (proven === null) return "waiting"
+    money = proven
+  }
   try {
     await moveOrder({
       orderId,
-      action: "PARTY_DISPUTE",
+      action,
       actor,
       requestId,
       escrowTransactionId: transaction.id,
+      money,
     })
+    return "applied"
   } catch (error) {
     if (!(error instanceof ApiError)) throw error
     log.warn("escrow_tx.effect_not_applied", {
       orderId,
-      txHash: transaction.txHash,
+      txHash,
       code: error.code,
     })
+    if (error.code === "ORDER_ON_HOLD") return "held"
+    return error.code === "ORDER_CHANGED" ? "waiting" : "refused"
   }
+}
+
+/**
+ * A release moves the order only once it is proven (FR-014, FR-015, FR-037): its money rows
+ * (recorded when it settled, else read now from Horizon; none when they mismatch, with the
+ * `MONEY_MISMATCH` alert), then the escrow released with the seller's approval. Null while either
+ * is not readable yet: nothing moves on an unverified release.
+ */
+async function releaseMoney(
+  transaction: EscrowTransaction,
+  order: Order & { escrow: { contractId: string } | null },
+  log: Logger,
+  requestId: string
+): Promise<Prisma.MoneyMovementCreateManyInput[] | null> {
+  const recorded = await db.moneyMovement.findFirst({
+    where: { orderId: order.id, txHash: transaction.txHash },
+    select: { id: true },
+  })
+  let money: Prisma.MoneyMovementCreateManyInput[] = []
+  if (!recorded) {
+    const rows = await payoutRowsOf(
+      transaction,
+      "APPROVE_AND_RELEASE",
+      Number(transaction.ledgerSeq ?? 0),
+      log,
+      requestId
+    )
+    if (rows === null) return null
+    money = rows
+  }
+  const contractId = order.escrow?.contractId
+  if (!contractId || !isStellarContractAddress(contractId)) return null
+  try {
+    const onChain = await trustlessWork().readOnChainEscrow(contractId)
+    if (isReleaseFinal(onChain, order.sellerAddress)) return money
+    log.info("escrow_tx.release_not_final", {
+      orderId: order.id,
+      txHash: transaction.txHash,
+    })
+  } catch (error) {
+    log.warn("escrow_tx.release_unread", {
+      orderId: order.id,
+      txHash: transaction.txHash,
+      ...describeError(error),
+    })
+  }
+  return null
 }
 
 /**
