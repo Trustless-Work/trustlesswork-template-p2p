@@ -16,9 +16,9 @@
 
 | Name | Value | Where | Decision |
 | --- | --- | --- | --- |
-| `DETAILS_STATES` | `IN_CUSTODY`, `PAYMENT_MARKED`, `IN_DISPUTE` | `src/domain/payment-details.ts` | `OD-B21` default |
-| `MIN_EXCESS` | `0.01` | `src/domain/excess.ts` | `OD-B22` default |
-| `EXCESS_WATCH_DAYS` | `7` | `src/domain/excess.ts` | `OD-B23` default |
+| `DETAILS_STATES` | `IN_CUSTODY`, `PAYMENT_MARKED`, `IN_DISPUTE` | `src/domain/payment-details.ts` | `OD-B21` |
+| `MIN_EXCESS` | `0.01` | `src/domain/excess.ts` | `OD-B22` |
+| `EXCESS_WATCH_DAYS` | `7` | `src/domain/excess.ts` | `OD-B23` |
 | `CHAT_MAX_LENGTH` | `1000` | `src/domain/chat.ts` | #72 |
 | `CHAT_RATE` | 10 messages / 60 s per person and order | `src/domain/chat.ts` | spec Clarifications |
 | `MILESTONE_STATUS_PAID` | `"payment_marked"` | `src/domain/escrow-config.ts` | OD-T14 |

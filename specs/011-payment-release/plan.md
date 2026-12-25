@@ -13,15 +13,15 @@ Finish the happy path on top of F-04 and F-13, with no new pipeline and no migra
 - a polled text chat (#72);
 - the order-room screens for each state and role (#73).
 
-Open owner questions (`research.md` §9) and the default this plan uses until answered:
+Decisions of the owner, 2026-12-25 (options in `research.md` §9):
 
-| Question | Default |
+| Decision | Value |
 | --- | --- |
-| `OD-B21` | Option A: the details are visible while the order is open |
-| `OD-B22` | Option A: minimum excess 0.01 |
-| `OD-B23` | Option A: watch for 7 days |
+| `OD-B21` | The details are visible while the order is open |
+| `OD-B22` | Minimum excess 0.01 |
+| `OD-B23` | Watch for 7 days |
 
-Each default is one constant, so changing it later is a one-line change.
+Each one is one constant.
 
 ## Technical Context
 
@@ -41,7 +41,7 @@ Each default is one constant, so changing it later is a one-line change.
 
 | Principle | Status |
 | --- | --- |
-| I. Spec before code | Pass. Spec, plan and tasks before code; three owner questions have defaults behind constants. |
+| I. Spec before code | Pass. Spec, plan and tasks before code; the three owner questions are decided. |
 | II. Simplicity first | Pass. No migration, no dependency, no queue. Polling, not sockets. One new code path (server signing), reused by F-06. |
 | III. Verified, not assumed | Pass. Every task lists the test that fails without it; testnet facts to measure in `research.md` §6. |
 | IV. Surgical change | Pass. Extends the F-04 and F-13 functions in place; no rewrite. |

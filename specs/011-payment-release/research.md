@@ -148,7 +148,9 @@ Decision: attach the excess check to the hourly reconciliation of closed orders 
 - **Encrypting chat text**: the schema stores it in clear and data-model §3 only forbids logging it. Changing that is a
   scope change for the owner, not taken here.
 
-## 9. Questions for the owner
+## 9. Decisions of the owner
+
+The owner chose option A in the three cases (2026-12-25).
 
 ### OD-B21 — Until when does the buyer see the payment details?
 
