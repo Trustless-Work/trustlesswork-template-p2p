@@ -40,6 +40,7 @@ import { trustlessWork } from "@/lib/trustless-work/client"
 import { isEscrowServiceError } from "@/lib/trustless-work/errors"
 import { isStellarContractAddress } from "@/types"
 
+import { placeAgainstCustody } from "./custody"
 import { recheckDeposit } from "./deposit-verification"
 import { raiseIntegrityAlert } from "./integrity"
 import { expectedEscrowConfig } from "./escrow-config"
@@ -464,8 +465,25 @@ export async function applyStepEffect(
     include: { escrow: true },
   })
   if (order.holdAt) return "held"
+  // Sent before the deposit that gave custody: the order never allowed it (FR-006), whatever its
+  // state now. Its place in a shared ledger may not be readable yet.
+  if (transaction.ledgerSeq !== null) {
+    const place = await placeAgainstCustody(orderId, {
+      txHash,
+      ledgerSeq: Number(transaction.ledgerSeq),
+    })
+    if (place === "unknown") return "waiting"
+    if (place === "before") {
+      log.warn("escrow_tx.effect_not_applied", {
+        orderId,
+        txHash,
+        code: "BEFORE_CUSTODY",
+      })
+      return "refused"
+    }
+  }
 
-  // The rule first, with no network call: a step that cannot apply costs no Trustless Work call.
+  // The rule first, with no Trustless Work call: a step that cannot apply costs no Trustless Work call.
   const actor = partyOf(transaction, order)
   const rule =
     actor &&

@@ -9,10 +9,15 @@ import {
   isOrderedStep,
   type OutsideAction,
   type OutsideEffect,
+  type SignerRole,
   signerRoleOf,
   type VerifiedStep,
 } from "@/domain/outside-action"
-import type { EscrowAction, EscrowTxStatus } from "@/generated/prisma/enums"
+import type {
+  ActorRole,
+  EscrowAction,
+  EscrowTxStatus,
+} from "@/generated/prisma/enums"
 import { db } from "@/lib/db"
 import { serverEnv } from "@/lib/env/server"
 import { describeError, type Logger } from "@/lib/logger"
@@ -29,6 +34,7 @@ import {
   recordOutsidePayout,
   type StepOutcome,
 } from "./escrow-transactions"
+import { placeAgainstCustody } from "./custody"
 import {
   adoptTransaction,
   raiseIntegrityAlert,
@@ -47,6 +53,8 @@ export type OutsidePending =
   | "STEP_EFFECT_PENDING"
   /** Steps that share a ledger, whose order in it the network has not shown yet. */
   | "LEDGER_ORDER_UNREAD"
+  /** A party's step that waits for the deposit check to give the order custody (FR-006). */
+  | "CUSTODY_PENDING"
 
 /** One of the order's transactions (built by the app or adopted before), as step 3 sees it. */
 export interface OwnTransaction {
@@ -55,6 +63,7 @@ export interface OwnTransaction {
   readonly txHash: string
   readonly ledgerSeq: bigint | null
   readonly action: EscrowAction
+  readonly signerRole: ActorRole
   /** Its effect is an order move (`MOVE_EFFECTS`). */
   readonly isMove: boolean
   /** An `OrderTransition` carries it. */
@@ -116,14 +125,56 @@ function currentOrder(orderId: string): Promise<OutsideContext["order"]> {
 /** Where a step stands after its turn: "waiting" holds every later party step back (FR-036). */
 type Turn = "done" | "waiting"
 
+/** A party's step the order never allows: what the alert needs. */
+interface RefusedStep {
+  readonly txHash: string
+  readonly ledgerSeq: number
+  readonly effect: OutsideEffect
+  readonly signerRole: SignerRole
+  readonly eventKind?: string
+}
+
+/**
+ * Tells the operator once (OD-B19 decides the hold: a seller's release moved money the order
+ * cannot express) and records the money a refused payout moved, as for any alerted payout.
+ */
+async function refuse(
+  step: RefusedStep,
+  reason: "STEP_NOT_APPLICABLE" | "BEFORE_CUSTODY",
+  ctx: OutsideContext,
+  pending: Set<OutsidePending>
+): Promise<void> {
+  const { txHash, ledgerSeq, effect, signerRole, eventKind } = step
+  const orderId = ctx.order.id
+  await raiseIntegrityAlert(
+    orderId,
+    "OUTSIDE_ACTION_NOT_ALLOWED",
+    {
+      txHash,
+      contractId: ctx.contractId,
+      signerRole,
+      reason,
+      ...(eventKind && { eventKind }),
+    },
+    { hold: holds(effect, signerRole), requestId: ctx.requestId }
+  )
+  if (isPayoutAction(effect) && !(await hasMoneyRows(orderId, txHash))) {
+    const recorded = await recordOutsidePayout(
+      { orderId, txHash, action: effect, ledger: ledgerSeq },
+      { requestId: ctx.requestId }
+    )
+    if (!recorded) pending.add("OUTSIDE_PAYOUT_UNREAD")
+  }
+}
+
 /**
  * A step's effect as `applyStepEffect` gave it. A refusal with every earlier step applied can never
- * become applicable: the operator is told once (no hold), and it holds nothing back. With a cut
- * events read, an unread step may explain it: no alert. Before custody it waits for the deposit.
+ * become applicable: alerted once, and it holds nothing back. With a cut events read, an unread
+ * step may explain it: no alert. Before custody it waits for the deposit.
  */
 async function afterEffect(
   outcome: StepOutcome,
-  txHash: string,
+  step: RefusedStep,
   ctx: OutsideContext,
   pending: Set<OutsidePending>
 ): Promise<Turn> {
@@ -138,17 +189,10 @@ async function afterEffect(
     case "refused":
       // Before custody, step 4 (the deposit) may still move the order: tried again, no alert.
       if ((await currentOrder(ctx.order.id)).state === "CREATED") {
-        pending.add("STEP_EFFECT_PENDING")
+        pending.add("CUSTODY_PENDING")
         return "waiting"
       }
-      if (!ctx.isCut) {
-        await raiseIntegrityAlert(
-          ctx.order.id,
-          "OUTSIDE_ACTION_NOT_ALLOWED",
-          { txHash, contractId: ctx.contractId, reason: "STEP_NOT_APPLICABLE" },
-          { hold: false, requestId: ctx.requestId }
-        )
-      }
+      if (!ctx.isCut) await refuse(step, "STEP_NOT_APPLICABLE", ctx, pending)
       return "done"
   }
 }
@@ -165,7 +209,19 @@ async function applyOwn(
   const outcome = await applyStepEffect(transaction.id, {
     requestId: ctx.requestId,
   })
-  return afterEffect(outcome, transaction.txHash, ctx, pending)
+  const { txHash, ledgerSeq, action, signerRole } = transaction
+  return afterEffect(
+    outcome,
+    {
+      txHash,
+      ledgerSeq: Number(ledgerSeq ?? 0),
+      // A move step's action is its outside effect, by the same name.
+      effect: action as OutsideEffect,
+      signerRole: signerRole.toLowerCase() as SignerRole,
+    },
+    ctx,
+    pending
+  )
 }
 
 /** One transaction the app did not send: skip, adopt and apply, or alert (research.md §7). */
@@ -216,8 +272,33 @@ async function judge(
     )
     return "done"
   }
+  const isPartyStep = isOrderedStep(action.effect, signerRole)
   // FR-036: judged against the state an earlier step that still waits would change. Not yet.
-  if (isWaiting && isOrderedStep(action.effect, signerRole)) return "waiting"
+  if (isWaiting && isPartyStep) return "waiting"
+  if (isPartyStep) {
+    // Custody is a step of the ledger order too (FR-006): only a party's step waits for it, never
+    // a stranger's; once the order cannot reach custody (cancelled, expired) the rule judges it.
+    const place = await placeAgainstCustody(order.id, action)
+    if (place === "unknown") {
+      pending.add("LEDGER_ORDER_UNREAD")
+      return "waiting"
+    }
+    if (place === "no_custody" && order.state === "CREATED") {
+      pending.add("CUSTODY_PENDING")
+      return "waiting"
+    }
+    if (place === "before") {
+      const { txHash, ledgerSeq, effect } = action
+      const { eventKind } = factsOf(action, contractId)
+      await refuse(
+        { txHash, ledgerSeq, effect, signerRole, eventKind },
+        "BEFORE_CUSTODY",
+        ctx,
+        pending
+      )
+      return "done"
+    }
+  }
 
   const verdict = classifyOutsideAction({
     effect: action.effect,
@@ -273,7 +354,17 @@ async function judge(
       requestId,
     })
     const outcome = await applyStepEffect(adopted.id, { requestId })
-    return afterEffect(outcome, action.txHash, ctx, pending)
+    return afterEffect(
+      outcome,
+      {
+        txHash: action.txHash,
+        ledgerSeq: action.ledgerSeq,
+        effect: action.effect,
+        signerRole,
+      },
+      ctx,
+      pending
+    )
   }
 
   // The release or resolve alerted before from the escrow's state: its rows, no second hold.

@@ -2179,6 +2179,11 @@ describe("F-05: the notice and the release from a wallet (T002, T003)", () => {
       requestedById: order.sellerId,
       submittedAt: new Date(),
     })
+    vi.mocked(findTransaction).mockImplementation(async (txHash) =>
+      txHash === dispute.txHash
+        ? sighting({ status: "SUCCESS", ledger: L + 4, closedAt: new Date() })
+        : landed()
+    )
 
     expect(await confirmEscrowTransaction(dispute.id, OPTIONS)).toMatchObject({
       status: "CONFIRMED",
@@ -2193,7 +2198,7 @@ describe("F-05: the notice and the release from a wallet (T002, T003)", () => {
     // Step 3 runs before step 4's deposit check: the dispute waits for custody, unalerted…
     expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
       complete: false,
-      pending: ["STEP_EFFECT_PENDING"],
+      pending: ["CUSTODY_PENDING"],
     })
     expect(await stored()).toMatchObject({ state: "IN_CUSTODY" })
     expect(await alerts()).toHaveLength(0)
@@ -2227,5 +2232,216 @@ describe("F-05: the notice and the release from a wallet (T002, T003)", () => {
 
     expect(await stored()).toMatchObject({ state: "IN_CUSTODY" })
     expect(await alerts()).toHaveLength(0)
+  })
+})
+
+describe("F-05 review: custody is a step of the ledger order (FR-006, FR-036)", () => {
+  const L = FUND_LEDGER
+  const own = () => ownEvents()
+
+  /** The fund landed at L and settled, but its deposit check has not passed yet: CREATED. */
+  const fundedNotVerified = () =>
+    db.escrowTransaction.update({
+      where: { id: fund.id },
+      data: {
+        status: "CONFIRMED",
+        ledgerSeq: BigInt(L),
+        confirmedAt: new Date(),
+      },
+    })
+
+  const adopted = (
+    action: "MARK_PAID" | "DISPUTE" | "APPROVE_AND_RELEASE",
+    ledgerSeq: number,
+    signer: "BUYER" | "SELLER"
+  ) =>
+    createEscrowTransaction(order, {
+      action,
+      status: "CONFIRMED",
+      signerRole: signer,
+      signerAddress: signer === "BUYER" ? buyerAddress : sellerAddress,
+      escrowId: escrow.id,
+      contractId,
+      ledgerSeq: BigInt(ledgerSeq),
+      submittedAt: new Date(),
+      confirmedAt: new Date(),
+    })
+
+  it("(1a) a notice after the deposit, both before the first read: waits in CREATED, no alert; then PAYMENT_MARKED", async () => {
+    await fundedNotVerified()
+    tw.readEscrowEvents.mockResolvedValue(page([...own(), buyerNotice(L + 1)]))
+
+    expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
+      complete: false,
+      pending: ["CUSTODY_PENDING"],
+    })
+    expect(await stored()).toMatchObject({ state: "IN_CUSTODY", holdAt: null })
+    expect(await alerts()).toHaveLength(0)
+
+    expect((await reconcileOrder(order.id, OPTIONS)).complete).toBe(true)
+    expect(await history()).toEqual([
+      ["DEPOSIT_VERIFIED", "IN_CUSTODY"],
+      ["PAYMENT_NOTICE", "PAYMENT_MARKED"],
+    ])
+    expect(await alerts()).toHaveLength(0)
+  })
+
+  it("(1a) a dispute while the deposit never verifies waits, unalerted; once CANCELLED it is alerted once, no hold", async () => {
+    await fundedNotVerified()
+    disputedOnChain() // a disputed escrow never passes the deposit check
+    tw.readEscrowEvents.mockResolvedValue(
+      page([...own(), partyDispute(sellerAddress, L + 1)])
+    )
+
+    // Nothing can apply it while CREATED: the run finishes, so no webhook is held back by it.
+    expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
+      complete: true,
+      pending: [],
+    })
+    expect(await stored()).toMatchObject({ state: "CREATED" })
+    expect(await alerts()).toHaveLength(0)
+
+    await db.order.update({
+      where: { id: order.id },
+      data: { state: "CANCELLED" },
+    })
+    await reconcileOrder(order.id, OPTIONS)
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect(await alerts()).toMatchObject([
+      {
+        errorCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+        metadata: expect.objectContaining({ hold: false }),
+      },
+    ])
+    expect((await stored()).holdAt).toBeNull()
+  })
+
+  it("(guard) a stranger's step in CREATED holds nothing back", async () => {
+    await fundedNotVerified()
+    tw.readEscrowEvents.mockResolvedValue(
+      page([...own(), partyDispute(address(), L + 1)])
+    )
+
+    expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
+      complete: true,
+      pending: [],
+    })
+    expect(await alerts()).toHaveLength(0)
+  })
+
+  it("(1b) a wallet notice that landed before the deposit gave custody: alerted, no hold, never adopted", async () => {
+    await reconcileOrder(order.id, OPTIONS) // in custody at L
+    const notice = buyerNotice(L - 1)
+    tw.readEscrowEvents.mockResolvedValue(page([...own(), notice]))
+
+    await reconcileOrder(order.id, OPTIONS)
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect(await stored()).toMatchObject({ state: "IN_CUSTODY", holdAt: null })
+    expect(
+      await db.escrowTransaction.findUnique({
+        where: { txHash: notice.txHash },
+      })
+    ).toBeNull()
+    expect(await alerts()).toMatchObject([
+      {
+        errorCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+        metadata: expect.objectContaining({
+          txHash: notice.txHash,
+          reason: "BEFORE_CUSTODY",
+          hold: false,
+        }),
+      },
+    ])
+  })
+
+  it("(1b) an adopted notice that landed before custody is never applied: alerted once, no hold", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    const notice = await adopted("MARK_PAID", L - 1, "BUYER")
+
+    await reconcileOrder(order.id, OPTIONS)
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect(await stored()).toMatchObject({ state: "IN_CUSTODY", holdAt: null })
+    expect(await alerts()).toMatchObject([
+      {
+        errorCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+        metadata: expect.objectContaining({
+          txHash: notice.txHash,
+          reason: "STEP_NOT_APPLICABLE",
+          hold: false,
+        }),
+      },
+    ])
+  })
+
+  it("(1b) the page's confirm of the app's dispute sent before custody moves nothing", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    const dispute = await createEscrowTransaction(order, {
+      action: "DISPUTE",
+      status: "SUBMITTED",
+      escrowId: escrow.id,
+      contractId,
+      requestedById: order.sellerId,
+      submittedAt: new Date(),
+    })
+    vi.mocked(findTransaction).mockResolvedValue(
+      sighting({ status: "SUCCESS", ledger: L - 1, closedAt: new Date() })
+    )
+
+    expect(await confirmEscrowTransaction(dispute.id, OPTIONS)).toMatchObject({
+      status: "CONFIRMED",
+      orderState: "IN_CUSTODY",
+    })
+    expect(await alerts()).toHaveLength(0)
+  })
+
+  it.each([
+    [1, 2, "IN_CUSTODY", 1],
+    [2, 1, "PAYMENT_MARKED", 0],
+  ] as const)(
+    "a notice in the deposit's own ledger: the network's order decides (notice %i, deposit %i)",
+    async (noticeAt, fundAt, state, alertCount) => {
+      await reconcileOrder(order.id, OPTIONS)
+      lands(
+        fund.txHash,
+        L,
+        { source: sellerAddress, functionName: "fund_escrow", args: [] },
+        fundAt
+      )
+      tw.readEscrowEvents.mockResolvedValue(
+        page([...own(), buyerNotice(L, "payment_marked", hash(), noticeAt)])
+      )
+
+      await reconcileOrder(order.id, OPTIONS)
+
+      expect((await stored()).state).toBe(state)
+      expect(await alerts()).toHaveLength(alertCount)
+    }
+  )
+
+  it("(2) a confirmed seller release the order refuses: alert and hold (OD-B19), its money rows recorded", async () => {
+    await reconcileOrder(order.id, OPTIONS) // IN_CUSTODY: no release allowed
+    const release = await adopted("APPROVE_AND_RELEASE", L + 3, "SELLER")
+    vi.mocked(readTransactionEffects).mockResolvedValue(releaseEffects(AMOUNT))
+
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect(await alerts()).toMatchObject([
+      {
+        errorCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+        metadata: expect.objectContaining({
+          txHash: release.txHash,
+          reason: "STEP_NOT_APPLICABLE",
+          hold: true,
+        }),
+      },
+    ])
+    expect(await stored()).toMatchObject({
+      state: "IN_CUSTODY",
+      holdCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+    })
+    expect(await moneyOut()).toHaveLength(3)
   })
 })

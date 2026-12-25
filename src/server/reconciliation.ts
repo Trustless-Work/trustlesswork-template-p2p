@@ -157,13 +157,15 @@ function needsConfirm(transaction: OrderTransaction): boolean {
 }
 
 function ownOf(transaction: OrderTransaction): OwnTransaction {
-  const { id, status, txHash, ledgerSeq, action, transitions } = transaction
+  const { id, status, txHash, ledgerSeq, action, signerRole, transitions } =
+    transaction
   return {
     id,
     status,
     txHash,
     ledgerSeq,
     action,
+    signerRole,
     isMove: MOVE_EFFECTS.includes(action),
     isApplied: transitions.length > 0,
   }
@@ -193,6 +195,7 @@ function loadOrder(orderId: string) {
           status: true,
           txHash: true,
           ledgerSeq: true,
+          signerRole: true,
           escrowId: true,
           transitions: { select: { id: true }, take: 1 },
         },
@@ -420,6 +423,17 @@ export async function reconcileOrder(
         isFlooded = true
         log.warn("reconcile.trail_truncated", { orderId })
       }
+    }
+
+    // A party's step waits for custody (FR-006). Retried at once only when step 4 just gave it;
+    // while the order stays CREATED nothing a read shows can apply it, so it holds no webhook back:
+    // a later run (the scheduler watches open and closed orders) judges it once the state moves.
+    if (pending.has("CUSTODY_PENDING")) {
+      const { state } = await db.order.findUniqueOrThrow({
+        where: { id: orderId },
+        select: { state: true },
+      })
+      if (state === "CREATED") pending.delete("CUSTODY_PENDING")
     }
 
     // Step 5: the balance, only with a whole trail and nothing still being read.
