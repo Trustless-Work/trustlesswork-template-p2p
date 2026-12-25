@@ -86,7 +86,7 @@ export function describeStep(order: OrderDetail, isOverdue: boolean): StepText {
     return {
       title: "On hold for review",
       description:
-        "An operator is checking this order on the network. Nothing can be done on it meanwhile, and no time limit runs. The chat and the order stay readable.",
+        "An operator is checking this order on the network. Nothing can be done on it meanwhile, and no time limit takes effect while it is held. The clock keeps running: once the hold is lifted, the usual time limits apply again. The chat and the order stay readable.",
     }
   }
   if (order.isSettling) {
@@ -143,7 +143,8 @@ export function describeStep(order: OrderDetail, isOverdue: boolean): StepText {
     case "COMPLETED":
       return {
         title: isBuyer ? "You received the escrow" : "Trade completed",
-        description: `About ${net} went to the buyer, after fees.`,
+        // The amounts are the result's, from the money rows: never the estimate here.
+        description: `The ${assetCode} left the escrow for the buyer, after fees. The result shows the amounts.`,
       }
     case "CANCELLED":
       return {
