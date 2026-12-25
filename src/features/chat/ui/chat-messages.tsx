@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { useLayoutEffect, useRef } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
@@ -73,9 +73,10 @@ export const ChatMessages = ({
     remember()
   }, [firstId, lastId])
 
-  // The button leaves with the last older page: the focus goes to the list, not to the page.
+  // The button leaves with the last older page: the focus goes to the list, not to the page. In
+  // the same commit that removes the button, so no keypress ever lands on the page in between.
   const hadOlder = useRef(hasOlder)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (
       hadOlder.current &&
       !hasOlder &&
