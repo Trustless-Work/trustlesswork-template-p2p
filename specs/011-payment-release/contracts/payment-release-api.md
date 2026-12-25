@@ -78,6 +78,18 @@ deadline. A `send-transaction` answer of `ESCROW_ALREADY_RELEASED` keeps the tra
 transactions: { action, txHash }[] }`. It is built from the `MoneyMovement` and `EscrowTransaction` rows, never from
 Trustless Work.
 
+It also adds, for every order (#73 review):
+
+- `isHeld: boolean`. A held order answers `actions: []`: nothing is offered until the hold is lifted (OD-B19, OD-B20).
+- `inFlight: { id, action } | null`: the caller's own `MARK_PAID` (buyer, order `IN_CUSTODY`) or `APPROVE_AND_RELEASE`
+  (seller, order `PAYMENT_MARKED`) that was sent and has not moved the order yet: `SUBMITTED`, or `CONFIRMED` with no
+  transition citing it. Only when the caller requested it and signs it; never for the other party or the arbiter;
+  never the XDR. The page follows it with `POST …/confirm` (phase, no button) after a reload or in another tab;
+  `FAILED` or `EXPIRED` gives the button back.
+
+The order room shows no amount in the *What comes next* text of a `COMPLETED` order (the result has the real ones),
+and the paying buyer sees one countdown, in the payment area (FR-005).
+
 ## 6. Scheduler step (internal, F-13 #58)
 
 Not a step of every tick. Inside the hourly reconciliation of closed orders that #58 already runs (closed in the last
