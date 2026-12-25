@@ -26,6 +26,9 @@ export const rpcGetTransactionSchema = z.object({
     createdAt: unixSeconds.optional(),
     latestLedgerCloseTime: unixSeconds,
     oldestLedgerCloseTime: unixSeconds,
+    /** The envelope as sent, and its place in the ledger (1 = applied first): `readLandedInvocation`. */
+    envelopeXdr: z.string().min(1).optional(),
+    applicationOrder: z.number().int().nonnegative().optional(),
   }),
 })
 
@@ -40,6 +43,15 @@ export const horizonTransactionSchema = z.object({
   successful: z.boolean(),
   ledger: z.number().int().positive(),
   created_at: z.iso.datetime().transform((value) => new Date(value)),
+})
+
+/**
+ * A landed transaction past the RPC window: its envelope and `paging_token`, the TOID whose bits
+ * 12–31 are its application order in the ledger (SEP-35).
+ */
+export const horizonLandedTransactionSchema = horizonTransactionSchema.extend({
+  envelope_xdr: z.string().min(1),
+  paging_token: z.string().regex(/^\d+$/),
 })
 
 /** Who submitted a transaction (`/transactions/{hash}`): its source account. */

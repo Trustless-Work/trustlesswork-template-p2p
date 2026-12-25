@@ -1,0 +1,14 @@
+{
+  "type": "https://docs.trustlesswork.com/trustless-work/v2-en/api-rest/errors/escrow-already-released",
+  "title": "Conflict",
+  "status": 409,
+  "code": "ESCROW_ALREADY_RELEASED",
+  "detail": "Escrow funds were already released.",
+  "instance": "/escrow/single-release/v2/approve-and-release-milestones",
+  "traceId": "94f3bd22-32c3-4c41-91f8-a736b052c51d",
+  "extensions": {
+    "contractId": "CDSLTSYKNNIKMX67VZNAVRLTRBCTTJ5NP6KHPLKPNCRPTKK2RCSVPDM3",
+    "type": "single-release",
+    "method": "approve_and_release_milestones"
+  }
+}

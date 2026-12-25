@@ -11,8 +11,10 @@ import type { OrderRole, OrderState } from "@/domain/order"
 import {
   checkTransition,
   type OrderAction,
+  type OrderActor,
   roleIn,
 } from "@/domain/order-state-machine"
+import { isReleaseFinal } from "@/domain/outside-action"
 import {
   type EscrowTransaction,
   type Order,
@@ -38,15 +40,18 @@ import { trustlessWork } from "@/lib/trustless-work/client"
 import { isEscrowServiceError } from "@/lib/trustless-work/errors"
 import { isStellarContractAddress } from "@/types"
 
+import { placeAgainstCustody } from "./custody"
 import { recheckDeposit } from "./deposit-verification"
 import { raiseIntegrityAlert } from "./integrity"
 import { expectedEscrowConfig } from "./escrow-config"
 import { moveOrder, onHoldError, transitionError } from "./order-transitions"
 
-/** The order action that each on-chain action of F-04 serves. */
+/** The order action that each on-chain action a party submits serves (F-04, F-05). */
 const ORDER_ACTION_OF: Partial<Record<EscrowAction, OrderAction>> = {
   DEPLOY: "DEPOSIT_VERIFIED",
   FUND: "DEPOSIT_VERIFIED",
+  MARK_PAID: "PAYMENT_NOTICE",
+  APPROVE_AND_RELEASE: "SELLER_CONFIRMATION",
 }
 const OPEN: EscrowTxStatus[] = ["BUILT", "SUBMITTED"]
 /** Trustless Work answered 429: nothing was relayed, the same signed XDR may go again. */
@@ -320,12 +325,36 @@ async function settle(
 }
 
 /**
+ * The confirmed steps whose effect is an order move, and that move (#59 T046, F-05). Applied in
+ * ledger order (FR-036) by `reconcileOrder`; the page's confirm applies one directly only when no
+ * earlier step of the order waits.
+ */
+const STEP_MOVE_OF: Partial<Record<EscrowAction, OrderAction>> = {
+  DISPUTE: "PARTY_DISPUTE",
+  MARK_PAID: "PAYMENT_NOTICE",
+  APPROVE_AND_RELEASE: "SELLER_CONFIRMATION",
+}
+const STEP_ACTIONS = Object.keys(STEP_MOVE_OF) as EscrowAction[]
+/**
+ * The steps whose effect also applies to a transaction the app built. Adopted outside steps
+ * (`requestedById` null) always apply. The app's own notice and release plug in here with their
+ * tests: `MARK_PAID` in #69 (T010), `APPROVE_AND_RELEASE` in #70 (T017, `releaseMoney` is its
+ * proof). Until then an own one changes nothing and waits.
+ */
+const OWN_STEP_EFFECTS: readonly EscrowAction[] = ["DISPUTE"]
+
+interface ConfirmStepOptions extends ConfirmOptions {
+  /** The caller applies the step effects itself, in ledger order (`reconcileOrder`, FR-036). */
+  readonly deferSteps?: boolean
+}
+
+/**
  * Settles a transaction from the network and applies its effect. No session: the caller checked
  * who may ask (the confirm route, F-13 webhooks and reconciliation, F-06's timeout). Idempotent.
  */
 export async function confirmEscrowTransaction(
   txId: string,
-  { requestId }: ConfirmOptions
+  { requestId, deferSteps = false }: ConfirmStepOptions
 ): Promise<TransactionStatus> {
   const log = createLogger({ requestId, action: "escrow_tx.confirm" })
   const found = await db.escrowTransaction.findUnique({ where: { id: txId } })
@@ -345,50 +374,207 @@ export async function confirmEscrowTransaction(
     transaction.status === "CONFIRMED" && transaction.action === "FUND"
       ? await recheckDeposit(transaction.orderId, { requestId })
       : null
-  if (transaction.status === "CONFIRMED" && transaction.action === "DISPUTE") {
-    await applyPartyDispute(transaction, requestId, log)
+  if (
+    !deferSteps &&
+    transaction.status === "CONFIRMED" &&
+    STEP_ACTIONS.includes(transaction.action) &&
+    !(await waitsForEarlierStep(transaction))
+  ) {
+    await applyStepEffect(transaction.id, { requestId })
   }
   // Read after the effect: the order state it may have changed.
   return toStatus(transaction, check)
 }
 
 /**
- * The effect of a confirmed party dispute (#59 T046, adopted from the chain or sent by the app):
- * `PARTY_DISPUTE` with the transaction as proof, at the time it was sent. Idempotent through the
- * proof. A refusal (a hold, a state that moved on) changes nothing and is tried at the next
- * confirmation: after a lift, reconciliation confirms it again.
+ * FR-036 for a confirmation outside `reconcileOrder`: a confirmed step of the order that landed
+ * before this one, or in the same ledger, and whose effect is not applied yet goes first. Both stay
+ * pending; `reconcileOrder` applies them in ledger order.
  */
-async function applyPartyDispute(
-  transaction: EscrowTransaction,
-  requestId: string,
-  log: Logger
-): Promise<void> {
-  const { orderId, signerRole } = transaction
-  if (signerRole !== "BUYER" && signerRole !== "SELLER") return
+async function waitsForEarlierStep(
+  transaction: EscrowTransaction
+): Promise<boolean> {
+  if (transaction.ledgerSeq === null) return false
+  const earlier = await db.escrowTransaction.findFirst({
+    where: {
+      orderId: transaction.orderId,
+      id: { not: transaction.id },
+      status: "CONFIRMED",
+      action: { in: STEP_ACTIONS },
+      ledgerSeq: { lte: transaction.ledgerSeq },
+      transitions: { none: {} },
+    },
+    select: { id: true },
+  })
+  return earlier !== null
+}
+
+/** What applying a confirmed step's effect came to (FR-036, FR-037). */
+export type StepOutcome =
+  /** Its `OrderTransition` exists, from this call or an earlier one. */
+  | "applied"
+  /** The order is held: applied after the lift (OD-B20). */
+  | "held"
+  /** A read has not shown what it needs yet (Horizon effects, the chain), or the order just changed. */
+  | "waiting"
+  /** The order's rule refuses it now: state, time or signer. */
+  | "refused"
+
+function partyOf(
+  { signerRole }: EscrowTransaction,
+  order: Pick<Order, "buyerId" | "sellerId">
+): OrderActor | null {
+  if (signerRole === "BUYER") return { role: "buyer", userId: order.buyerId }
+  if (signerRole === "SELLER") return { role: "seller", userId: order.sellerId }
+  return null
+}
+
+/**
+ * The effect of a confirmed step, sent by the app or adopted from the chain: its order move with the
+ * transaction as proof, at the time it was sent (FR-031). A party's dispute → `PARTY_DISPUTE`; the
+ * buyer's notice → `PAYMENT_NOTICE`, proven by its own landed transaction (no state read); the
+ * seller's release → `SELLER_CONFIRMATION` only once proven (`releaseMoney`). Idempotent through the
+ * proof. Changes nothing when it is not applied; it never alerts: `reconcileOrder` decides what a
+ * refusal means in ledger order.
+ */
+export async function applyStepEffect(
+  txId: string,
+  { requestId }: ConfirmOptions
+): Promise<StepOutcome> {
+  const log = createLogger({ requestId, action: "escrow_tx.effect" })
+  const transaction = await db.escrowTransaction.findUniqueOrThrow({
+    where: { id: txId },
+  })
+  const action = STEP_MOVE_OF[transaction.action]
+  if (transaction.status !== "CONFIRMED" || !action) {
+    throw new Error(`${transaction.action} has no confirmed step to apply`)
+  }
+  const { orderId, txHash } = transaction
+  const isAdopted = transaction.requestedById === null
+  if (!isAdopted && !OWN_STEP_EFFECTS.includes(transaction.action)) {
+    log.warn("escrow_tx.effect_not_built", { orderId, txHash })
+    return "waiting"
+  }
+  const applied = await db.orderTransition.findFirst({
+    where: { orderId, escrowTransactionId: transaction.id },
+    select: { id: true },
+  })
+  if (applied) return "applied"
   const order = await db.order.findUniqueOrThrow({
     where: { id: orderId },
-    select: { buyerId: true, sellerId: true },
+    include: { escrow: true },
   })
-  const actor =
-    signerRole === "BUYER"
-      ? { role: "buyer" as const, userId: order.buyerId }
-      : { role: "seller" as const, userId: order.sellerId }
+  if (order.holdAt) return "held"
+  // Sent before the deposit that gave custody: the order never allowed it (FR-006), whatever its
+  // state now. Its place in a shared ledger may not be readable yet.
+  if (transaction.ledgerSeq !== null) {
+    const place = await placeAgainstCustody(orderId, {
+      txHash,
+      ledgerSeq: Number(transaction.ledgerSeq),
+    })
+    if (place === "unknown") return "waiting"
+    if (place === "before") {
+      log.warn("escrow_tx.effect_not_applied", {
+        orderId,
+        txHash,
+        code: "BEFORE_CUSTODY",
+      })
+      return "refused"
+    }
+  }
+
+  // The rule first, with no Trustless Work call: a step that cannot apply costs no Trustless Work call.
+  const actor = partyOf(transaction, order)
+  const rule =
+    actor &&
+    checkTransition(order, {
+      action,
+      actor,
+      at: transaction.submittedAt ?? new Date(),
+      hasDeclaration: false,
+    })
+  if (!actor || !rule || "problem" in rule) {
+    log.warn("escrow_tx.effect_not_applied", {
+      orderId,
+      txHash,
+      code: rule && "problem" in rule ? rule.problem : "ACTOR_NOT_ALLOWED",
+    })
+    return "refused"
+  }
+
+  let money: Prisma.MoneyMovementCreateManyInput[] = []
+  if (transaction.action === "APPROVE_AND_RELEASE") {
+    const proven = await releaseMoney(transaction, order, log, requestId)
+    if (proven === null) return "waiting"
+    money = proven
+  }
   try {
     await moveOrder({
       orderId,
-      action: "PARTY_DISPUTE",
+      action,
       actor,
       requestId,
       escrowTransactionId: transaction.id,
+      money,
     })
+    return "applied"
   } catch (error) {
     if (!(error instanceof ApiError)) throw error
     log.warn("escrow_tx.effect_not_applied", {
       orderId,
-      txHash: transaction.txHash,
+      txHash,
       code: error.code,
     })
+    if (error.code === "ORDER_ON_HOLD") return "held"
+    return error.code === "ORDER_CHANGED" ? "waiting" : "refused"
   }
+}
+
+/**
+ * A release moves the order only once it is proven (FR-014, FR-015, FR-037): its money rows
+ * (recorded when it settled, else read now from Horizon; none when they mismatch, with the
+ * `MONEY_MISMATCH` alert), then the escrow released with the seller's approval. Null while either
+ * is not readable yet: nothing moves on an unverified release.
+ */
+async function releaseMoney(
+  transaction: EscrowTransaction,
+  order: Order & { escrow: { contractId: string } | null },
+  log: Logger,
+  requestId: string
+): Promise<Prisma.MoneyMovementCreateManyInput[] | null> {
+  const recorded = await db.moneyMovement.findFirst({
+    where: { orderId: order.id, txHash: transaction.txHash },
+    select: { id: true },
+  })
+  let money: Prisma.MoneyMovementCreateManyInput[] = []
+  if (!recorded) {
+    const rows = await payoutRowsOf(
+      transaction,
+      "APPROVE_AND_RELEASE",
+      Number(transaction.ledgerSeq ?? 0),
+      log,
+      requestId
+    )
+    if (rows === null) return null
+    money = rows
+  }
+  const contractId = order.escrow?.contractId
+  if (!contractId || !isStellarContractAddress(contractId)) return null
+  try {
+    const onChain = await trustlessWork().readOnChainEscrow(contractId)
+    if (isReleaseFinal(onChain, order.sellerAddress)) return money
+    log.info("escrow_tx.release_not_final", {
+      orderId: order.id,
+      txHash: transaction.txHash,
+    })
+  } catch (error) {
+    log.warn("escrow_tx.release_unread", {
+      orderId: order.id,
+      txHash: transaction.txHash,
+      ...describeError(error),
+    })
+  }
+  return null
 }
 
 /**
@@ -676,29 +862,66 @@ export async function submitEscrowTransaction(
     )
   }
 
+  return claimAndSend(
+    { orderId, txId, signedXdr, now },
+    (transaction) => assertCanSubmit(transaction, session, now),
+    { requestId },
+    log
+  )
+}
+
+interface SignedSend {
+  readonly orderId: string
+  readonly txId: string
+  /** Already checked against the build: hash, source, signature and expiry. */
+  readonly signedXdr: string
+  /** The time of sending: what counts against a deadline (FR-031). */
+  readonly now: Date
+}
+
+/**
+ * The write-ahead claim and the send (FR-032), the one way a signed transaction leaves: under the
+ * lock of the order, `assertAllowed` checks it again and the row turns SUBMITTED before anything
+ * is sent; then Trustless Work relays it. Only the network ends it. Used by the parties' submit
+ * and, in #71, by the platform signer.
+ */
+async function claimAndSend(
+  { orderId, txId, signedXdr, now }: SignedSend,
+  assertAllowed: (transaction: EscrowTransaction & { order: Order }) => void,
+  { requestId }: ConfirmOptions,
+  log: Logger
+): Promise<SubmitResult> {
   // Under the lock of the order: a cancellation (F-06) cannot slip between the checks and the
   // claim. Committed before sending; no network call inside.
-  let wait: { seconds: number; transaction: EscrowTransaction } | null
+  let claimed: {
+    wait: { seconds: number; transaction: EscrowTransaction } | null
+    txHash: string
+  }
   try {
-    wait = await db.$transaction(async (tx) => {
+    claimed = await db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM "Order" WHERE "id" = ${orderId}::uuid FOR UPDATE`
       const transaction = await tx.escrowTransaction.findFirst({
         where: { id: txId, orderId },
         include: { order: true },
       })
       if (!transaction) throw notFound()
-      assertCanSubmit(transaction, session, now)
+      assertAllowed(transaction)
 
       if (transaction.status === "SUBMITTED") {
         const elapsed =
           now.getTime() - (transaction.submittedAt?.getTime() ?? 0)
         const remaining = Math.ceil(RESEND_AFTER_SECONDS - elapsed / 1000)
-        if (remaining > 0) return { seconds: remaining, transaction }
+        if (remaining > 0) {
+          return {
+            wait: { seconds: remaining, transaction },
+            txHash: transaction.txHash,
+          }
+        }
       }
       if (!(await claim(tx, transaction, now))) {
         throw conflict("ALREADY_SUBMITTED", "This transaction was already sent")
       }
-      return null
+      return { wait: null, txHash: transaction.txHash }
     })
   } catch (error) {
     // The partial index allows one SUBMITTED per order.
@@ -710,6 +933,7 @@ export async function submitEscrowTransaction(
     }
     throw error
   }
+  const { wait, txHash } = claimed
   if (wait) {
     return {
       outcome: "rate_limited",
@@ -717,7 +941,7 @@ export async function submitEscrowTransaction(
       retryAfterSeconds: wait.seconds,
     }
   }
-  log.info("escrow_tx.submitted", { txHash: found.txHash })
+  log.info("escrow_tx.submitted", { txHash })
 
   try {
     const sent = await trustlessWork().sendTransaction(signedXdr)
@@ -725,7 +949,7 @@ export async function submitEscrowTransaction(
       where: { id: txId, status: "SUBMITTED" },
       data: { ledgerSeq: sent.ledger },
     })
-    log.info("escrow_tx.relayed", { txHash: found.txHash, result: sent.result })
+    log.info("escrow_tx.relayed", { txHash, result: sent.result })
   } catch (error) {
     return afterFailedSend(txId, error, { requestId }, log)
   }

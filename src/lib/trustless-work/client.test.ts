@@ -15,6 +15,9 @@ import depositsFixture from "./fixtures/escrow-deposits.json"
 import eventsFixture from "./fixtures/escrow-events.json"
 import adminEventsFixture from "./fixtures/escrow-events-admin.json"
 import detailFixture from "./fixtures/escrow-detail.json"
+import alreadyReleased from "./fixtures/problem-escrow-already-released.json"
+import signerNotBoth from "./fixtures/problem-signer-must-be-approver-and-release-signer.json"
+import simulationFailed from "./fixtures/problem-simulation-failed.json"
 import onChainFixture from "./fixtures/onchain-escrow.json"
 import authMissing from "./fixtures/problem-auth-credential-missing.json"
 import badRequest from "./fixtures/problem-bad-request.json"
@@ -35,7 +38,10 @@ import sendSubmitted from "./fixtures/send-submitted.json"
 // build-deploy, build (fund), send-deployed and send-submitted; their unsignedXdr is a
 // placeholder. Written from the vendor docs, because no run produced them:
 // send-indexer-lagging and the problems too-many-requests, tx-too-late,
-// fee-bump-rejected and receiver-trustline-missing.
+// fee-bump-rejected and receiver-trustline-missing. Recorded from builds that sign nothing
+// (2026-12-25, F-05 T001): escrow-already-released and signer-must-be-approver-and-release-signer
+// (approve-and-release on a released testnet escrow, by its seller and by its buyer) and
+// simulation-failed (a status change on that released escrow).
 
 const BASE = "https://tw.test"
 const KEY = "key-id.key-secret"
@@ -217,7 +223,7 @@ describe("a build: buildDeploy", () => {
   })
 })
 
-describe("buildFund and buildApproveAndRelease", () => {
+describe("buildFund, buildChangeMilestoneStatus and buildApproveAndRelease", () => {
   it("funds with a number amount", async () => {
     const fetchMock = recorded({ status: 200, body: buildFixture })
 
@@ -251,6 +257,124 @@ describe("buildFund and buildApproveAndRelease", () => {
       hasTimeout: true,
       body: { contractId: CONTRACT, signer: SELLER, milestoneIndexes: [0] },
     })
+  })
+
+  it("ESCROW_ALREADY_RELEASED: a 409 refusal with its code and trace (FR-016)", async () => {
+    const error = await failure(
+      adapter(
+        recorded({ status: 409, body: alreadyReleased })
+      ).buildApproveAndRelease({
+        contractId: CONTRACT,
+        signer: SELLER,
+        milestoneIndexes: [0],
+      })
+    )
+
+    expect(error).toMatchObject({
+      kind: "rejected",
+      operation: "buildApproveAndRelease",
+      status: 409,
+      code: "ESCROW_ALREADY_RELEASED",
+      traceId: alreadyReleased.traceId,
+    })
+    expect(error.message).not.toContain(alreadyReleased.detail)
+  })
+
+  it("a release by a wallet missing a role: 403 with its code", async () => {
+    const error = await failure(
+      adapter(
+        recorded({ status: 403, body: signerNotBoth })
+      ).buildApproveAndRelease({
+        contractId: CONTRACT,
+        signer: BUYER,
+        milestoneIndexes: [0],
+      })
+    )
+
+    expect(error).toMatchObject({
+      kind: "rejected",
+      status: 403,
+      code: "ESCROW_SIGNER_MUST_BE_APPROVER_AND_RELEASE_SIGNER",
+    })
+  })
+
+  it("marks milestone 0 with the buyer as service provider, on the single-release path (FR-007)", async () => {
+    const fetchMock = recorded({ status: 200, body: buildFixture })
+
+    await expect(
+      adapter(fetchMock).buildChangeMilestoneStatus({
+        contractId: CONTRACT,
+        signer: BUYER,
+        status: "payment_marked",
+        evidence: "p2p-evidence:01a2aa36-0000-7000-8000-000000000001",
+      })
+    ).resolves.toEqual(buildFixture)
+    expect(request(fetchMock)).toMatchObject({
+      url: `${BASE}/escrow/single-release/v2/change-milestone-status`,
+      method: "POST",
+      apiKey: KEY,
+      hasTimeout: true,
+      body: {
+        contractId: CONTRACT,
+        serviceProvider: BUYER,
+        updates: [
+          {
+            index: 0,
+            newStatus: "payment_marked",
+            newEvidence: "p2p-evidence:01a2aa36-0000-7000-8000-000000000001",
+          },
+        ],
+      },
+    })
+  })
+
+  it("sends no evidence field without a receipt: the escrow keeps its evidence", async () => {
+    const fetchMock = recorded({ status: 200, body: buildFixture })
+
+    await adapter(fetchMock).buildChangeMilestoneStatus({
+      contractId: CONTRACT,
+      signer: BUYER,
+      status: "payment_marked",
+    })
+
+    expect(request(fetchMock).body).toEqual({
+      contractId: CONTRACT,
+      serviceProvider: BUYER,
+      updates: [{ index: 0, newStatus: "payment_marked" }],
+    })
+  })
+
+  it("a status change the contract refuses (a released escrow) is unavailable, with its code", async () => {
+    const error = await failure(
+      adapter(
+        recorded({ status: 503, body: simulationFailed })
+      ).buildChangeMilestoneStatus({
+        contractId: CONTRACT,
+        signer: BUYER,
+        status: "payment_marked",
+      })
+    )
+
+    expect(error).toMatchObject({
+      kind: "unavailable",
+      operation: "buildChangeMilestoneStatus",
+      code: "STELLAR_SIMULATION_FAILED",
+    })
+  })
+
+  it("without an API key: no status change is built", async () => {
+    const fetchMock = recorded({ status: 200, body: buildFixture })
+
+    const error = await failure(
+      adapter(fetchMock, { apiKey: undefined }).buildChangeMilestoneStatus({
+        contractId: CONTRACT,
+        signer: BUYER,
+        status: "payment_marked",
+      })
+    )
+
+    expect(error.code).toBe("TRUSTLESS_WORK_NOT_CONFIGURED")
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it("times out on our own calls too", async () => {

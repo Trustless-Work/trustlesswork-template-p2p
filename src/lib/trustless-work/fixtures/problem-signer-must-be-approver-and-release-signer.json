@@ -1,0 +1,14 @@
+{
+  "type": "https://docs.trustlesswork.com/trustless-work/v2-en/api-rest/errors/escrow-signer-must-be-approver-and-release-signer",
+  "title": "Forbidden",
+  "status": 403,
+  "code": "ESCROW_SIGNER_MUST_BE_APPROVER_AND_RELEASE_SIGNER",
+  "detail": "approve_and_release_milestones requires the signer to be in BOTH roles.approvers and roles.release_signers.",
+  "instance": "/escrow/single-release/v2/approve-and-release-milestones",
+  "traceId": "a7e49aba-f5b2-437a-8c2a-8df98f160edf",
+  "extensions": {
+    "contractId": "CDSLTSYKNNIKMX67VZNAVRLTRBCTTJ5NP6KHPLKPNCRPTKK2RCSVPDM3",
+    "type": "single-release",
+    "method": "approve_and_release_milestones"
+  }
+}

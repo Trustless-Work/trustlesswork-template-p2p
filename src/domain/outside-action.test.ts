@@ -3,8 +3,15 @@ import { describe, expect, it } from "vitest"
 import type { OrderState } from "./order"
 import {
   classifyOutsideAction,
+  type ContractCall,
   F13_VERIFIED_STEPS,
+  isMarkPaidInvocation,
+  isOrderedStep,
   isPartyDisputeVerified,
+  isReleaseFinal,
+  isReleaseInvocation,
+  isReleaseVerified,
+  type LandedCall,
   type OutsideAction,
   type OutsideEffect,
   type SignerRole,
@@ -234,13 +241,13 @@ describe("classifyOutsideAction", () => {
   })
 
   it("an allowed step without its verifier is unverified, held only if money moved", () => {
-    expect(classify("MARK_PAID", "buyer", "IN_CUSTODY")).toEqual({
-      alert: "OUTSIDE_ACTION_UNVERIFIED",
-      hold: false,
-    })
-    expect(classify("APPROVE_AND_RELEASE", "seller", "PAYMENT_MARKED")).toEqual(
-      { alert: "OUTSIDE_ACTION_UNVERIFIED", hold: true }
+    const verifiers = new Set<VerifiedStep>(["DISPUTE"])
+    expect(classify("MARK_PAID", "buyer", "IN_CUSTODY", { verifiers })).toEqual(
+      { alert: "OUTSIDE_ACTION_UNVERIFIED", hold: false }
     )
+    expect(
+      classify("APPROVE_AND_RELEASE", "seller", "PAYMENT_MARKED", { verifiers })
+    ).toEqual({ alert: "OUTSIDE_ACTION_UNVERIFIED", hold: true })
     expect(classify("RESOLVE_DISPUTE", "arbiter", "IN_DISPUTE")).toEqual({
       alert: "OUTSIDE_ACTION_UNVERIFIED",
       hold: true,
@@ -351,5 +358,230 @@ describe("isPartyDisputeVerified", () => {
   it("needs a party as the signer", () => {
     expect(isPartyDisputeVerified(disputed, "platform")).toBe(false)
     expect(isPartyDisputeVerified(disputed, "stranger")).toBe(false)
+  })
+})
+
+describe("F13_VERIFIED_STEPS (F-05, FR-033)", () => {
+  it("verifies the dispute, the notice and the release, and accepts them by default", () => {
+    expect([...F13_VERIFIED_STEPS].sort()).toEqual([
+      "APPROVE_AND_RELEASE",
+      "DISPUTE",
+      "MARK_PAID",
+    ])
+    expect(classify("MARK_PAID", "buyer", "IN_CUSTODY")).toEqual({
+      accept: "PAYMENT_NOTICE",
+    })
+    expect(classify("APPROVE_AND_RELEASE", "seller", "PAYMENT_MARKED")).toEqual(
+      { accept: "SELLER_CONFIRMATION" }
+    )
+  })
+
+  it("a late notice is not allowed and never holds: a buyer's signature moves no money", () => {
+    expect(classify("MARK_PAID", "buyer", "IN_CUSTODY", { at: AFTER })).toEqual(
+      { alert: "OUTSIDE_ACTION_NOT_ALLOWED", hold: false }
+    )
+  })
+})
+
+describe("isOrderedStep (FR-036)", () => {
+  it("only a party's or the arbiter's step waits for the steps before it", () => {
+    expect(isOrderedStep("MARK_PAID", "buyer")).toBe(true)
+    expect(isOrderedStep("APPROVE_AND_RELEASE", "seller")).toBe(true)
+    expect(isOrderedStep("DISPUTE", "seller")).toBe(true)
+    expect(isOrderedStep("RESOLVE_DISPUTE", "arbiter")).toBe(true)
+    expect(isOrderedStep("MARK_PAID", "seller")).toBe(false)
+    expect(isOrderedStep("APPROVAL", "seller")).toBe(false)
+    expect(isOrderedStep("ESCROW_CHANGED", "admin")).toBe(false)
+    expect(isOrderedStep("DISPUTE", "platform")).toBe(false)
+    expect(isOrderedStep("DISPUTE", "stranger")).toBe(false)
+  })
+})
+
+describe("chain verifiers of the F-05 steps (T002)", () => {
+  const CONTRACT = "CCI5HXLZMFX4E5EMODHAZVKL7E4UXIXVFJ7PFFKACQZTIYEJ45YLZC65"
+  const PROTOCOL = "GDDL743M3SOW6GN4HOAKU5ACA7QN36ERFBXNHY5BS7HOR2DPOSGMRCYF"
+  const escrow = {
+    contractId: CONTRACT,
+    buyerAddress: ADDRESSES.buyer,
+    sellerAddress: ADDRESSES.seller,
+  }
+  const landed = (
+    call: Partial<ContractCall> | null,
+    successful = true
+  ): LandedCall => ({
+    successful,
+    call: call && {
+      source: ADDRESSES.buyer,
+      contractId: CONTRACT,
+      functionName: "change_milestone_status",
+      args: [],
+      ...call,
+    },
+  })
+  const update = (fields: Record<string, unknown> = {}) => ({
+    milestone_index: 0,
+    new_status: "payment_marked",
+    new_evidence: "p2p-evidence:01a2aa36-0000-7000-8000-000000000001",
+    ...fields,
+  })
+  const notice = (overrides: Partial<ContractCall> = {}) =>
+    landed({ args: [[update()], ADDRESSES.buyer], ...overrides })
+  const releaseCall = (overrides: Partial<ContractCall> = {}) =>
+    landed({
+      source: ADDRESSES.seller,
+      functionName: "approve_and_release_milestones",
+      args: [ADDRESSES.seller, PROTOCOL, [0]],
+      ...overrides,
+    })
+  const chain = ({
+    released = true,
+    approvedBy = [ADDRESSES.seller],
+  }: { released?: boolean; approvedBy?: string[] } = {}) => ({
+    released,
+    milestones: [{ approvals: { approvedBy } }],
+  })
+
+  describe("isMarkPaidInvocation", () => {
+    it("accepts the buyer's milestone 0 → payment_marked, with or without evidence", () => {
+      expect(isMarkPaidInvocation(notice(), escrow)).toBe(true)
+      expect(
+        isMarkPaidInvocation(
+          notice({ args: [[update({ new_evidence: null })], ADDRESSES.buyer] }),
+          escrow
+        )
+      ).toBe(true)
+    })
+
+    it.each(["seller", "arbiter", "platform", "stranger"] as const)(
+      "refuses a status change sent by the %s",
+      (role) => {
+        const by = ADDRESSES[role]
+        expect(
+          isMarkPaidInvocation(
+            notice({ source: by, args: [[update()], by] }),
+            escrow
+          )
+        ).toBe(false)
+        // The buyer as the argument does not help when someone else sent it.
+        expect(isMarkPaidInvocation(notice({ source: by }), escrow)).toBe(false)
+      }
+    )
+
+    it.each([
+      [
+        "another status string",
+        [[update({ new_status: "paid" })], ADDRESSES.buyer],
+      ],
+      [
+        "another milestone",
+        [[update({ milestone_index: 1 })], ADDRESSES.buyer],
+      ],
+      ["two updates", [[update(), update()], ADDRESSES.buyer]],
+      ["no update", [[], ADDRESSES.buyer]],
+      ["another service provider", [[update()], ADDRESSES.seller]],
+      ["a missing argument", [[update()]]],
+      ["updates that are not a list", [update(), ADDRESSES.buyer]],
+    ])("refuses %s", (_, args) => {
+      expect(isMarkPaidInvocation(notice({ args }), escrow)).toBe(false)
+    })
+
+    it("refuses another contract, another function, a failed or undecodable transaction", () => {
+      expect(
+        isMarkPaidInvocation(notice({ contractId: "COTHER" }), escrow)
+      ).toBe(false)
+      expect(
+        isMarkPaidInvocation(notice({ functionName: "dispute_escrow" }), escrow)
+      ).toBe(false)
+      expect(
+        isMarkPaidInvocation(
+          landed({ args: [[update()], ADDRESSES.buyer] }, false),
+          escrow
+        )
+      ).toBe(false)
+      expect(isMarkPaidInvocation(landed(null), escrow)).toBe(false)
+    })
+  })
+
+  describe("isReleaseInvocation, isReleaseFinal and isReleaseVerified", () => {
+    it("verifies the seller's approve-and-release [0] once the escrow reads released with their approval", () => {
+      expect(isReleaseInvocation(releaseCall(), escrow)).toBe(true)
+      expect(isReleaseFinal(chain(), ADDRESSES.seller)).toBe(true)
+      expect(isReleaseVerified(releaseCall(), chain(), escrow)).toBe(true)
+    })
+
+    it.each(["buyer", "arbiter", "platform", "stranger"] as const)(
+      "refuses a release sent by the %s",
+      (role) => {
+        const by = ADDRESSES[role]
+        expect(
+          isReleaseInvocation(
+            releaseCall({ source: by, args: [by, PROTOCOL, [0]] }),
+            escrow
+          )
+        ).toBe(false)
+        expect(isReleaseInvocation(releaseCall({ source: by }), escrow)).toBe(
+          false
+        )
+      }
+    )
+
+    it.each([
+      ["another signer argument", [ADDRESSES.buyer, PROTOCOL, [0]]],
+      ["another milestone", [ADDRESSES.seller, PROTOCOL, [1]]],
+      ["two milestones", [ADDRESSES.seller, PROTOCOL, [0, 0]]],
+      ["no milestone", [ADDRESSES.seller, PROTOCOL, []]],
+      ["a missing argument", [ADDRESSES.seller, [0]]],
+    ])("refuses %s", (_, args) => {
+      expect(isReleaseInvocation(releaseCall({ args }), escrow)).toBe(false)
+      expect(isReleaseVerified(releaseCall({ args }), chain(), escrow)).toBe(
+        false
+      )
+    })
+
+    it("refuses another contract, function, or a failed transaction", () => {
+      expect(
+        isReleaseInvocation(releaseCall({ contractId: "COTHER" }), escrow)
+      ).toBe(false)
+      expect(
+        isReleaseInvocation(
+          releaseCall({ functionName: "release_funds" }),
+          escrow
+        )
+      ).toBe(false)
+      expect(
+        isReleaseInvocation(
+          landed(
+            {
+              source: ADDRESSES.seller,
+              functionName: "approve_and_release_milestones",
+              args: [ADDRESSES.seller, PROTOCOL, [0]],
+            },
+            false
+          ),
+          escrow
+        )
+      ).toBe(false)
+    })
+
+    it("is not final until released, and only with the seller's approval", () => {
+      expect(isReleaseFinal(chain({ released: false }), ADDRESSES.seller)).toBe(
+        false
+      )
+      expect(isReleaseFinal(chain({ approvedBy: [] }), ADDRESSES.seller)).toBe(
+        false
+      )
+      expect(
+        isReleaseFinal(
+          chain({ approvedBy: [ADDRESSES.buyer] }),
+          ADDRESSES.seller
+        )
+      ).toBe(false)
+      expect(
+        isReleaseFinal({ released: true, milestones: [] }, ADDRESSES.seller)
+      ).toBe(false)
+      expect(
+        isReleaseVerified(releaseCall(), chain({ released: false }), escrow)
+      ).toBe(false)
+    })
   })
 })

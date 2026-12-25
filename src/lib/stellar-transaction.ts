@@ -1,10 +1,15 @@
 import {
+  Address,
   FeeBumpTransaction,
   Keypair,
   Networks,
+  scValToNative,
   type Transaction,
   TransactionBuilder,
+  xdr,
 } from "@stellar/stellar-sdk"
+
+import type { ContractCall } from "@/domain/outside-action"
 
 export type XdrProblem =
   | "UNPARSABLE"
@@ -57,6 +62,40 @@ function readOf(transaction: Transaction): ReadTransaction {
 export function readBuiltXdr(xdr: string): ReadTransaction | null {
   const parsed = parse(xdr)
   return "problem" in parsed ? null : readOf(parsed.transaction)
+}
+
+/**
+ * The one contract call of an envelope (F-05 verifiers, FR-033): its source, contract, function and
+ * arguments as plain values. Null when the envelope is not exactly one contract call. A fee-bump is
+ * read through to its inner transaction: the network applied that one.
+ */
+export function readInvocation(envelopeXdr: string): ContractCall | null {
+  try {
+    const envelope = TransactionBuilder.fromXDR(envelopeXdr, Networks.TESTNET)
+    const transaction =
+      envelope instanceof FeeBumpTransaction
+        ? envelope.innerTransaction
+        : envelope
+    const [operation, ...more] = transaction.operations
+    if (
+      !operation ||
+      more.length > 0 ||
+      operation.type !== "invokeHostFunction" ||
+      operation.func.switch() !==
+        xdr.HostFunctionType.hostFunctionTypeInvokeContract()
+    ) {
+      return null
+    }
+    const call = operation.func.invokeContract()
+    return {
+      source: operation.source ?? transaction.source,
+      contractId: Address.fromScAddress(call.contractAddress()).toString(),
+      functionName: call.functionName().toString(),
+      args: call.args().map((arg) => scValToNative(arg) as unknown),
+    }
+  } catch {
+    return null
+  }
 }
 
 /**

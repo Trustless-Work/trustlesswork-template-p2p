@@ -158,6 +158,11 @@ idempotent, and move orders only through `moveOrder`:
 - `confirmEscrowTransaction(txId, { requestId })`: settles one transaction by its hash and applies its effect (the
   deploy records the `Escrow` reference; the fund runs the deposit check). Called by the confirm route and by
   `reconcileOrder` (§8 step 4).
+- **Steps in ledger order** (F-05 FR-036): a party's dispute, payment notice or release moves the order only in ledger
+  order with the order's other steps, custody included (a step that landed before the deposit that gave custody is never
+  applied). `reconcileOrder` applies them, own and adopted, sorted by `ledgerSeq`, and inside one ledger by the network's
+  application order. The scheduler's direct confirm only settles by hash (`deferSteps`). The confirm route applies a step
+  at once only when no earlier step of the order known to the database waits (G-16).
 - `recheckDeposit(orderId, { requestId })`: the deposit check of §7; a pass moves the order to `IN_CUSTODY` with the
   fund's `submittedAt`, so a deposit sent before the deadline counts even if confirmed after it. Called by
   `confirmEscrowTransaction` and `reconcileOrder`.
@@ -360,4 +365,5 @@ an order is re-checked when no confirmation arrived in time and after any webhoo
 | G-13 | Users have no XLM for network fees (TW-TX-6, CV-11). | Friendbot during onboarding on testnet; mainnet pending. | `OD-T16`, `OD-T17` |
 | G-14 | A user can sign and submit a role action directly on Stellar, outside the app (for example, a seller releasing before the payment notice). | Reconciliation compares chain and order. An allowed and verified action is adopted as a confirmed transaction. Anything else raises an integrity alert for the operator, and a hold only if it moved money, changed a role or the configuration, or came from the platform's keys (`OD-B19`). A stranger causes neither. A hold refuses every build, send and move (`409 ORDER_ON_HOLD`), never sets a state, and is lifted with `pnpm orders:lift-hold` (`OD-B20`, [`operations.md`](../guides/operations.md)). | F-13 (#59) |
 | G-15 | A buyer who accepts and cancels repeatedly makes the seller pay fees on each return (`OD-B12`). | Fees shown before the deposit. Review limits in the F-06 spec. | F-06 |
+| G-16 | The page's confirm route applies the app's own step at once, but it cannot know a party's wallet step that landed earlier and is not adopted yet (FR-036). | It defers behind every earlier step the database knows; reconciliation adopts a wallet step later and judges it against the state then. A move already applied is not reordered. | F-05 (#67) |
 | G-12 | v2 is beta: endpoints and fields may change. | Re-verify `platforms/trustless-work.md` before each plan; Zod-validate every response. | Every plan |

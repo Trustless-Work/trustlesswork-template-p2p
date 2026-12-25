@@ -62,6 +62,17 @@ export interface FundEscrowInput {
   readonly amount: DecimalAmount
 }
 
+/** The buyer's notice (OD-T14): milestone 0 of the single-release escrow gets `status`. */
+export interface ChangeMilestoneStatusInput {
+  readonly contractId: StellarContractAddress
+  /** The service provider (the buyer): the payload's `serviceProvider`. */
+  readonly signer: string
+  /** At most 50 characters (live 400 `BAD_REQUEST`, 2026-12-25). */
+  readonly status: string
+  /** Opaque, at most 500 characters; absent keeps the current evidence (TW-API). */
+  readonly evidence?: string
+}
+
 export interface ApproveAndReleaseInput {
   readonly contractId: StellarContractAddress
   readonly signer: string
@@ -71,6 +82,9 @@ export interface ApproveAndReleaseInput {
 export interface TrustlessWorkAdapter {
   buildDeploy(input: DeployEscrowInput): Promise<BuiltDeploy>
   buildFund(input: FundEscrowInput): Promise<BuiltTransaction>
+  buildChangeMilestoneStatus(
+    input: ChangeMilestoneStatusInput
+  ): Promise<BuiltTransaction>
   buildApproveAndRelease(
     input: ApproveAndReleaseInput
   ): Promise<BuiltTransaction>
@@ -263,6 +277,27 @@ export function createTrustlessWorkAdapter({
         sdk.fundEscrow(payload, "single-release")
       )
     }),
+    // Single-release has one milestone: index 0 (escrow-config.ts).
+    buildChangeMilestoneStatus: configured(
+      "buildChangeMilestoneStatus",
+      ({ contractId, signer, status, evidence }) =>
+        call("buildChangeMilestoneStatus", buildTransactionSchema, () =>
+          sdk.changeMilestoneStatus(
+            {
+              contractId,
+              serviceProvider: signer,
+              updates: [
+                {
+                  index: 0,
+                  newStatus: status,
+                  ...(evidence !== undefined && { newEvidence: evidence }),
+                },
+              ],
+            },
+            "single-release"
+          )
+        )
+    ),
     // The SDK only has the multi-release path (TW-SDK-4, G-10).
     buildApproveAndRelease: configured("buildApproveAndRelease", (input) =>
       call("buildApproveAndRelease", buildTransactionSchema, () =>
