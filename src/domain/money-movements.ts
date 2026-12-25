@@ -290,3 +290,26 @@ export function depositRowsOf(
   })
   return { rows, leftOut }
 }
+
+/**
+ * #57 T027 (FR-018, SC-005): a settled order's ledger balances when what came in (`DEPOSIT`) equals
+ * what went out (every other kind). Only the order's asset has rows, so a foreign token never
+ * unbalances it. The caller checks it only with a whole trail and an on-chain balance of 0.
+ */
+export function isBalanced(
+  rows: readonly {
+    readonly kind: MovementKind
+    readonly amount: DecimalAmount
+  }[]
+): boolean {
+  const amountsOf = (isDeposit: boolean) =>
+    rows
+      .filter(({ kind }) => (kind === "DEPOSIT") === isDeposit)
+      .map(({ amount }) => amount)
+  return (
+    compareAmounts(
+      sumAmounts(amountsOf(true)),
+      sumAmounts(amountsOf(false))
+    ) === 0
+  )
+}

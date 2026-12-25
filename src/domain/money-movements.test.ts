@@ -7,6 +7,7 @@ import withdrawEffects from "@/lib/fixtures/horizon-effects-t008-withdraw.json"
 import { calculateSettlement } from "./money"
 import {
   depositRowsOf,
+  isBalanced,
   type Effect,
   movementsOf,
   type PayoutContext,
@@ -356,5 +357,41 @@ describe("wholeTransactions", () => {
       "3.4680534"
     )
     expect(recorded.some(({ txHash }) => txHash === "a".repeat(64))).toBe(false)
+  })
+})
+
+describe("isBalanced (#57 T027)", () => {
+  const row = (
+    kind: Parameters<typeof isBalanced>[0][number]["kind"],
+    amount: string
+  ) => ({
+    kind,
+    amount: amount as DecimalAmount,
+  })
+  // The T008 escrow (research §3): one deposit, a release and a withdraw, every fee recorded.
+  const t008 = [
+    row("DEPOSIT", "1.7340267"),
+    row("PAYOUT_TO_BUYER", "1.2179784"),
+    row("PROTOCOL_FEE", "0.0037020"),
+    row("PLATFORM_FEE", "0.0123402"),
+    row("EXCESS_TO_SELLER", "0.4935061"),
+    row("PROTOCOL_FEE", "0.0015000"),
+    row("PLATFORM_FEE", "0.0050000"),
+  ]
+
+  it("balances the T008 numbers to the stroop", () => {
+    expect(isBalanced(t008)).toBe(true)
+  })
+
+  it("is short without the withdraw's fee rows (G-11)", () => {
+    expect(isBalanced(t008.slice(0, -2))).toBe(false)
+  })
+
+  it("is off by one stroop", () => {
+    expect(isBalanced([...t008, row("DEPOSIT", "0.0000001")])).toBe(false)
+  })
+
+  it("balances nothing in and nothing out", () => {
+    expect(isBalanced([])).toBe(true)
   })
 })
