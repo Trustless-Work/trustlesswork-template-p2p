@@ -17,6 +17,8 @@ interface HttpErrorDetails {
   readonly status: number | null
   readonly code?: string
   readonly requestId?: string
+  /** A `429` that says when to try again. */
+  readonly retryAfterSeconds?: number
   readonly cause?: unknown
 }
 
@@ -25,6 +27,7 @@ export class HttpError extends Error {
   readonly status: number | null
   readonly code: string | undefined
   readonly requestId: string | undefined
+  readonly retryAfterSeconds: number | undefined
 
   constructor(message: string, details: HttpErrorDetails) {
     super(message, { cause: details.cause })
@@ -33,6 +36,7 @@ export class HttpError extends Error {
     this.status = details.status
     this.code = details.code
     this.requestId = details.requestId
+    this.retryAfterSeconds = details.retryAfterSeconds
   }
 }
 
@@ -57,6 +61,8 @@ const errorBodySchema = z.object({
   code: z.string(),
   message: z.string(),
   requestId: z.string().optional(),
+  // Never makes the rest of the error unreadable.
+  retryAfterSeconds: z.number().nonnegative().optional().catch(undefined),
 })
 
 const unauthorizedHandlers = new Set<UnauthorizedHandler>()
@@ -84,6 +90,7 @@ async function toHttpError(response: Response): Promise<HttpError> {
       status: response.status,
       code: data?.code,
       requestId: data?.requestId,
+      retryAfterSeconds: data?.retryAfterSeconds,
     }
   )
 }

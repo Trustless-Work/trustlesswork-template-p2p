@@ -77,11 +77,11 @@ Depends on #70 and on F-13 #58 (the scheduler) for T024. Files: `src/lib/trustle
 No dependency (can start at once). Files: `src/domain/chat.ts`, `src/server/chat.ts`,
 `src/app/api/orders/[id]/messages/route.ts`, `src/features/chat/**`, `src/lib/redact.ts` (chat body key).
 
-- [ ] T028 [P] `src/domain/chat.ts`: `CHAT_MAX_LENGTH`, `CHAT_RATE`, `canReadChat(role, state)`, `canWriteChat(role, state)`; tests per role × state (FR-021, FR-024)
-- [ ] T029 `listMessages` (latest page, `before`, `after`, keyset on `(createdAt, id)`, `hasOlder`) / `postMessage`: `toPlainText` + `findTextProblem`; rate count under the order lock (11th in 60 s → `429` with `retryAfterSeconds`; 20 parallel → at most 10 stored); body never logged; db tests (FR-022, FR-023, FR-027, #72 Done when 1)
-- [ ] T030 Route `GET|POST …/messages`; route tests: stranger 404, arbiter reads only in `IN_DISPUTE`, arbiter writing 403, closed order 409; **60 messages: the latest page has 50 and `hasOlder`, `before` returns the first 10 (also for the arbiter in a dispute)**; `before` with `after` → 400 (FR-021, FR-024, FR-025)
-- [ ] T031 [P] `ChatPanel`: text nodes only, no linkify, polling 5 s paused when hidden, `aria-live` announcement of the other party's new messages; tests: `<script>` shown as text, a URL is not a link, announcement fires (FR-022, FR-025, FR-026, #72 Done when 2, 3)
-- [ ] T032 Gate (#72 Done when 4)
+- [x] T028 [P] `src/domain/chat.ts`: `CHAT_MAX_LENGTH`, `CHAT_RATE`, `canReadChat(role, state)`, `canWriteChat(role, state)`; tests per role × state (FR-021, FR-024)
+- [x] T029 `listMessages` (latest page, `before`, `after`, keyset on `(createdAt, id)`, `hasOlder`) / `postMessage`: `toPlainText` + `findTextProblem`; rate count under the order lock (11th in 60 s → `429` with `retryAfterSeconds`; 20 parallel → at most 10 stored); body never logged; db tests (FR-022, FR-023, FR-027, #72 Done when 1)
+- [x] T030 Route `GET|POST …/messages`; route tests: stranger 404, arbiter reads only in `IN_DISPUTE`, arbiter writing 403, closed order 409; **60 messages: the latest page has 50 and `hasOlder`, `before` returns the first 10 (also for the arbiter in a dispute)**; `before` with `after` → 400 (FR-021, FR-024, FR-025)
+- [x] T031 [P] `ChatPanel`: text nodes only, no linkify, polling 5 s paused when hidden, `aria-live` announcement of the other party's new messages; tests: `<script>` shown as text, a URL is not a link, announcement fires (FR-022, FR-025, FR-026, #72 Done when 2, 3)
+- [x] T032 Gate (#72 Done when 4)
 
 ## #73 Build payment and release screens
 
