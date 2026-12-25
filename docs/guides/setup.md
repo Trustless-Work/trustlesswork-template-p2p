@@ -143,7 +143,10 @@ posts only to a URL on this machine, and prints the status codes only.
 | `pnpm webhooks:test --old-timestamp` | `401`: signed right, but 10 minutes old (more than 5 is refused) |
 
 `--type escrow.released` changes the event type, and `--contract C…` the escrow. Without
-`--contract` it uses a contract of no order, so the event is stored as ignored. `--url` targets
+`--contract` it uses a contract of no order, so the event is stored as ignored. With an order's
+contract, its `txHash` is random and never on chain: the event changes nothing, waits as `FAILED`
+`RECONCILE_PENDING`, and stops after 10 attempts with a `webhook.retries_exhausted` alert (about
+5 minutes with `pnpm jobs:dev`). Until then that order's checks are not "complete"; after it, they are again. `--url` targets
 another local port, for example `http://localhost:3100/api/webhooks/trustless-work`. Without a
 secret in `.env`, create a local one:
 `echo "TRUSTLESS_WORK_WEBHOOK_SECRET=whsec_$(openssl rand -base64 32)" >> .env`, then restart the app.
@@ -190,7 +193,8 @@ What brings the app back in line:
   30 seconds by `pnpm jobs:dev` locally. Each run:
   1. confirms by hash the transactions still open (`BUILT` past their expiry, `SUBMITTED` for more
      than 30 seconds). Only the network ends a transaction, never the clock;
-  2. retries the events not finished (after 30 seconds, up to 10 attempts);
+  2. retries the events not finished (after 30 seconds, up to 10 attempts; an event out of attempts
+     is alerted and no longer holds its order back);
   3. reconciles the open orders in turn, then those closed in the last 7 days, at most hourly, from
      the escrow's history in Trustless Work. Every open order gets its turn, also when nothing
      arrived for it, so a missed webhook is caught within a few runs with no page open;

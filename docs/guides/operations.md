@@ -17,7 +17,20 @@ express, the platform records an **integrity alert** for the operator. The full 
 | `OUTSIDE_ACTION_UNVERIFIED` | Allowed in principle, but the platform cannot verify that step yet (F-05, F-06 or F-07 adds it) | Same rule |
 | `PLATFORM_KEY_OUTSIDE_APP` | The platform wallet, the settlement resolver or the admin signed something the app did not send: treat it as a leaked key | Yes |
 | `ESCROW_CHANGED` | The escrow's properties or milestones changed (BR-07) | Yes |
-| `MONEY_MISMATCH` | A payout's recipients or amounts differ from the order's settlement | No |
+| `MONEY_MISMATCH` | A payout's recipients or amounts differ from the order's settlement, or a final order's money rows do not balance (reason `UNBALANCED`) | No |
+
+Most alerts name the transaction (`txHash`). Some carry a `reason` instead or as well:
+
+| Reason | Code | When | Hold |
+| --- | --- | --- | --- |
+| `RELEASED_UNREAD` | Per the release signer (`OUTSIDE_ACTION_NOT_ALLOWED` for a seller in custody) | A flood of deposits hid the events, and the escrow reads released with no payout known to the order. No `txHash`: its money rows wait until the transaction is read | As the code's rule |
+| `RESOLVED_UNREAD` | Per the dispute resolver | The same, for an escrow that reads resolved | As the code's rule |
+| `DISPUTED_UNREAD` | `OUTSIDE_ACTION_UNVERIFIED` | The same, for an escrow that reads disputed. The signer cannot be named, so the order does not move | No |
+| `UNKNOWN_KIND` | `OUTSIDE_ACTION_UNVERIFIED` | A party signed an event kind the platform does not know | No |
+| `UNBALANCED` | `MONEY_MISMATCH` | A final order whose escrow is empty, but deposits ≠ payouts + fees | No |
+
+A release or resolve already alerted, by its hash or from the escrow's state, is not alerted or
+held again when it is read the other way later.
 
 A stranger can cause none of them: deposits, other tokens and TTL extensions by anyone are
 ignored or counted as excess. A buyer can cause an alert but never a hold. A seller holds an order
@@ -36,15 +49,21 @@ A hold is a mark on the order (`Order.holdAt`, `Order.holdCode`), never a state 
   It does not move the order.
 - When the hold is lifted, the next check of the order applies that effect with the time the
   transaction was sent. So nothing is lost and no deadline is missed because of the hold.
-  Today that is the deposit check: the order page, the confirm route or the scheduler run it.
+  Today that is the deposit check (the order page, the confirm route or the scheduler run it) and
+  a party's dispute adopted during the hold (the next scheduler run moves the order).
 
 ### Find them
 
 - Logs: `integrity.alert` with `alert: true` (and `deposit.check_failed` with `alert: true`).
+- Logs: `webhook.retries_exhausted` with `alert: true`: a webhook that named a transaction no read
+  showed, 10 times. It stops retrying and no longer holds its order's checks back; nothing was
+  changed by it. Check the `txHash` in the explorer: a hash that does not exist is a test event
+  (`pnpm webhooks:test` sends random hashes) or a misdelivery.
 - Database, read only (`docker compose exec db psql -U p2p -d p2p` locally):
 
   ```sql
-  SELECT "createdAt", "entityId" AS "orderId", "errorCode", metadata->>'txHash' AS "txHash"
+  SELECT "createdAt", "entityId" AS "orderId", "errorCode", metadata->>'txHash' AS "txHash",
+         metadata->>'reason' AS reason, metadata->>'hold' AS hold
   FROM "AuditLog" WHERE action = 'INTEGRITY_ALERT' ORDER BY "createdAt" DESC LIMIT 20;
 
   SELECT id, state, "holdAt", "holdCode" FROM "Order" WHERE "holdAt" IS NOT NULL;

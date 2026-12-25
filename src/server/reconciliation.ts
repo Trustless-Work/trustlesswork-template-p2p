@@ -33,6 +33,7 @@ import {
   judgeOutsideActions,
   type OutsidePending,
 } from "./outside-actions"
+import { MAX_ATTEMPTS } from "./webhook-inbox"
 
 /**
  * An order escrow has fewer than 10 events and a few deposits: past these bounds the read is cut.
@@ -291,6 +292,8 @@ async function unseenEvents(
     where: {
       orderId,
       status: { in: ["RECEIVED", "FAILED"] },
+      // Out of attempts (`retries_exhausted`, alerted): it no longer holds its order's runs back.
+      attempts: { lt: MAX_ATTEMPTS },
       receivedAt: { lte: startedAt },
       txHash: { not: null },
     },

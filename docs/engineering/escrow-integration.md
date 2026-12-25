@@ -250,7 +250,9 @@ configured network with all `escrow.*` events (TW-WH-1).
      check waiting for the read-model (a short balance read from the chain counts as finished),
      no confirmed deploy without its `Escrow`, no party dispute the chain does not read yet, no
      alerted payout whose effects Horizon has not shown, no signer Horizon has not shown, and every
-     webhook it would cover names a transaction one of its reads showed. Only then `Escrow.reconciledAt` gets the start time,
+     webhook it would cover names a transaction one of its reads showed (an event out of its 10
+     attempts, alerted as `webhook.retries_exhausted`, no longer counts: one unprovable delivery never
+     blocks an order). Only then `Escrow.reconciledAt` gets the start time,
      and the event is `PROCESSED`. Otherwise the event is `FAILED` `RECONCILE_PENDING`, left for
      the scheduler. Webhooks never bypass the domain.
    - **Limit and floods (FR-031):** the events and the trail are read from the first page on every
