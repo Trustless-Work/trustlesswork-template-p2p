@@ -1,6 +1,6 @@
 "use client"
 
-import { useTimeLeft } from "../hooks/use-time-left"
+import { useTimeLeft } from "@/hooks/use-time-left"
 
 const SECOND_MS = 1_000
 

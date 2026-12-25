@@ -42,12 +42,13 @@ export const ACTOR_LABELS: Readonly<Record<Actor, string>> = {
   platform: "Platform",
 }
 
-/** What each action is called, and the feature that builds it. */
+/**
+ * The actions not built yet, and the feature that builds them. The deposit, *I have paid* and
+ * *Confirm and release* are the room's custody and payment areas.
+ */
 export const ACTIONS: Readonly<
   Partial<Record<OrderAction, { readonly label: string; feature: string }>>
 > = {
-  PAYMENT_NOTICE: { label: "I have paid", feature: "F-05" },
-  SELLER_CONFIRMATION: { label: "Confirm and release", feature: "F-05" },
   BUYER_CANCELLATION: { label: "Cancel", feature: "F-06" },
   SELLER_CANCELLATION: { label: "Cancel", feature: "F-06" },
   PARTY_DISPUTE: { label: "Open dispute", feature: "F-07" },
@@ -81,6 +82,13 @@ export function describeStep(order: OrderDetail, isOverdue: boolean): StepText {
   const method = methodsText([order.paymentMethodCode])
   const hadCustody = history.some(({ toState }) => toState === "IN_CUSTODY")
 
+  if (order.isHeld) {
+    return {
+      title: "On hold for review",
+      description:
+        "An operator is checking this order on the network. Nothing can be done on it meanwhile, and no time limit takes effect while it is held. The clock keeps running: once the hold is lifted, the usual time limits apply again. The chat and the order stay readable.",
+    }
+  }
   if (order.isSettling) {
     return {
       title: "The order is being cancelled",
@@ -135,7 +143,8 @@ export function describeStep(order: OrderDetail, isOverdue: boolean): StepText {
     case "COMPLETED":
       return {
         title: isBuyer ? "You received the escrow" : "Trade completed",
-        description: `About ${net} went to the buyer, after fees.`,
+        // The amounts are the result's, from the money rows: never the estimate here.
+        description: `The ${assetCode} left the escrow for the buyer, after fees. The result shows the amounts.`,
       }
     case "CANCELLED":
       return {

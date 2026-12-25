@@ -35,6 +35,8 @@ export function orderDetailResponse(overrides: Record<string, unknown> = {}) {
     platformFee: "0.5000000",
     estimatedNetAmount: "49.35",
     isSettling: false,
+    isHeld: false,
+    inFlight: null,
     actions: ["BUYER_CANCELLATION"],
     history: [historyEntry()],
     now: new Date().toISOString(),

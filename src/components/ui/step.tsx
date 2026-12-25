@@ -18,7 +18,7 @@ const STATES = {
 }
 export type StepState = keyof typeof STATES
 
-interface DepositStepProps {
+interface StepProps {
   number: number
   title: string
   description: string
@@ -29,14 +29,14 @@ interface DepositStepProps {
   children?: React.ReactNode
 }
 
-export const DepositStep = ({
+export const Step = ({
   number,
   title,
   description,
   state,
   phase,
   children,
-}: DepositStepProps) => {
+}: StepProps) => {
   const { icon, label } = STATES[state]
   const isActive =
     state === "current" || state === "running" || state === "failed"

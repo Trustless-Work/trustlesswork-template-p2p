@@ -18,6 +18,7 @@ const show = () =>
     <OrderRoomView
       id="o1"
       custody="custody area"
+      payment="payment area"
       chat="chat area"
       escrow="escrow area"
       evidence="evidence area"
@@ -111,6 +112,75 @@ describe("order room", () => {
   ])("in %s the %s sees the deposit slot: %s", async (state, role, shown) => {
     const text = await showWith({ state, role })
     expect(text.includes("Depositcustody area")).toBe(shown)
+  })
+
+  it.each([
+    ["CREATED", "buyer", null],
+    ["IN_CUSTODY", "buyer", "Payment"],
+    ["IN_CUSTODY", "seller", "Payment"],
+    ["PAYMENT_MARKED", "seller", "Payment"],
+    ["IN_DISPUTE", "buyer", "Payment"],
+    ["IN_DISPUTE", "arbiter", null],
+    ["COMPLETED", "buyer", "Result"],
+    ["COMPLETED", "arbiter", "Result"],
+    ["CANCELLED", "seller", null],
+  ])(
+    "in %s the %s sees the payment slot as: %s",
+    async (state, role, title) => {
+      const text = await showWith({ state, role, actions: [] })
+      expect(text.includes("payment area")).toBe(title !== null)
+      if (title) expect(text).toContain(`${title}payment area`)
+    }
+  )
+
+  it("OD-B19: a held order says so, without a countdown or an action", async () => {
+    const text = await showWith({
+      state: "IN_CUSTODY",
+      isHeld: true,
+      actions: [],
+    })
+    expect(text).toContain("On hold for review")
+    // OD-B20: no limit acts while held; the clock goes on, and no extra time is promised.
+    expect(text).toContain("no time limit takes effect while it is held")
+    expect(text).toContain(
+      "The clock keeps running: once the hold is lifted, the usual time limits apply again."
+    )
+    expect(text).not.toContain("no time limit runs")
+    expect(screen.queryByRole("timer")).toBeNull()
+    expect(screen.queryByText("You can")).toBeNull()
+  })
+
+  it("a completed order states no amount: the result has the real ones", async () => {
+    for (const role of ["buyer", "seller"]) {
+      cleanup()
+      await showWith({ state: "COMPLETED", role, actions: [] })
+      const step = screen
+        .getAllByRole("status")
+        .find(({ textContent }) => textContent?.includes("The result shows"))
+      expect(step?.textContent).not.toMatch(/About|\d/)
+    }
+  })
+
+  it("FR-005: the paying buyer sees one countdown, in the payment area; the seller sees it here", async () => {
+    const deadlineAt = new Date(Date.now() + 600_000).toISOString()
+    await showWith({ state: "IN_CUSTODY", role: "buyer", deadlineAt })
+    expect(screen.queryByRole("timer")).toBeNull()
+    cleanup()
+    await showWith({ state: "IN_CUSTODY", role: "seller", deadlineAt })
+    expect(screen.getByRole("timer")).toBeTruthy()
+    cleanup()
+    await showWith({ state: "PAYMENT_MARKED", role: "buyer", deadlineAt })
+    expect(screen.getByRole("timer")).toBeTruthy()
+  })
+
+  it("F-05 actions are the payment slot, not pending ones", async () => {
+    const text = await showWith({
+      state: "IN_CUSTODY",
+      actions: ["PAYMENT_NOTICE", "BUYER_CANCELLATION", "PARTY_DISPUTE"],
+    })
+    expect(text).not.toContain("I have paid")
+    expect(text).toContain("CancelNot built yet: feature F-06")
+    expect(text).toContain("Open disputeNot built yet: feature F-07")
   })
 
   it("lists the actions that the server allows", async () => {
