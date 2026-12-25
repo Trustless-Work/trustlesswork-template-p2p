@@ -21,7 +21,9 @@ part of the uuid v7, never its timestamp (`research.md` §5). Nothing else from 
 ## 2. `POST /api/orders/[id]/payment-notice` (#69)
 
 The body is empty. It answers `200 BuiltTransaction` (`{ id, action: "MARK_PAID", unsignedXdr, txHash, expiresAt }`):
-the same build while it is valid, a new one after it expires.
+the same build while it is valid and names the buyer's latest receipt, a new one after it expires or after a newer
+receipt. An older build is left to the network: only one notice can move the order, and a second one that lands raises
+no alert.
 
 | Code | Status | When |
 | --- | --- | --- |
@@ -30,7 +32,7 @@ the same build while it is valid, a new one after it expires.
 | `ORDER_STATE_NOT_ALLOWED` | 409 | Not `IN_CUSTODY` |
 | `DEADLINE_PASSED` | 409 | After `paymentDeadlineAt` |
 | `ORDER_ON_HOLD` | 409 | Held |
-| `ESCROW_UNAVAILABLE` | 503 | Trustless Work did not build |
+| `ESCROW_UNAVAILABLE` | 503 | Trustless Work did not build, or built anything but exactly this notice (nothing stored, operator alerted) |
 
 Then the existing `POST …/escrow-transactions/[txId]/submit { signedXdr }` → `202` and `POST …/confirm`. Submit
 refuses with `DEADLINE_PASSED` when the time of sending is after the deadline.

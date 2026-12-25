@@ -39,13 +39,13 @@ Depends on Shared T001–T004. Files: `src/server/payment-notice.ts`,
 `src/app/api/orders/[id]/payment-notice/route.ts`, `src/server/escrow-transactions.ts` (effect),
 `src/domain/escrow-config.ts` (`MILESTONE_STATUS_PAID`), `docs/engineering/escrow-integration.md` §5, §6.
 
-- [ ] T009 `preparePaymentNotice`: buyer, `IN_CUSTODY`, before `paymentDeadlineAt`, not held; `storeBuilt(MARK_PAID)`; evidence `p2p-evidence:<latest receipt id>` or none; idempotent while valid; db tests incl. the seller (403), `CREATED` (409), late (409 `DEADLINE_PASSED`), held (409) (FR-006, FR-007, FR-034, #69 Done when 1)
-- [ ] T010 Effect of a `CONFIRMED` `MARK_PAID` in `confirmEscrowTransaction`: proven by its hash, then `moveOrder(PAYMENT_NOTICE)`; a refused move leaves it `CONFIRMED` with the effect pending; db tests: `confirmationDeadlineAt` = +60 min; signed before the deadline and confirmed after it → still `PAYMENT_MARKED`; **a `CONFIRMED` `MARK_PAID` with no transition is applied by a scheduler run with no page open** (needs #59 T046) (FR-009, FR-031, FR-037)
-- [ ] T011 [P] Test: a receipt added through F-14 without a signature leaves the order `IN_CUSTODY` and creates no transaction (FR-008, #69 Done when 3)
-- [ ] T012 [P] `confirmOpenSteps(orderId, action)` for F-06: confirms every `SUBMITTED` transaction of that action; db tests: a submitted `MARK_PAID` that landed before the payment deadline ends `PAYMENT_MARKED`; **a submitted `APPROVE_AND_RELEASE` that landed before the confirmation deadline ends `COMPLETED`, not `IN_DISPUTE`** (FR-035)
-- [ ] T013 Route `POST …/payment-notice`; route tests per actor; E2E check that the escrow stays funded and unreleased (FR-010, #69 Done when 2)
-- [ ] T014 Docs: `escrow-integration.md` §5 row "Mark paid" (evidence format), §6 reuse paragraph (`confirmOpenSteps`)
-- [ ] T015 Gate (#69 Done when 4)
+- [x] T009 `preparePaymentNotice`: buyer, `IN_CUSTODY`, before `paymentDeadlineAt`, not held; `storeBuilt(MARK_PAID)`; evidence `p2p-evidence:<latest receipt id>` or none; idempotent while valid; db tests incl. the seller (403), `CREATED` (409), late (409 `DEADLINE_PASSED`), held (409) (FR-006, FR-007, FR-034, #69 Done when 1)
+- [x] T010 Effect of a `CONFIRMED` `MARK_PAID` in `confirmEscrowTransaction`: proven by its hash, then `moveOrder(PAYMENT_NOTICE)`; a refused move leaves it `CONFIRMED` with the effect pending; db tests: `confirmationDeadlineAt` = +60 min; signed before the deadline and confirmed after it → still `PAYMENT_MARKED`; **a `CONFIRMED` `MARK_PAID` with no transition is applied by a scheduler run with no page open** (needs #59 T046) (FR-009, FR-031, FR-037)
+- [x] T011 [P] Test: a receipt added through F-14 without a signature leaves the order `IN_CUSTODY` and creates no transaction (FR-008, #69 Done when 3)
+- [x] T012 [P] `confirmOpenSteps(orderId, action)` for F-06: confirms every `SUBMITTED` transaction of that action; db tests: a submitted `MARK_PAID` that landed before the payment deadline ends `PAYMENT_MARKED`; **a submitted `APPROVE_AND_RELEASE` that landed before the confirmation deadline ends `COMPLETED`, not `IN_DISPUTE`** (FR-035)
+- [x] T013 Route `POST …/payment-notice`; route tests per actor; E2E check that the escrow stays funded and unreleased (FR-010, #69 Done when 2)
+- [x] T014 Docs: `escrow-integration.md` §5 row "Mark paid" (evidence format), §6 reuse paragraph (`confirmOpenSteps`)
+- [x] T015 Gate (#69 Done when 4)
 
 ## #70 Implement confirm and release
 
