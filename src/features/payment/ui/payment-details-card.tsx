@@ -20,13 +20,13 @@ export const CopyRows = ({ rows }: { rows: readonly Row[] }) => (
     {rows.map(({ label, value, copy }) => (
       <div
         key={label}
-        className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+        className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0"
       >
-        <div className="flex min-w-0 flex-col gap-1">
-          <dt className="label-mono text-muted-foreground">{label}</dt>
-          <dd className="font-mono text-sm break-all">{value}</dd>
-        </div>
-        <CopyButton text={copy ?? value} label={label} />
+        <dt className="label-mono text-muted-foreground">{label}</dt>
+        <dd className="flex items-center justify-between gap-3">
+          <span className="min-w-0 font-mono text-sm break-all">{value}</span>
+          <CopyButton text={copy ?? value} label={label} />
+        </dd>
       </div>
     ))}
   </dl>
