@@ -5,7 +5,6 @@ import { compareAmounts } from "@/domain/money"
 import {
   depositRowsOf,
   isBalanced,
-  isPayoutAction,
   type MovementKind,
   type TrailEntry,
   wholeTransactions,
@@ -30,7 +29,7 @@ import { escrowAssetContractId } from "./escrow-config"
 import { confirmEscrowTransaction } from "./escrow-transactions"
 import { raiseIntegrityAlert } from "./integrity"
 import {
-  checkUnreadRelease,
+  checkUnreadState,
   judgeOutsideActions,
   type OutsidePending,
 } from "./outside-actions"
@@ -39,9 +38,11 @@ import {
  * An order escrow has fewer than 10 events and a few deposits: past these bounds the read is cut.
  * Every run reads from the first page (no stored cursor), so a cut read is never "not yet": anyone
  * can deposit, and a stranger's flood must cause no retry and no alert (FR-031). A cut events read
- * also reads the newest pages, and the escrow's own state for a release (escrow-integration.md §8).
+ * also reads the newest pages, and the escrow's own flags (escrow-integration.md §8). The event bound
+ * is per direction and small: a flooded order's run stays within 30 Trustless Work calls, the
+ * scheduler's tick (`TICK_TW_CALLS`).
  */
-export const MAX_EVENT_PAGES = 20
+export const MAX_EVENT_PAGES = 3
 export const MAX_TRAIL_PAGES = 20
 /** At most this many entries left out of the money rows are logged by name. */
 const MAX_LOGGED_LEFT_OUT = 20
@@ -367,13 +368,12 @@ export async function reconcileOrder(
     if (!isComplete) {
       isFlooded = true
       log.warn("reconcile.events_truncated", { orderId })
-      // Our own payout, landed or still on its way, explains a released escrow.
-      const hasOwnPayout = order.escrowTransactions.some(
-        ({ action, status }) =>
-          isPayoutAction(action) &&
-          (status === "CONFIRMED" || OPEN.includes(status))
-      )
-      if (!outside.hasPayout && !hasOwnPayout) await checkUnreadRelease(context)
+      // The escrow's flags, explained by what was read or by our own transactions (landed or on the way).
+      const known = new Set<string>(outside.effects)
+      for (const { action, status } of order.escrowTransactions) {
+        if (status === "CONFIRMED" || OPEN.includes(status)) known.add(action)
+      }
+      await checkUnreadState(context, known)
     }
 
     // Step 4: deposits. CREATED → the deposit checks (once per run); later → the money rows.

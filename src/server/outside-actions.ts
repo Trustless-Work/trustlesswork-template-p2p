@@ -36,12 +36,6 @@ export type OutsidePending =
   /** An event with no signer in its payload whose transaction Horizon has not shown yet. */
   | "SIGNER_UNREAD"
 
-const PAYOUT_EFFECTS: readonly OutsideEffect[] = [
-  "APPROVE_AND_RELEASE",
-  "RESOLVE_DISPUTE",
-  "WITHDRAW_EXCESS",
-]
-
 export interface OutsideContext {
   readonly order: OutsideAction["order"] & { readonly id: string }
   readonly escrow: { readonly id: string }
@@ -156,12 +150,17 @@ async function judge(
     return
   }
 
-  await raiseIntegrityAlert(
-    order.id,
-    verdict.alert,
-    { ...factsOf(action, contractId), signerRole },
-    { hold: verdict.hold, requestId }
-  )
+  // The release or resolve alerted before from the escrow's state: its rows, no second hold.
+  const isExplained =
+    SETTLING_EFFECTS.includes(action.effect) && (await isStateAlerted(order.id))
+  if (!isExplained) {
+    await raiseIntegrityAlert(
+      order.id,
+      verdict.alert,
+      { ...factsOf(action, contractId), signerRole },
+      { hold: verdict.hold, requestId }
+    )
+  }
   if (
     isPayoutAction(action.effect) &&
     !(await hasMoneyRows(order.id, action.txHash))
@@ -187,53 +186,154 @@ async function judge(
 export async function judgeOutsideActions(
   events: readonly EscrowEvent[],
   ctx: OutsideContext
-): Promise<{ pending: Set<OutsidePending>; hasPayout: boolean }> {
+): Promise<{ pending: Set<OutsidePending>; effects: Set<OutsideEffect> }> {
   const pending = new Set<OutsidePending>()
   const actions = actionsOf(events)
   for (const action of actions) {
     if (ctx.own.has(action.txHash)) continue
     await judge(action, ctx, pending)
   }
-  const hasPayout = actions.some(
-    ({ effect }) => effect !== null && PAYOUT_EFFECTS.includes(effect)
-  )
-  return { pending, hasPayout }
+  const effects = new Set<OutsideEffect>()
+  for (const { effect } of actions) if (effect !== null) effects.add(effect)
+  return { pending, effects }
 }
 
-/**
- * FR-031: when a flood cut the events read, the escrow's own state still shows a release. A release
- * nobody read is judged from the chain: only the escrow's release signer can release, so it is that
- * role's action, alerted with no transaction (`RELEASED_UNREAD`). Its money rows need the
- * transaction: the balance check (step 5) reports what is missing.
- */
-export async function checkUnreadRelease(ctx: OutsideContext): Promise<void> {
+/** The release and the resolve: the escrow's one payout (single-release), shown by its flags. */
+const SETTLING_EFFECTS: readonly OutsideEffect[] = [
+  "APPROVE_AND_RELEASE",
+  "RESOLVE_DISPUTE",
+]
+/** What an alert judged from the escrow's state, with no transaction, says. */
+const RELEASED_UNREAD = "RELEASED_UNREAD"
+const RESOLVED_UNREAD = "RESOLVED_UNREAD"
+const DISPUTED_UNREAD = "DISPUTED_UNREAD"
+
+/** Alerts of this order for `kinds` read in events, or for `reasons` judged from the state. */
+async function hasAlertFor(
+  orderId: string,
+  kinds: readonly string[],
+  reasons: readonly string[]
+): Promise<boolean> {
+  const alert = await db.auditLog.findFirst({
+    where: {
+      action: "INTEGRITY_ALERT",
+      entityType: "Order",
+      entityId: orderId,
+      OR: [
+        ...kinds.map((kind) => ({
+          metadata: { path: ["eventKind"], string_contains: kind },
+        })),
+        ...reasons.map((reason) => ({
+          metadata: { path: ["reason"], equals: reason },
+        })),
+      ],
+    },
+    select: { id: true },
+  })
+  return alert !== null
+}
+
+/** The payout is known already: its money rows, or an alert for it (read, or judged from state). */
+async function isPayoutKnown(orderId: string): Promise<boolean> {
+  const row = await db.moneyMovement.findFirst({
+    where: { orderId, kind: { in: ["PAYOUT_TO_BUYER", "RETURN_TO_SELLER"] } },
+    select: { id: true },
+  })
+  return (
+    row !== null ||
+    (await hasAlertFor(
+      orderId,
+      ["tw_release", "tw_disp_resolve"],
+      [RELEASED_UNREAD, RESOLVED_UNREAD]
+    ))
+  )
+}
+
+/** A payout already alerted from the escrow's state: its transaction, read later, holds nothing again. */
+function isStateAlerted(orderId: string): Promise<boolean> {
+  return hasAlertFor(orderId, [], [RELEASED_UNREAD, RESOLVED_UNREAD])
+}
+
+async function alertFromState(
+  ctx: OutsideContext,
+  effect: OutsideEffect,
+  signerAddress: string,
+  reason: string
+): Promise<void> {
   const { order, contractId, requestId, log } = ctx
-  const onChain = await trustlessWork().readOnChainEscrow(contractId)
-  if (!onChain.released) return
-  const [releaseSigner] = onChain.roles.releaseSigners
+  const wallets = serverEnv.escrow.platformAddresses
   const verdict = classifyOutsideAction({
-    effect: "APPROVE_AND_RELEASE",
-    signerAddress: releaseSigner ?? "",
+    effect,
+    signerAddress,
     order,
-    wallets: serverEnv.escrow.platformAddresses,
+    wallets,
     at: new Date(),
     verifiers: new Set(),
   })
   if (!("alert" in verdict)) return
-  log.warn("reconcile.release_unread", { orderId: order.id })
+  log.warn("reconcile.state_unread", { orderId: order.id, reason })
   await raiseIntegrityAlert(
     order.id,
     verdict.alert,
     {
       txHash: null,
       contractId,
-      signerRole: signerRoleOf(
-        releaseSigner ?? "",
-        order,
-        serverEnv.escrow.platformAddresses
-      ),
-      reason: "RELEASED_UNREAD",
+      signerRole: signerRoleOf(signerAddress, order, wallets),
+      reason,
     },
     { hold: verdict.hold, requestId }
   )
+}
+
+/**
+ * FR-031: when a flood cut the events read, the escrow's own flags (one read) still show what the
+ * unread middle hid. Each flag nothing read, owned or recorded explains is alerted with no
+ * transaction:
+ * - released → the release signer's release (`RELEASED_UNREAD`); resolved → the resolver's
+ *   (`RESOLVED_UNREAD`). Holds as `OD-B19` says; money rows need the transaction (step 5 reports
+ *   them missing on a final order).
+ * - disputed → `DISPUTED_UNREAD`, never a hold: the signer cannot be named, so nothing is adopted.
+ * `known`: the effects of the events read and of the order's own transactions (landed or on the way).
+ */
+export async function checkUnreadState(
+  ctx: OutsideContext,
+  known: ReadonlySet<string>
+): Promise<void> {
+  const { order, contractId } = ctx
+  const onChain = await trustlessWork().readOnChainEscrow(contractId)
+  const isSettled = onChain.released || onChain.dispute.resolved
+  if (
+    isSettled &&
+    !SETTLING_EFFECTS.some((effect) => known.has(effect)) &&
+    !(await isPayoutKnown(order.id))
+  ) {
+    if (onChain.released) {
+      const [releaseSigner = ""] = onChain.roles.releaseSigners
+      await alertFromState(
+        ctx,
+        "APPROVE_AND_RELEASE",
+        releaseSigner,
+        RELEASED_UNREAD
+      )
+    } else {
+      const [resolver = ""] = onChain.roles.disputeResolvers
+      await alertFromState(ctx, "RESOLVE_DISPUTE", resolver, RESOLVED_UNREAD)
+    }
+  }
+  if (
+    onChain.dispute.isDisputed &&
+    !known.has("DISPUTE") &&
+    !(await hasAlertFor(order.id, ["tw_dispute"], []))
+  ) {
+    ctx.log.warn("reconcile.state_unread", {
+      orderId: order.id,
+      reason: DISPUTED_UNREAD,
+    })
+    await raiseIntegrityAlert(
+      order.id,
+      "OUTSIDE_ACTION_UNVERIFIED",
+      { txHash: null, contractId, reason: DISPUTED_UNREAD },
+      { hold: false, requestId: ctx.requestId }
+    )
+  }
 }

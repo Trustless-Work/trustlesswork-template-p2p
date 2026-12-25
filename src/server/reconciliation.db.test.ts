@@ -12,12 +12,19 @@ import { createSession } from "@/lib/auth/testing/sign-in"
 import { db } from "@/lib/db"
 import { createEscrowTransaction, createOrder } from "@/lib/db/testing/records"
 import type { PlatformAddresses } from "@/lib/env/classes/escrow-env"
+import { parkOpenWork } from "@/lib/db/testing/scheduler"
 import { serverEnv } from "@/lib/env/server"
 import {
   findTransaction,
   readTransactionEffects,
   readTransactionSource,
 } from "@/lib/stellar-network"
+import {
+  newCallMeter,
+  noteCall,
+  withCallMeter,
+} from "@/lib/trustless-work/call-meter"
+import { trustlessWork } from "@/lib/trustless-work/client"
 import { EscrowServiceError } from "@/lib/trustless-work/errors"
 import { calculateSettlement } from "@/domain/money"
 import type { DecimalAmount, StellarAccountAddress } from "@/types"
@@ -30,6 +37,7 @@ import {
   MAX_TRAIL_PAGES,
   reconcileOrder,
 } from "./reconciliation"
+import { newSchedulerMemory, runTick, TICK_TW_CALLS } from "./scheduler"
 import { processEvent, storeEvent } from "./webhook-inbox"
 
 vi.mock("@/lib/stellar-network", () => ({
@@ -469,6 +477,39 @@ describe("reconcileOrder, step 3: outside actions (#59 T046)", () => {
     }
   )
 
+  it("adopts a dispute already resolved by the arbiter: the escrow reads resolved, not disputed", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    // As testnet reads it after a resolve (PR #59): isDisputed false, resolved true.
+    tw.readOnChainEscrow.mockImplementation(async () => ({
+      ...onChain(),
+      dispute: { isDisputed: false, resolved: true },
+    }))
+    const dispute = event("tw_dispute", { signer: buyerAddress, reason: "x" })
+    const resolve = {
+      ...event("tw_disp_resolve", { disputeResolver: wallets.arbiter }),
+      ledgerSeq: FUND_LEDGER + 3,
+    }
+    tw.readEscrowEvents.mockResolvedValue(
+      page([...ownEvents(), dispute, resolve])
+    )
+
+    const result = await reconcileOrder(order.id, OPTIONS)
+
+    // Its money rows wait for Horizon; the dispute is no longer "not yet".
+    expect(result.pending).toEqual(["OUTSIDE_PAYOUT_UNREAD"])
+    expect((await stored()).state).toBe("IN_DISPUTE")
+    expect(await alerts()).toMatchObject([
+      {
+        errorCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+        metadata: expect.objectContaining({
+          txHash: resolve.txHash,
+          signerRole: "arbiter",
+          hold: true,
+        }),
+      },
+    ])
+  })
+
   it("keeps a dispute the chain does not read yet as 'not yet', never an alert", async () => {
     const dispute = event("tw_dispute", { signer: buyerAddress, reason: "x" })
     tw.readEscrowEvents.mockResolvedValue(page([...ownEvents(), dispute]))
@@ -763,6 +804,218 @@ describe("FR-031: a flood of a stranger's dust deposits", () => {
     expect(await alerts()).toHaveLength(0)
     expect((await stored()).holdAt).toBeNull()
     expect(lines.join("\n")).toContain(`"event":"reconcile.events_truncated"`)
+  })
+
+  /** Every read past the first page: the trail of a flooded escrow (200 dust deposits a page). */
+  const floodedTrail = () =>
+    tw.readEscrowDeposits.mockImplementation(async (_id, cursor?: string) =>
+      page([deposit(address(), "0.0000001")], String(Number(cursor ?? 0) + 1))
+    )
+
+  /** The adapter's reads, each counted on the run's meter as the real adapter counts its request. */
+  function metered() {
+    const counted = Object.fromEntries(
+      Object.entries(tw).map(([name, read]) => [
+        name,
+        (...args: unknown[]) => {
+          noteCall()
+          return read(...args)
+        },
+      ])
+    )
+    vi.mocked(trustlessWork).mockImplementation(() => counted as never)
+  }
+  afterEach(() => {
+    vi.mocked(trustlessWork).mockImplementation(() => tw as never)
+  })
+
+  it("spends at most one tick's calls past custody, in the worst case", async () => {
+    await reconcileOrder(order.id, OPTIONS) // in custody
+    const dispute = event("tw_dispute", { signer: buyerAddress, reason: "x" })
+    flooded(() => [dispute, dust()]) // a party dispute to verify in the newest window
+    floodedTrail()
+    disputedOnChain()
+    metered()
+    const meter = newCallMeter()
+
+    await withCallMeter(meter, () => reconcileOrder(order.id, OPTIONS))
+
+    // 3 + 3 event pages, 1 dispute verified, 1 escrow flags, 20 trail pages.
+    expect(meter.calls).toBe(2 * MAX_EVENT_PAGES + 2 + MAX_TRAIL_PAGES)
+    expect(meter.calls).toBeLessThanOrEqual(TICK_TW_CALLS)
+  })
+
+  it("spends at most one tick's calls in CREATED, the deposit check's bound unchanged", async () => {
+    flooded(() => [dust()])
+    floodedTrail()
+    metered()
+    const meter = newCallMeter()
+
+    await withCallMeter(meter, () => reconcileOrder(order.id, OPTIONS))
+
+    expect(await stored()).toMatchObject({ state: "CREATED" })
+    expect(meter.calls).toBeLessThanOrEqual(TICK_TW_CALLS)
+  })
+
+  it.each([0, 0.999])(
+    "lets a healthy order be reconciled within two ticks of a flooded one (rotation start %s)",
+    async (start) => {
+      await parkOpenWork()
+      const inCustody = async (contract: string) => {
+        const created = await createOrder({
+          sellerId: order.sellerId,
+          sellerAddress,
+          buyerId: order.buyerId,
+          buyerAddress,
+          assetIssuer: order.assetIssuer,
+          assetAmount: AMOUNT,
+          depositDeadlineAt: new Date(Date.now() + 10 * 60_000),
+        })
+        await db.order.update({
+          where: { id: created.id },
+          data: { state: "IN_CUSTODY" },
+        })
+        return db.escrow.create({
+          data: {
+            orderId: created.id,
+            contractId: contract,
+            network: "testnet",
+            deployTxHash: hash(),
+          },
+        })
+      }
+      const floodedEscrow = await inCustody(
+        StrKey.encodeContract(randomBytes(32))
+      )
+      const healthy = await inCustody(StrKey.encodeContract(randomBytes(32)))
+      const isFlood = (id: string) => id === floodedEscrow.contractId
+      tw.readEscrowEvents.mockImplementation(
+        async (id: string, cursor?: string) =>
+          isFlood(id)
+            ? page([dust()], String(Number(cursor ?? 0) + 1))
+            : page([])
+      )
+      tw.readEscrowDeposits.mockImplementation(
+        async (id: string, cursor?: string) =>
+          isFlood(id)
+            ? page(
+                [deposit(address(), "0.0000001")],
+                String(Number(cursor ?? 0) + 1)
+              )
+            : page([])
+      )
+      metered()
+      const memory = newSchedulerMemory()
+      const reconciled = async () =>
+        (await db.escrow.findUniqueOrThrow({ where: { id: healthy.id } }))
+          .reconciledAt
+
+      const calls: number[] = []
+      for (let tick = 0; tick < 2 && !(await reconciled()); tick += 1) {
+        calls.push(
+          (
+            await runTick({
+              requestId: `tick-${tick}`,
+              memory,
+              random: () => start,
+            })
+          ).twCalls
+        )
+      }
+
+      expect(await reconciled()).not.toBeNull()
+      for (const spent of calls)
+        expect(spent).toBeLessThanOrEqual(TICK_TW_CALLS)
+    }
+  )
+
+  it("does not alert or hold again a release alerted with its hash, then buried by a flood", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    tw.readEscrowEvents.mockResolvedValue(
+      page([...ownEvents(), ...sellerRelease()])
+    )
+    vi.mocked(readTransactionEffects).mockResolvedValue(releaseEffects(AMOUNT))
+    await reconcileOrder(order.id, OPTIONS)
+    expect(await alerts()).toHaveLength(1)
+    await liftHold(order.id, { reason: "checked", requestId: "op" })
+    flooded(() => [dust()])
+    tw.readOnChainEscrow.mockImplementation(async () => ({
+      ...onChain(),
+      released: true,
+    }))
+
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect(await alerts()).toHaveLength(1)
+    expect((await stored()).holdAt).toBeNull()
+  })
+
+  it("does not hold again a release alerted from the state once its hash is read", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    flooded(() => [dust()])
+    tw.readOnChainEscrow.mockImplementation(async () => ({
+      ...onChain(),
+      released: true,
+    }))
+    await reconcileOrder(order.id, OPTIONS)
+    expect(await alerts()).toMatchObject([
+      { metadata: expect.objectContaining({ reason: "RELEASED_UNREAD" }) },
+    ])
+    await liftHold(order.id, { reason: "checked", requestId: "op" })
+    tw.readEscrowEvents.mockResolvedValue(
+      page([...ownEvents(), ...sellerRelease()])
+    )
+    vi.mocked(readTransactionEffects).mockResolvedValue(releaseEffects(AMOUNT))
+
+    expect((await reconcileOrder(order.id, OPTIONS)).complete).toBe(true)
+
+    expect(await alerts()).toHaveLength(1)
+    expect((await stored()).holdAt).toBeNull()
+    expect(await moneyOut()).toHaveLength(3) // its money rows, from the hash
+  })
+
+  it("alerts, without a hold, a dispute buried by a flood: no signer, nothing adopted", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    flooded(() => [dust()])
+    disputedOnChain()
+
+    expect((await reconcileOrder(order.id, OPTIONS)).complete).toBe(true)
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect(await alerts()).toMatchObject([
+      {
+        errorCode: "OUTSIDE_ACTION_UNVERIFIED",
+        metadata: expect.objectContaining({
+          txHash: null,
+          reason: "DISPUTED_UNREAD",
+          hold: false,
+        }),
+      },
+    ])
+    expect(await stored()).toMatchObject({ state: "IN_CUSTODY", holdAt: null })
+    expect(
+      await db.escrowTransaction.count({
+        where: { orderId: order.id, action: "DISPUTE" },
+      })
+    ).toBe(0)
+  })
+
+  it("does not alert a disputed escrow whose dispute the order adopted before", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    disputedOnChain()
+    tw.readEscrowEvents.mockResolvedValue(
+      page([
+        ...ownEvents(),
+        event("tw_dispute", { signer: buyerAddress, reason: "x" }),
+      ])
+    )
+    await reconcileOrder(order.id, OPTIONS)
+    expect(await stored()).toMatchObject({ state: "IN_DISPUTE" })
+    flooded(() => [dust()])
+
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect(await alerts()).toHaveLength(0)
   })
 })
 
