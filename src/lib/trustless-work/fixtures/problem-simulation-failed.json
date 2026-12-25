@@ -1,0 +1,15 @@
+{
+  "type": "https://docs.trustlesswork.com/trustless-work/v2-en/api-rest/errors/stellar-simulation-failed",
+  "title": "Service Unavailable",
+  "status": 503,
+  "code": "STELLAR_SIMULATION_FAILED",
+  "detail": "Contract simulation failed.",
+  "instance": "/escrow/single-release/v2/change-milestone-status",
+  "traceId": "2d661593-77a0-46c7-8350-0a72a6cd1c9a",
+  "extensions": {
+    "contractId": "CDSLTSYKNNIKMX67VZNAVRLTRBCTTJ5NP6KHPLKPNCRPTKK2RCSVPDM3",
+    "contractCode": 16,
+    "type": "single-release",
+    "method": "change_milestone_status"
+  }
+}

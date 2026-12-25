@@ -11,6 +11,7 @@ export type EscrowServiceErrorKind =
 export type EscrowOperation =
   | "buildDeploy"
   | "buildFund"
+  | "buildChangeMilestoneStatus"
   | "buildApproveAndRelease"
   | "sendTransaction"
   | "readEscrow"
