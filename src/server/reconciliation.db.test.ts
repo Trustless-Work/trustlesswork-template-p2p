@@ -2211,9 +2211,41 @@ describe("F-05: the notice and the release from a wallet (T002, T003)", () => {
     expect(await alerts()).toHaveLength(0)
   })
 
-  it("leaves the app's own release to #70: confirmed, nothing moves", async () => {
+  it("applies the app's own release: COMPLETED with its money rows, once the chain reads released", async () => {
     await reconcileOrder(order.id, OPTIONS)
+    await db.order.update({
+      where: { id: order.id },
+      data: {
+        state: "PAYMENT_MARKED",
+        confirmationDeadlineAt: new Date(Date.now() + 30 * 60_000),
+      },
+    })
     vi.mocked(readTransactionEffects).mockResolvedValue(releaseEffects(AMOUNT))
+    // Landed after the deposit's ledger: placed after custody without reading the ledger order.
+    vi.mocked(findTransaction).mockResolvedValue(
+      sighting({
+        status: "SUCCESS",
+        ledger: FUND_LEDGER + 5,
+        closedAt: new Date(),
+      })
+    )
+    tw.readOnChainEscrow.mockImplementation(async () => {
+      const read = onChain()
+      return {
+        ...read,
+        released: true,
+        milestones: [
+          {
+            ...read.milestones[0],
+            approvals: {
+              target: 1,
+              approvalCount: 1,
+              approvedBy: [sellerAddress],
+            },
+          },
+        ],
+      }
+    })
     const mine = await createEscrowTransaction(order, {
       action: "APPROVE_AND_RELEASE",
       status: "SUBMITTED",
@@ -2227,11 +2259,29 @@ describe("F-05: the notice and the release from a wallet (T002, T003)", () => {
 
     expect(await confirmEscrowTransaction(mine.id, OPTIONS)).toMatchObject({
       status: "CONFIRMED",
-      orderState: "IN_CUSTODY",
+      orderState: "COMPLETED",
     })
     await reconcileOrder(order.id, OPTIONS)
 
-    expect(await stored()).toMatchObject({ state: "IN_CUSTODY" })
+    expect(await stored()).toMatchObject({ state: "COMPLETED" })
+    expect(
+      await db.orderTransition.findMany({
+        where: { orderId: order.id, escrowTransactionId: mine.id },
+      })
+    ).toMatchObject([{ reason: "SELLER_CONFIRMATION" }])
+    expect(
+      (
+        await db.moneyMovement.findMany({
+          where: { orderId: order.id, txHash: mine.txHash },
+        })
+      ).map(({ kind }) => kind)
+    ).toEqual(
+      expect.arrayContaining([
+        "PAYOUT_TO_BUYER",
+        "PROTOCOL_FEE",
+        "PLATFORM_FEE",
+      ])
+    )
     expect(await alerts()).toHaveLength(0)
   })
 })

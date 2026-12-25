@@ -37,6 +37,7 @@ function context(change: Partial<PayoutContext> = {}): PayoutContext {
     sellerAddress: SELLER,
     platformAddress: PLATFORM,
     fees,
+    orderAmount: "1.2340206" as DecimalAmount,
     ...change,
   }
 }
@@ -165,6 +166,26 @@ describe("movementsOf: what a stranger or a wrong amount changes", () => {
     expect(movementsOf(release, context({ platformAddress: null }))).toEqual({
       mismatch: "UNKNOWN_RECIPIENT",
     })
+  })
+
+  it("a release whose gross is not the order's amount, to the stroop → mismatch (FR-015)", () => {
+    for (const orderAmount of ["1.2340205", "1.2340207", "50"]) {
+      expect(
+        movementsOf(
+          release,
+          context({ orderAmount: orderAmount as DecimalAmount })
+        )
+      ).toEqual({ mismatch: "GROSS" })
+    }
+    // Only a release pays the order's amount: a withdraw or a resolve pays what is left.
+    for (const action of ["WITHDRAW_EXCESS", "RESOLVE_DISPUTE"] as const) {
+      expect(
+        movementsOf(
+          action === "WITHDRAW_EXCESS" ? withdraw : release,
+          context({ action, orderAmount: "50" as DecimalAmount })
+        )
+      ).toHaveProperty("movements")
+    }
   })
 
   it("a missing fee → mismatch", () => {

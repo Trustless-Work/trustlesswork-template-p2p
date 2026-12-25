@@ -21,6 +21,7 @@ import {
   Prisma,
 } from "@/generated/prisma/client"
 import type { EscrowAction, EscrowTxStatus } from "@/generated/prisma/enums"
+import { toDecimalAmount } from "@/helpers/decimal.helper"
 import { ApiError } from "@/lib/api/api-error"
 import type { AuthSession } from "@/lib/auth/session"
 import { db } from "@/lib/db"
@@ -235,6 +236,7 @@ async function payoutRowsOf(
       protocolFeePercent: order.protocolFeePercent.toFixed(),
       platformFeePercent: order.platformFeePercent.toFixed(),
     },
+    orderAmount: toDecimalAmount(order.assetAmount),
   })
   if ("mismatch" in result) {
     await reportMoneyMismatch(
@@ -337,11 +339,15 @@ const STEP_MOVE_OF: Partial<Record<EscrowAction, OrderAction>> = {
 const STEP_ACTIONS = Object.keys(STEP_MOVE_OF) as EscrowAction[]
 /**
  * The steps whose effect also applies to a transaction the app built. Adopted outside steps
- * (`requestedById` null) always apply. The app's own notice is proven by its hash: its build was
- * checked to be exactly that call (#69, `isNoticeBuild`). The release plugs in with #70 (T017,
- * `releaseMoney` is its proof); until then an own one changes nothing and waits.
+ * (`requestedById` null) always apply. Each own step has its proof: the dispute and the notice by
+ * their hash, their builds checked to be exactly that call (`isNoticeBuild` for the notice); the
+ * release by `releaseMoney` (its money rows and the escrow released by the seller).
  */
-const OWN_STEP_EFFECTS: readonly EscrowAction[] = ["DISPUTE", "MARK_PAID"]
+const OWN_STEP_EFFECTS: readonly EscrowAction[] = [
+  "DISPUTE",
+  "MARK_PAID",
+  "APPROVE_AND_RELEASE",
+]
 
 interface ConfirmStepOptions extends ConfirmOptions {
   /** The caller applies the step effects itself, in ledger order (`reconcileOrder`, FR-036). */
