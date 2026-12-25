@@ -523,6 +523,16 @@ describe("the reads the SDK lacks", () => {
     expect(page.data.map(({ kind }) => kind)).toContain("tw_ms_manage")
   })
 
+  it("reads the newest events first when asked (FR-031: the end of a flooded escrow)", async () => {
+    const fetchMock = recorded({ status: 200, body: adminEventsFixture })
+
+    await adapter(fetchMock).readEscrowEvents(CONTRACT, "next/page", "desc")
+
+    expect(request(fetchMock).url).toBe(
+      `${BASE}/escrows/${CONTRACT}/events?limit=100&order=desc&cursor=next%2Fpage`
+    )
+  })
+
   it("refuses an events page whose ledger is not a number", async () => {
     const [first] = eventsFixture.data
     const fetchMock = recorded({

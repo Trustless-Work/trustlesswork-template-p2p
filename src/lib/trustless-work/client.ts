@@ -80,9 +80,11 @@ export interface TrustlessWorkAdapter {
     contractId: StellarContractAddress,
     cursor?: string
   ): Promise<EscrowDepositsPage>
+  /** Oldest first by default; newest first reads the end of a long escrow (FR-031). */
   readEscrowEvents(
     contractId: StellarContractAddress,
-    cursor?: string
+    cursor?: string,
+    order?: "asc" | "desc"
   ): Promise<EscrowEventsPage>
   readOnChainEscrow(contractId: StellarContractAddress): Promise<OnChainEscrow>
   readOnChainBalance(contractId: StellarContractAddress): Promise<DecimalAmount>
@@ -283,14 +285,16 @@ export function createTrustlessWorkAdapter({
         )
       )
     ),
-    // Oldest first, so a page cut by a later event never hides an earlier one.
-    readEscrowEvents: configured("readEscrowEvents", (contractId, cursor) =>
-      call("readEscrowEvents", eventsPageSchema, () =>
-        rest(
-          `/escrows/${id(contractId)}/events?limit=100&order=asc` +
-            (cursor ? `&cursor=${id(cursor)}` : "")
+    // Oldest first unless asked, so a page cut by a later event never hides an earlier one.
+    readEscrowEvents: configured(
+      "readEscrowEvents",
+      (contractId, cursor, order: "asc" | "desc" = "asc") =>
+        call("readEscrowEvents", eventsPageSchema, () =>
+          rest(
+            `/escrows/${id(contractId)}/events?limit=100&order=${order}` +
+              (cursor ? `&cursor=${id(cursor)}` : "")
+          )
         )
-      )
     ),
     readOnChainEscrow: configured("readOnChainEscrow", (contractId) =>
       call("readOnChainEscrow", onChainEscrowSchema, () =>
