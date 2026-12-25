@@ -9,10 +9,13 @@ import {
 } from "@stellar/stellar-sdk"
 import { describe, expect, it } from "vitest"
 
+import markPaid from "./fixtures/rpc-transaction-mark-paid.json"
+import release from "./fixtures/rpc-transaction-release.json"
 import {
   inspectSignedXdr,
   type NetworkSighting,
   readBuiltXdr,
+  readInvocation,
   resolveFate,
 } from "./stellar-transaction"
 
@@ -239,5 +242,44 @@ describe("resolveFate", () => {
     expect(
       resolveFate(horizon(null, "2025-06-01T10:04:00.000Z"), window)
     ).toEqual({ fate: "pending" })
+  })
+})
+
+describe("readInvocation (F-05 verifiers)", () => {
+  it("decodes the T014 testnet notice: change_milestone_status by the buyer", () => {
+    expect(readInvocation(markPaid.result.envelopeXdr)).toEqual({
+      source: "GCE436RDOFJHMKWMOH3O5BVQH4VAPAJZNQXVJUAK5LXJJDGSJ2AUZD6M",
+      contractId: "CCI5HXLZMFX4E5EMODHAZVKL7E4UXIXVFJ7PFFKACQZTIYEJ45YLZC65",
+      functionName: "change_milestone_status",
+      args: [
+        [
+          {
+            milestone_index: 0,
+            new_evidence: "e2e",
+            new_status: "payment_marked",
+          },
+        ],
+        "GCE436RDOFJHMKWMOH3O5BVQH4VAPAJZNQXVJUAK5LXJJDGSJ2AUZD6M",
+      ],
+    })
+  })
+
+  it("decodes the T008 testnet release: approve_and_release_milestones [0] by the seller", () => {
+    expect(readInvocation(release.result.envelopeXdr)).toEqual({
+      source: "GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H",
+      contractId: "CDSLTSYKNNIKMX67VZNAVRLTRBCTTJ5NP6KHPLKPNCRPTKK2RCSVPDM3",
+      functionName: "approve_and_release_milestones",
+      args: [
+        "GDZSKLQBZ7MU3VOBM4HQ6KXLNCYL7DGF3GYES4CZ2W3BKHZGPK4V576H",
+        "GDDL743M3SOW6GN4HOAKU5ACA7QN36ERFBXNHY5BS7HOR2DPOSGMRCYF",
+        [0],
+      ],
+    })
+  })
+
+  it("is null for anything but one contract call", () => {
+    expect(readInvocation(REAL.xdr)).toBeNull()
+    expect(readInvocation(build(Keypair.random()).toXDR())).toBeNull()
+    expect(readInvocation("not an envelope")).toBeNull()
   })
 })
