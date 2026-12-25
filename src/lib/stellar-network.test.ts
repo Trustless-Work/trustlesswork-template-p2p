@@ -4,9 +4,12 @@ import { http, HttpError } from "@/lib/http"
 
 import { hasEnoughXlm, isWalletReady } from "@/helpers/wallet-readiness.helper"
 import releaseEffects from "./fixtures/horizon-effects-t008-release.json"
+import horizonRelease from "./fixtures/horizon-transaction-release.json"
+import rpcMarkPaid from "./fixtures/rpc-transaction-mark-paid.json"
 import {
   findTransaction,
   fundWithFriendbot,
+  readLandedInvocation,
   readTransactionEffects,
   readTransactionSource,
   readWallet,
@@ -303,5 +306,70 @@ describe("readTransactionSource", () => {
     vi.mocked(http.get).mockResolvedValueOnce({ source_account: "nobody" })
 
     await expect(readTransactionSource(HASH)).rejects.toThrow()
+  })
+})
+
+describe("readLandedInvocation (FR-033)", () => {
+  const notFound = {
+    jsonrpc: "2.0",
+    id: 1,
+    result: {
+      status: "NOT_FOUND",
+      latestLedger: 6442643,
+      latestLedgerCloseTime: "1798236874",
+      oldestLedger: 6321684,
+      oldestLedgerCloseTime: "1797632075",
+    },
+  }
+
+  it("decodes a notice from Stellar RPC, with its place in the ledger", async () => {
+    vi.mocked(http.post).mockResolvedValueOnce(rpcMarkPaid)
+
+    const landed = await readLandedInvocation(rpcMarkPaid.result.txHash)
+
+    expect(landed).toMatchObject({
+      successful: true,
+      ledger: 6425090,
+      applicationOrder: 11,
+      call: {
+        functionName: "change_milestone_status",
+        source: "GCE436RDOFJHMKWMOH3O5BVQH4VAPAJZNQXVJUAK5LXJJDGSJ2AUZD6M",
+      },
+    })
+    expect(vi.mocked(http.post).mock.calls[0]?.[1]).toMatchObject({
+      method: "getTransaction",
+      params: { hash: rpcMarkPaid.result.txHash },
+    })
+    expect(http.get).not.toHaveBeenCalled()
+  })
+
+  it("past the RPC window, reads Horizon: the order from the paging token (TOID)", async () => {
+    vi.mocked(http.post).mockResolvedValueOnce(notFound)
+    vi.mocked(http.get).mockResolvedValueOnce(horizonRelease)
+
+    const landed = await readLandedInvocation(horizonRelease.hash)
+
+    expect(landed).toMatchObject({
+      successful: true,
+      ledger: 6416168,
+      applicationOrder: 69,
+      call: { functionName: "approve_and_release_milestones" },
+    })
+    expect(vi.mocked(http.get).mock.calls[0]?.[0]).toBe(
+      `https://horizon-testnet.stellar.org/transactions/${horizonRelease.hash}`
+    )
+  })
+
+  it("throws while neither shows it, or when RPC is down: not yet", async () => {
+    vi.mocked(http.post).mockResolvedValueOnce(notFound)
+    vi.mocked(http.get).mockRejectedValueOnce(
+      new HttpError("x", { kind: "not_found", status: 404 })
+    )
+    await expect(readLandedInvocation("ab")).rejects.toThrow()
+
+    vi.mocked(http.post).mockRejectedValueOnce(
+      new HttpError("x", { kind: "network", status: null })
+    )
+    await expect(readLandedInvocation("ab")).rejects.toThrow()
   })
 })

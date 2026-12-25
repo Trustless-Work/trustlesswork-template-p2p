@@ -16,6 +16,7 @@ import { parkOpenWork } from "@/lib/db/testing/scheduler"
 import { serverEnv } from "@/lib/env/server"
 import {
   findTransaction,
+  readLandedInvocation,
   readTransactionEffects,
   readTransactionSource,
 } from "@/lib/stellar-network"
@@ -43,6 +44,7 @@ import { MAX_ATTEMPTS, processEvent, storeEvent } from "./webhook-inbox"
 vi.mock("@/lib/stellar-network", () => ({
   findTransaction: vi.fn(),
   readWallet: vi.fn(),
+  readLandedInvocation: vi.fn(),
   readTransactionEffects: vi.fn(),
   readTransactionSource: vi.fn(),
 }))
@@ -72,6 +74,10 @@ let fund: EscrowTransaction
 let lines: string[]
 
 const address = () => Keypair.random().publicKey() as StellarAccountAddress
+const calls = new Map<
+  string,
+  Awaited<ReturnType<typeof readLandedInvocation>>
+>()
 const hash = () => randomBytes(32).toString("hex")
 
 type NetworkSighting = Awaited<ReturnType<typeof findTransaction>>
@@ -233,6 +239,13 @@ beforeEach(async () => {
   // Horizon has not ingested outside transactions unless a test says so.
   vi.mocked(readTransactionEffects).mockRejectedValue(new Error("not ingested"))
   vi.mocked(readTransactionSource).mockRejectedValue(new Error("not ingested"))
+  // The calls the network shows, by hash (F-05 verifiers): none unless a test lands one.
+  calls.clear()
+  vi.mocked(readLandedInvocation).mockImplementation(async (txHash) => {
+    const landedCall = calls.get(txHash)
+    if (!landedCall) throw new Error("not found")
+    return landedCall
+  })
   tw.readEscrow.mockImplementation(async () => detail())
   tw.readOnChainEscrow.mockImplementation(async () => onChain())
   tw.readOnChainBalance.mockResolvedValue(AMOUNT)
@@ -411,6 +424,89 @@ function sellerRelease(txHash = hash()) {
   ]
 }
 
+const PROTOCOL = "GDDL743M3SOW6GN4HOAKU5ACA7QN36ERFBXNHY5BS7HOR2DPOSGMRCYF"
+
+/** A call the network shows landed (F-05 verifiers), at its place in its ledger. */
+function lands(
+  txHash: string,
+  ledger: number,
+  call: { source: string; functionName: string; args: unknown[] },
+  applicationOrder = 1
+) {
+  calls.set(txHash, {
+    successful: true,
+    ledger,
+    applicationOrder,
+    call: { contractId, ...call },
+  })
+}
+
+/** The buyer's notice sent from a wallet: its event, and its call on the network. */
+function buyerNotice(
+  ledgerSeq: number,
+  status = "payment_marked",
+  txHash = hash(),
+  applicationOrder = 1
+) {
+  lands(
+    txHash,
+    ledgerSeq,
+    {
+      source: buyerAddress,
+      functionName: "change_milestone_status",
+      args: [
+        [{ milestone_index: 0, new_status: status, new_evidence: null }],
+        buyerAddress,
+      ],
+    },
+    applicationOrder
+  )
+  return {
+    ...event(
+      "tw_ms_change",
+      { serviceProvider: buyerAddress, updates: [{ index: 0, status }] },
+      txHash
+    ),
+    ledgerSeq,
+  }
+}
+
+const partyDispute = (signer: string, ledgerSeq: number, txHash = hash()) => ({
+  ...event("tw_dispute", { signer, reason: "x" }, txHash),
+  ledgerSeq,
+})
+
+/** The seller's release from a wallet: its events at `ledgerSeq`, and its call. */
+function walletRelease(ledgerSeq: number, txHash = hash(), indexes = [0]) {
+  lands(txHash, ledgerSeq, {
+    source: sellerAddress,
+    functionName: "approve_and_release_milestones",
+    args: [sellerAddress, PROTOCOL, indexes],
+  })
+  return sellerRelease(txHash).map((row) => ({ ...row, ledgerSeq }))
+}
+
+const releasedOnChain = () =>
+  tw.readOnChainEscrow.mockImplementation(async () => ({
+    ...onChain(),
+    milestones: [
+      {
+        description: "Buyer pays seller off-chain",
+        status: "payment_marked",
+        approvals: { target: 1, approvalCount: 1, approvedBy: [sellerAddress] },
+      },
+    ],
+    released: true,
+  }))
+
+const history = async () =>
+  (
+    await db.orderTransition.findMany({
+      where: { orderId: order.id },
+      orderBy: { sequence: "asc" },
+    })
+  ).map(({ reason, toState }) => [reason, toState])
+
 describe("reconcileOrder, step 3: the events read", () => {
   it("reads every page, oldest first", async () => {
     tw.readEscrowEvents
@@ -498,9 +594,11 @@ describe("reconcileOrder, step 3: outside actions (#59 T046)", () => {
     // Its money rows wait for Horizon; the dispute is no longer "not yet".
     expect(result.pending).toEqual(["OUTSIDE_PAYOUT_UNREAD"])
     expect((await stored()).state).toBe("IN_DISPUTE")
+    // In ledger order (F-05 FR-036) the resolve is judged after the dispute moved the order: allowed
+    // in IN_DISPUTE, and unverified until F-07.
     expect(await alerts()).toMatchObject([
       {
-        errorCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+        errorCode: "OUTSIDE_ACTION_UNVERIFIED",
         metadata: expect.objectContaining({
           txHash: resolve.txHash,
           signerRole: "arbiter",
@@ -595,9 +693,9 @@ describe("reconcileOrder, step 3: outside actions (#59 T046)", () => {
 
   it.each([
     [
-      "a milestone status change by the buyer (unverified, no hold)",
-      () => [event("tw_ms_change", { serviceProvider: buyerAddress })],
-      "OUTSIDE_ACTION_UNVERIFIED",
+      "a status change to another string by the buyer (F-05: not a notice, no hold)",
+      () => [buyerNotice(FUND_LEDGER + 2, "paid")],
+      "OUTSIDE_ACTION_NOT_ALLOWED",
       false,
     ],
     [
@@ -1581,5 +1679,769 @@ describe("webhook and page together (T018, T019, T020)", () => {
     await reconcileOrder(order.id, OPTIONS)
 
     expect(frozen(await stored())).toEqual(before)
+  })
+})
+
+describe("F-05: the notice and the release from a wallet (T002, T003)", () => {
+  const L = FUND_LEDGER
+  const own = () => ownEvents()
+
+  it.each([
+    ["a plain escrow", () => {}],
+    ["an escrow that reads disputed already", disputedOnChain],
+    ["an escrow that reads released already", releasedOnChain],
+  ])(
+    "adopts the buyer's notice in time, verified by its own call on %s → PAYMENT_MARKED at the ledger time",
+    async (_, chain) => {
+      await reconcileOrder(order.id, OPTIONS) // in custody
+      chain()
+      const notice = buyerNotice(L + 3)
+      tw.readEscrowEvents.mockResolvedValue(page([...own(), notice]))
+
+      expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
+        complete: true,
+        pending: [],
+      })
+
+      const adopted = await db.escrowTransaction.findUniqueOrThrow({
+        where: { txHash: notice.txHash },
+      })
+      expect(adopted).toMatchObject({
+        action: "MARK_PAID",
+        status: "CONFIRMED",
+        signerRole: "BUYER",
+        requestedById: null,
+        ledgerSeq: BigInt(L + 3),
+        submittedAt: new Date(notice.ledgerClosedAt),
+      })
+      const moved = await stored()
+      expect(moved.state).toBe("PAYMENT_MARKED")
+      const minutes =
+        ((moved.confirmationDeadlineAt?.getTime() ?? 0) - Date.now()) / 60_000
+      expect(minutes).toBeGreaterThan(59)
+      expect(minutes).toBeLessThanOrEqual(60)
+      expect(
+        await db.orderTransition.findMany({
+          where: { orderId: order.id, reason: "PAYMENT_NOTICE" },
+        })
+      ).toMatchObject([{ escrowTransactionId: adopted.id }])
+      expect(await alerts()).toHaveLength(0)
+    }
+  )
+
+  it("alerts a notice whose ledger closed after the payment deadline, without a hold (FR-031)", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    await db.order.update({
+      where: { id: order.id },
+      data: { paymentDeadlineAt: new Date(Date.now() - 60_000) },
+    })
+    tw.readEscrowEvents.mockResolvedValue(page([...own(), buyerNotice(L + 3)]))
+
+    expect((await reconcileOrder(order.id, OPTIONS)).complete).toBe(true)
+
+    expect(await stored()).toMatchObject({ state: "IN_CUSTODY", holdAt: null })
+    expect(await alerts()).toMatchObject([
+      {
+        errorCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+        metadata: expect.objectContaining({ hold: false, signerRole: "buyer" }),
+      },
+    ])
+  })
+
+  it("waits, with no alert, while the notice's call is not readable yet", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    const notice = buyerNotice(L + 3)
+    calls.delete(notice.txHash)
+    tw.readEscrowEvents.mockResolvedValue(page([...own(), notice]))
+
+    expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
+      complete: false,
+      pending: ["OUTSIDE_ACTION_NOT_VERIFIED"],
+    })
+    expect(await stored()).toMatchObject({ state: "IN_CUSTODY" })
+    expect(await alerts()).toHaveLength(0)
+  })
+
+  it("(a) notice and dispute landed before the first read → PAYMENT_MARKED, then IN_DISPUTE, both in the history", async () => {
+    await reconcileOrder(order.id, OPTIONS) // in custody
+    disputedOnChain()
+    tw.readEscrowEvents.mockResolvedValue(
+      page([...own(), buyerNotice(L + 3), partyDispute(sellerAddress, L + 4)])
+    )
+
+    // The first read that shows them: both steps in ledger order.
+    expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
+      complete: true,
+      pending: [],
+    })
+
+    expect(await history()).toEqual([
+      ["DEPOSIT_VERIFIED", "IN_CUSTODY"],
+      ["PAYMENT_NOTICE", "PAYMENT_MARKED"],
+      ["PARTY_DISPUTE", "IN_DISPUTE"],
+    ])
+    expect(await alerts()).toHaveLength(0)
+  })
+
+  it("(a) the same two steps the other way round: IN_DISPUTE, and the later notice is alerted, no hold", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    disputedOnChain()
+    tw.readEscrowEvents.mockResolvedValue(
+      page([...own(), partyDispute(sellerAddress, L + 3), buyerNotice(L + 4)])
+    )
+
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect((await history()).slice(1)).toEqual([
+      ["PARTY_DISPUTE", "IN_DISPUTE"],
+    ])
+    expect(await alerts()).toMatchObject([
+      {
+        errorCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+        metadata: expect.objectContaining({ hold: false, signerRole: "buyer" }),
+      },
+    ])
+    expect((await stored()).holdAt).toBeNull()
+  })
+
+  /** The app's own seller dispute, landed at `ledgerSeq`, its move not applied yet (FR-037). */
+  const ownDispute = (ledgerSeq: number) =>
+    createEscrowTransaction(order, {
+      action: "DISPUTE",
+      status: "CONFIRMED",
+      escrowId: escrow.id,
+      contractId,
+      requestedById: order.sellerId,
+      ledgerSeq: BigInt(ledgerSeq),
+      submittedAt: new Date(),
+      confirmedAt: new Date(),
+    })
+
+  it("(b) the wallet's notice first, the app's dispute second → PAYMENT_MARKED, then IN_DISPUTE", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    disputedOnChain()
+    const dispute = await ownDispute(L + 4)
+    tw.readEscrowEvents.mockResolvedValue(
+      page([
+        ...own(),
+        buyerNotice(L + 3),
+        partyDispute(sellerAddress, L + 4, dispute.txHash),
+      ])
+    )
+
+    expect((await reconcileOrder(order.id, OPTIONS)).complete).toBe(true)
+
+    expect((await history()).slice(1)).toEqual([
+      ["PAYMENT_NOTICE", "PAYMENT_MARKED"],
+      ["PARTY_DISPUTE", "IN_DISPUTE"],
+    ])
+    expect(
+      await db.orderTransition.findFirst({
+        where: { orderId: order.id, reason: "PARTY_DISPUTE" },
+      })
+    ).toMatchObject({ escrowTransactionId: dispute.id })
+    expect(await alerts()).toHaveLength(0)
+  })
+
+  it("(b) the app's dispute first, the wallet's notice second → IN_DISPUTE; the notice alerted, no hold", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    disputedOnChain()
+    const dispute = await ownDispute(L + 3)
+    tw.readEscrowEvents.mockResolvedValue(
+      page([
+        ...own(),
+        partyDispute(sellerAddress, L + 3, dispute.txHash),
+        buyerNotice(L + 4),
+      ])
+    )
+
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect((await history()).slice(1)).toEqual([
+      ["PARTY_DISPUTE", "IN_DISPUTE"],
+    ])
+    expect(await alerts()).toMatchObject([
+      { errorCode: "OUTSIDE_ACTION_NOT_ALLOWED" },
+    ])
+    expect((await stored()).holdAt).toBeNull()
+  })
+
+  it("(c) the app's dispute built first but landed second: the earlier notice goes first", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    disputedOnChain()
+    // Built before the buyer acted in their wallet; the network applied it a ledger later.
+    const dispute = await createEscrowTransaction(order, {
+      action: "DISPUTE",
+      status: "SUBMITTED",
+      escrowId: escrow.id,
+      contractId,
+      requestedById: order.sellerId,
+      builtAt: new Date(Date.now() - 120_000),
+      submittedAt: new Date(Date.now() - 110_000),
+    })
+    vi.mocked(findTransaction).mockImplementation(async (txHash) =>
+      txHash === dispute.txHash
+        ? sighting({ status: "SUCCESS", ledger: L + 4, closedAt: new Date() })
+        : landed()
+    )
+    tw.readEscrowEvents.mockResolvedValue(
+      page([
+        ...own(),
+        buyerNotice(L + 3),
+        partyDispute(sellerAddress, L + 4, dispute.txHash),
+      ])
+    )
+
+    expect((await reconcileOrder(order.id, OPTIONS)).complete).toBe(true)
+
+    expect((await history()).slice(1)).toEqual([
+      ["PAYMENT_NOTICE", "PAYMENT_MARKED"],
+      ["PARTY_DISPUTE", "IN_DISPUTE"],
+    ])
+    expect(await alerts()).toHaveLength(0)
+  })
+
+  it("holds a release back, unjudged, while the earlier notice waits: no alert, no hold; then both apply", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    releasedOnChain()
+    const notice = buyerNotice(L + 3)
+    calls.delete(notice.txHash) // its call is not readable yet
+    const release = walletRelease(L + 4)
+    tw.readEscrowEvents.mockResolvedValue(page([...own(), notice, ...release]))
+
+    expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
+      complete: false,
+      pending: ["OUTSIDE_ACTION_NOT_VERIFIED"],
+    })
+    expect(await stored()).toMatchObject({ state: "IN_CUSTODY", holdAt: null })
+    expect(await alerts()).toHaveLength(0)
+    expect(await moneyOut()).toHaveLength(0)
+
+    // The notice shows; the release's Horizon effects not yet: adopted, but nothing moves on it.
+    buyerNotice(L + 3, "payment_marked", notice.txHash)
+    expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
+      complete: false,
+      pending: ["STEP_EFFECT_PENDING"],
+    })
+    expect(await stored()).toMatchObject({ state: "PAYMENT_MARKED" })
+    expect(
+      await db.escrowTransaction.findUniqueOrThrow({
+        where: { txHash: release[0].txHash },
+      })
+    ).toMatchObject({ action: "APPROVE_AND_RELEASE", status: "CONFIRMED" })
+
+    // Its effects show: COMPLETED with the payout and both fees, to the stroop (FR-015).
+    vi.mocked(readTransactionEffects).mockResolvedValue(releaseEffects(AMOUNT))
+    expect((await reconcileOrder(order.id, OPTIONS)).complete).toBe(true)
+    expect((await history()).slice(1)).toEqual([
+      ["PAYMENT_NOTICE", "PAYMENT_MARKED"],
+      ["SELLER_CONFIRMATION", "COMPLETED"],
+    ])
+    const rows = await moneyOut()
+    expect(rows.map(({ kind }) => kind).sort()).toEqual([
+      "PAYOUT_TO_BUYER",
+      "PLATFORM_FEE",
+      "PROTOCOL_FEE",
+    ])
+    const stroops = rows.reduce(
+      (sum, { amount }) => sum + BigInt(amount.mul(10_000_000).toFixed(0)),
+      BigInt(0)
+    )
+    expect(stroops).toBe(BigInt(12_345_678))
+    expect(await alerts()).toHaveLength(0)
+    expect((await stored()).holdAt).toBeNull()
+  })
+
+  it("never completes on a release the chain does not read released yet", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    tw.readEscrowEvents.mockResolvedValue(
+      page([...own(), buyerNotice(L + 3), ...walletRelease(L + 4)])
+    )
+    vi.mocked(readTransactionEffects).mockResolvedValue(releaseEffects(AMOUNT))
+
+    const result = await reconcileOrder(order.id, OPTIONS)
+
+    expect(result.complete).toBe(false)
+    expect(await stored()).toMatchObject({ state: "PAYMENT_MARKED" })
+    expect(await moneyOut()).toHaveLength(0)
+    expect(await alerts()).toHaveLength(0)
+  })
+
+  it("alerts and holds a seller release whose call is not [0]: not the step its event names", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    releasedOnChain()
+    await db.order.update({
+      where: { id: order.id },
+      data: {
+        state: "PAYMENT_MARKED",
+        confirmationDeadlineAt: new Date(Date.now() + 3600_000),
+      },
+    })
+    tw.readEscrowEvents.mockResolvedValue(
+      page([...own(), ...walletRelease(L + 4, hash(), [1])])
+    )
+
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect(await alerts()).toMatchObject([
+      {
+        errorCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+        metadata: expect.objectContaining({
+          reason: "CALL_MISMATCH",
+          hold: true,
+        }),
+      },
+    ])
+    expect((await stored()).state).toBe("PAYMENT_MARKED")
+  })
+
+  it.each([
+    [1, 2, ["PARTY_DISPUTE", "IN_DISPUTE"], 1],
+    [2, 1, ["PAYMENT_NOTICE", "PAYMENT_MARKED"], 0],
+  ] as const)(
+    "orders two steps of one ledger by the network's application order (dispute %i, notice %i)",
+    async (disputeAt, noticeAt, first, alertCount) => {
+      await reconcileOrder(order.id, OPTIONS)
+      disputedOnChain()
+      const notice = buyerNotice(L + 3, "payment_marked", hash(), noticeAt)
+      const dispute = partyDispute(sellerAddress, L + 3)
+      lands(
+        dispute.txHash,
+        L + 3,
+        { source: sellerAddress, functionName: "dispute_escrow", args: [] },
+        disputeAt
+      )
+      // The read-model lists them the other way round: only the network's order counts.
+      const rows = disputeAt < noticeAt ? [notice, dispute] : [dispute, notice]
+      tw.readEscrowEvents.mockResolvedValue(page([...own(), ...rows]))
+
+      await reconcileOrder(order.id, OPTIONS)
+
+      expect((await history())[1]).toEqual(first)
+      expect((await stored()).state).toBe("IN_DISPUTE")
+      expect(await alerts()).toHaveLength(alertCount)
+    }
+  )
+
+  it("takes a confirmed step the lagging read does not show yet at its ledger, before a later one it shows", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    disputedOnChain()
+    // Adopted at L+3 by an earlier run (its move pending after a hold); the read-model now lags.
+    await createEscrowTransaction(order, {
+      action: "MARK_PAID",
+      status: "CONFIRMED",
+      signerRole: "BUYER",
+      signerAddress: buyerAddress,
+      escrowId: escrow.id,
+      contractId,
+      ledgerSeq: BigInt(L + 3),
+      submittedAt: new Date(),
+      confirmedAt: new Date(),
+    })
+    tw.readEscrowEvents.mockResolvedValue(
+      page([...own(), partyDispute(sellerAddress, L + 4)])
+    )
+
+    expect((await reconcileOrder(order.id, OPTIONS)).complete).toBe(true)
+
+    expect((await history()).slice(1)).toEqual([
+      ["PAYMENT_NOTICE", "PAYMENT_MARKED"],
+      ["PARTY_DISPUTE", "IN_DISPUTE"],
+    ])
+    expect(await alerts()).toHaveLength(0)
+  })
+
+  it("keeps two steps of one ledger waiting while their order is not readable: no alert", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    disputedOnChain()
+    tw.readEscrowEvents.mockResolvedValue(
+      page([...own(), partyDispute(sellerAddress, L + 3), buyerNotice(L + 3)])
+    )
+    vi.mocked(readLandedInvocation).mockRejectedValue(new Error("RPC down"))
+
+    expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
+      complete: false,
+      pending: ["LEDGER_ORDER_UNREAD"],
+    })
+    expect(await stored()).toMatchObject({ state: "IN_CUSTODY" })
+    expect(await alerts()).toHaveLength(0)
+  })
+
+  it("a step that can never apply is alerted once, without a hold, and holds nothing back", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    await db.order.update({
+      where: { id: order.id },
+      data: { state: "IN_DISPUTE" },
+    })
+    // A notice adopted while the order could not move, found after a dispute moved it on.
+    const notice = await createEscrowTransaction(order, {
+      action: "MARK_PAID",
+      status: "CONFIRMED",
+      signerRole: "BUYER",
+      signerAddress: buyerAddress,
+      escrowId: escrow.id,
+      contractId,
+      ledgerSeq: BigInt(L + 3),
+      submittedAt: new Date(),
+      confirmedAt: new Date(),
+    })
+
+    expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
+      complete: true,
+      pending: [],
+    })
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect(await alerts()).toMatchObject([
+      {
+        errorCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+        metadata: expect.objectContaining({
+          txHash: notice.txHash,
+          reason: "STEP_NOT_APPLICABLE",
+          hold: false,
+        }),
+      },
+    ])
+    expect(await stored()).toMatchObject({ state: "IN_DISPUTE", holdAt: null })
+  })
+
+  it("the page's confirm leaves a step pending behind an earlier one; reconciliation applies both in order", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    disputedOnChain()
+    // A notice adopted earlier, its move pending (it was adopted during a hold, since lifted).
+    const notice = buyerNotice(L + 3)
+    const adopted = await createEscrowTransaction(order, {
+      action: "MARK_PAID",
+      status: "CONFIRMED",
+      signerRole: "BUYER",
+      signerAddress: buyerAddress,
+      escrowId: escrow.id,
+      contractId,
+      txHash: notice.txHash,
+      ledgerSeq: BigInt(L + 3),
+      submittedAt: new Date(),
+      confirmedAt: new Date(),
+    })
+    const dispute = await createEscrowTransaction(order, {
+      action: "DISPUTE",
+      status: "SUBMITTED",
+      escrowId: escrow.id,
+      contractId,
+      requestedById: order.sellerId,
+      submittedAt: new Date(),
+    })
+    vi.mocked(findTransaction).mockResolvedValue(
+      sighting({ status: "SUCCESS", ledger: L + 4, closedAt: new Date() })
+    )
+
+    const status = await confirmEscrowTransaction(dispute.id, OPTIONS)
+
+    expect(status).toMatchObject({
+      status: "CONFIRMED",
+      orderState: "IN_CUSTODY",
+    })
+    expect(await alerts()).toHaveLength(0)
+
+    tw.readEscrowEvents.mockResolvedValue(
+      page([
+        ...own(),
+        notice,
+        partyDispute(sellerAddress, L + 4, dispute.txHash),
+      ])
+    )
+    expect((await reconcileOrder(order.id, OPTIONS)).complete).toBe(true)
+    expect((await history()).slice(1)).toEqual([
+      ["PAYMENT_NOTICE", "PAYMENT_MARKED"],
+      ["PARTY_DISPUTE", "IN_DISPUTE"],
+    ])
+    expect(
+      await db.orderTransition.findFirst({
+        where: { orderId: order.id, reason: "PAYMENT_NOTICE" },
+      })
+    ).toMatchObject({ escrowTransactionId: adopted.id })
+  })
+
+  it("the page's confirm of a step refused only on state leaves it pending, no alert; reconciliation applies it", async () => {
+    // The seller's dispute landed while the deposit is not verified yet: the order reads CREATED.
+    await db.escrowTransaction.update({
+      where: { id: fund.id },
+      data: {
+        status: "CONFIRMED",
+        ledgerSeq: BigInt(L),
+        confirmedAt: new Date(),
+      },
+    })
+    const dispute = await createEscrowTransaction(order, {
+      action: "DISPUTE",
+      status: "SUBMITTED",
+      escrowId: escrow.id,
+      contractId,
+      requestedById: order.sellerId,
+      submittedAt: new Date(),
+    })
+    vi.mocked(findTransaction).mockImplementation(async (txHash) =>
+      txHash === dispute.txHash
+        ? sighting({ status: "SUCCESS", ledger: L + 4, closedAt: new Date() })
+        : landed()
+    )
+
+    expect(await confirmEscrowTransaction(dispute.id, OPTIONS)).toMatchObject({
+      status: "CONFIRMED",
+      orderState: "CREATED",
+    })
+    expect(await alerts()).toHaveLength(0)
+    expect(await history()).toEqual([])
+
+    tw.readEscrowEvents.mockResolvedValue(
+      page([...own(), partyDispute(sellerAddress, L + 4, dispute.txHash)])
+    )
+    // Step 3 runs before step 4's deposit check: the dispute waits for custody, unalerted…
+    expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
+      complete: false,
+      pending: ["CUSTODY_PENDING"],
+    })
+    expect(await stored()).toMatchObject({ state: "IN_CUSTODY" })
+    expect(await alerts()).toHaveLength(0)
+    // …and applies at the next run.
+    expect((await reconcileOrder(order.id, OPTIONS)).complete).toBe(true)
+    expect(await history()).toEqual([
+      ["DEPOSIT_VERIFIED", "IN_CUSTODY"],
+      ["PARTY_DISPUTE", "IN_DISPUTE"],
+    ])
+    expect(await alerts()).toHaveLength(0)
+  })
+
+  it("leaves the app's own notice and release to #69 and #70: confirmed, nothing moves", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    const mine = await createEscrowTransaction(order, {
+      action: "MARK_PAID",
+      status: "SUBMITTED",
+      signerRole: "BUYER",
+      signerAddress: buyerAddress,
+      requestedById: order.buyerId,
+      escrowId: escrow.id,
+      contractId,
+      submittedAt: new Date(),
+    })
+
+    expect(await confirmEscrowTransaction(mine.id, OPTIONS)).toMatchObject({
+      status: "CONFIRMED",
+      orderState: "IN_CUSTODY",
+    })
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect(await stored()).toMatchObject({ state: "IN_CUSTODY" })
+    expect(await alerts()).toHaveLength(0)
+  })
+})
+
+describe("F-05 review: custody is a step of the ledger order (FR-006, FR-036)", () => {
+  const L = FUND_LEDGER
+  const own = () => ownEvents()
+
+  /** The fund landed at L and settled, but its deposit check has not passed yet: CREATED. */
+  const fundedNotVerified = () =>
+    db.escrowTransaction.update({
+      where: { id: fund.id },
+      data: {
+        status: "CONFIRMED",
+        ledgerSeq: BigInt(L),
+        confirmedAt: new Date(),
+      },
+    })
+
+  const adopted = (
+    action: "MARK_PAID" | "DISPUTE" | "APPROVE_AND_RELEASE",
+    ledgerSeq: number,
+    signer: "BUYER" | "SELLER"
+  ) =>
+    createEscrowTransaction(order, {
+      action,
+      status: "CONFIRMED",
+      signerRole: signer,
+      signerAddress: signer === "BUYER" ? buyerAddress : sellerAddress,
+      escrowId: escrow.id,
+      contractId,
+      ledgerSeq: BigInt(ledgerSeq),
+      submittedAt: new Date(),
+      confirmedAt: new Date(),
+    })
+
+  it("(1a) a notice after the deposit, both before the first read: waits in CREATED, no alert; then PAYMENT_MARKED", async () => {
+    await fundedNotVerified()
+    tw.readEscrowEvents.mockResolvedValue(page([...own(), buyerNotice(L + 1)]))
+
+    expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
+      complete: false,
+      pending: ["CUSTODY_PENDING"],
+    })
+    expect(await stored()).toMatchObject({ state: "IN_CUSTODY", holdAt: null })
+    expect(await alerts()).toHaveLength(0)
+
+    expect((await reconcileOrder(order.id, OPTIONS)).complete).toBe(true)
+    expect(await history()).toEqual([
+      ["DEPOSIT_VERIFIED", "IN_CUSTODY"],
+      ["PAYMENT_NOTICE", "PAYMENT_MARKED"],
+    ])
+    expect(await alerts()).toHaveLength(0)
+  })
+
+  it("(1a) a dispute while the deposit never verifies waits, unalerted; once CANCELLED it is alerted once, no hold", async () => {
+    await fundedNotVerified()
+    disputedOnChain() // a disputed escrow never passes the deposit check
+    tw.readEscrowEvents.mockResolvedValue(
+      page([...own(), partyDispute(sellerAddress, L + 1)])
+    )
+
+    // Nothing can apply it while CREATED: the run finishes, so no webhook is held back by it.
+    expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
+      complete: true,
+      pending: [],
+    })
+    expect(await stored()).toMatchObject({ state: "CREATED" })
+    expect(await alerts()).toHaveLength(0)
+
+    await db.order.update({
+      where: { id: order.id },
+      data: { state: "CANCELLED" },
+    })
+    await reconcileOrder(order.id, OPTIONS)
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect(await alerts()).toMatchObject([
+      {
+        errorCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+        metadata: expect.objectContaining({ hold: false }),
+      },
+    ])
+    expect((await stored()).holdAt).toBeNull()
+  })
+
+  it("(guard) a stranger's step in CREATED holds nothing back", async () => {
+    await fundedNotVerified()
+    tw.readEscrowEvents.mockResolvedValue(
+      page([...own(), partyDispute(address(), L + 1)])
+    )
+
+    expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
+      complete: true,
+      pending: [],
+    })
+    expect(await alerts()).toHaveLength(0)
+  })
+
+  it("(1b) a wallet notice that landed before the deposit gave custody: alerted, no hold, never adopted", async () => {
+    await reconcileOrder(order.id, OPTIONS) // in custody at L
+    const notice = buyerNotice(L - 1)
+    tw.readEscrowEvents.mockResolvedValue(page([...own(), notice]))
+
+    await reconcileOrder(order.id, OPTIONS)
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect(await stored()).toMatchObject({ state: "IN_CUSTODY", holdAt: null })
+    expect(
+      await db.escrowTransaction.findUnique({
+        where: { txHash: notice.txHash },
+      })
+    ).toBeNull()
+    expect(await alerts()).toMatchObject([
+      {
+        errorCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+        metadata: expect.objectContaining({
+          txHash: notice.txHash,
+          reason: "BEFORE_CUSTODY",
+          hold: false,
+        }),
+      },
+    ])
+  })
+
+  it("(1b) an adopted notice that landed before custody is never applied: alerted once, no hold", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    const notice = await adopted("MARK_PAID", L - 1, "BUYER")
+
+    await reconcileOrder(order.id, OPTIONS)
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect(await stored()).toMatchObject({ state: "IN_CUSTODY", holdAt: null })
+    expect(await alerts()).toMatchObject([
+      {
+        errorCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+        metadata: expect.objectContaining({
+          txHash: notice.txHash,
+          reason: "STEP_NOT_APPLICABLE",
+          hold: false,
+        }),
+      },
+    ])
+  })
+
+  it("(1b) the page's confirm of the app's dispute sent before custody moves nothing", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    const dispute = await createEscrowTransaction(order, {
+      action: "DISPUTE",
+      status: "SUBMITTED",
+      escrowId: escrow.id,
+      contractId,
+      requestedById: order.sellerId,
+      submittedAt: new Date(),
+    })
+    vi.mocked(findTransaction).mockResolvedValue(
+      sighting({ status: "SUCCESS", ledger: L - 1, closedAt: new Date() })
+    )
+
+    expect(await confirmEscrowTransaction(dispute.id, OPTIONS)).toMatchObject({
+      status: "CONFIRMED",
+      orderState: "IN_CUSTODY",
+    })
+    expect(await alerts()).toHaveLength(0)
+  })
+
+  it.each([
+    [1, 2, "IN_CUSTODY", 1],
+    [2, 1, "PAYMENT_MARKED", 0],
+  ] as const)(
+    "a notice in the deposit's own ledger: the network's order decides (notice %i, deposit %i)",
+    async (noticeAt, fundAt, state, alertCount) => {
+      await reconcileOrder(order.id, OPTIONS)
+      lands(
+        fund.txHash,
+        L,
+        { source: sellerAddress, functionName: "fund_escrow", args: [] },
+        fundAt
+      )
+      tw.readEscrowEvents.mockResolvedValue(
+        page([...own(), buyerNotice(L, "payment_marked", hash(), noticeAt)])
+      )
+
+      await reconcileOrder(order.id, OPTIONS)
+
+      expect((await stored()).state).toBe(state)
+      expect(await alerts()).toHaveLength(alertCount)
+    }
+  )
+
+  it("(2) a confirmed seller release the order refuses: alert and hold (OD-B19), its money rows recorded", async () => {
+    await reconcileOrder(order.id, OPTIONS) // IN_CUSTODY: no release allowed
+    const release = await adopted("APPROVE_AND_RELEASE", L + 3, "SELLER")
+    vi.mocked(readTransactionEffects).mockResolvedValue(releaseEffects(AMOUNT))
+
+    await reconcileOrder(order.id, OPTIONS)
+
+    expect(await alerts()).toMatchObject([
+      {
+        errorCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+        metadata: expect.objectContaining({
+          txHash: release.txHash,
+          reason: "STEP_NOT_APPLICABLE",
+          hold: true,
+        }),
+      },
+    ])
+    expect(await stored()).toMatchObject({
+      state: "IN_CUSTODY",
+      holdCode: "OUTSIDE_ACTION_NOT_ALLOWED",
+    })
+    expect(await moneyOut()).toHaveLength(3)
   })
 })

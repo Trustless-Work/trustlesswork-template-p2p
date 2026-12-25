@@ -96,7 +96,7 @@ Base path `/escrow/single-release/v2`. All return `{ unsignedXdr, txHash }` unle
 | --- | --- | --- | --- | --- | --- |
 | Deploy | `POST /deploy` | `signer` | `engagementId`, `title`, `description`, `roles`, `amount`, `platformFee`, `trustline` (`contractId` **or** `symbol` + `address`; the SDK type requires `{ contractId, symbol }`; Testnet USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`), optional `milestones[]` (`description`, `status` default `pending`, `approvalsTarget` default 1, ≤ `approvers.length`; max 50) | Role rules (§3). Returns `contractId` too. | `escrow.initialized` |
 | Fund | `POST /fund` | `signer` (any wallet) | `contractId`, `amount` (> 0) | Funder trustline and balance (checked on-chain). Partial and repeated funding allowed. | `escrow.funded` + `escrow.deposited` (same `txHash`) |
-| Change milestone status | `POST /change-milestone-status` | `serviceProvider` | `contractId`, `updates[]` (≤ 50): `index`, `newStatus` (opaque string), optional `newEvidence` (kept if absent) | Signer in `serviceProviders`. | `escrow.milestone_status_changed` |
+| Change milestone status | `POST /change-milestone-status` | `serviceProvider` | `contractId`, `updates[]` (≤ 50): `index`, `newStatus` (opaque string, ≤ 50 chars), optional `newEvidence` (≤ 500 chars, kept if absent); longer → `400 BAD_REQUEST` | Signer in `serviceProviders`. On a released or resolved escrow the build fails simulation (`503 STELLAR_SIMULATION_FAILED`, contract codes 16 and 17; beta, 2026-12-25). | `escrow.milestone_status_changed` |
 | Approve milestones | `POST /approve-milestones` | `approver` | `contractId`, `milestoneIndexes[]` (no repeats) | Signer in `approvers`. | `escrow.milestone_approved` |
 | Release funds | `POST /release-funds` | `releaseSigner` | `contractId` | Every milestone reached its `approvalsTarget`; no open dispute; not released. Fees deducted on-chain; receiver gets the net amount. | `escrow.released` |
 | Approve and release | `POST /approve-and-release-milestones` | `signer` | `contractId`, `signer`, `milestoneIndexes[]` | Signer in **both** `approvers` and `releaseSigners` (else `403 ESCROW_SIGNER_MUST_BE_APPROVER_AND_RELEASE_SIGNER`); after the batch every milestone is approved (else `ESCROW_NOT_COMPLETED`). Atomic. | `escrow.milestone_approved`, `escrow.released` |
@@ -256,7 +256,7 @@ Source: [Getting started](https://docs.trustlesswork.com/trustless-work/v2-en/es
 | `ESCROW_UNAUTHORIZED_APPROVER` | 403 | Signer is not an approver. |
 | `ESCROW_SIGNER_MUST_BE_APPROVER_AND_RELEASE_SIGNER` | 403 | Approve-and-release by a wallet missing one of the two roles. |
 | `ESCROW_DISPUTE_RESOLVER_CANNOT_DISPUTE` | 403 | Resolver tried to open a dispute. |
-| `ESCROW_ALREADY_RELEASED` | 409 | Already released. |
+| `ESCROW_ALREADY_RELEASED` | 409 | Already released (beta: returned when building approve-and-release on a released escrow). |
 | `ESCROW_ALREADY_IN_DISPUTE` | 409 | Already disputed. |
 | `ESCROW_NOT_COMPLETED` | 409 | A milestone is not approved. |
 | `ESCROW_INSUFFICIENT_FUNDS_FOR_FUNDING` / `TOKEN_BALANCE_INSUFFICIENT` | 409 | Funder balance too low. |
@@ -270,5 +270,6 @@ Source: [Getting started](https://docs.trustlesswork.com/trustless-work/v2-en/es
 | `STELLAR_TX_TOO_LATE` | 422 | Time bound expired; rebuild. |
 | `STELLAR_TX_INSUFFICIENT_BALANCE` / `STELLAR_TX_NO_SOURCE_ACCOUNT` | — | Signer has no XLM or no account. |
 | `STELLAR_STATE_ARCHIVED` | 409 | Restore with `restoreXdr`, then retry. |
+| `STELLAR_SIMULATION_FAILED` | 503 | The contract refused the call in simulation (`contractCode` in the body); seen for a status change on a settled escrow. |
 
 The full catalog lives in the [errors reference](https://docs.trustlesswork.com/trustless-work/v2-en/api-rest/errors).

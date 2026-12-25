@@ -1,5 +1,6 @@
 import type { z } from "zod"
 
+import type { LandedCall } from "@/domain/outside-action"
 import { http, HttpError } from "@/lib/http"
 
 import {
@@ -7,12 +8,13 @@ import {
   horizonAccountSchema,
   type HorizonEffect,
   horizonEffectsPageSchema,
+  horizonLandedTransactionSchema,
   horizonRootSchema,
   horizonTransactionSchema,
   horizonTransactionSourceSchema,
   rpcGetTransactionSchema,
 } from "./schemas/horizon.schema"
-import type { NetworkSighting } from "./stellar-transaction"
+import { type NetworkSighting, readInvocation } from "./stellar-transaction"
 import type { EscrowAsset, WalletReadiness } from "@/types"
 
 const HORIZON_URL = "https://horizon-testnet.stellar.org"
@@ -132,6 +134,60 @@ export async function readTransactionSource(hash: string): Promise<string> {
     signal: AbortSignal.timeout(TIMEOUT_MS),
   })
   return horizonTransactionSourceSchema.parse(answer).source_account
+}
+
+/** A landed transaction, decoded, and where it sits in the order the network applied them. */
+export interface LandedTransaction extends LandedCall {
+  readonly ledger: number
+  /** 1 for the first transaction the ledger applied: orders steps that share a ledger. */
+  readonly applicationOrder: number
+}
+
+/** Bits 12–31 of a TOID (SEP-35): the transaction's application order in its ledger. */
+function applicationOrderOf(pagingToken: string): number {
+  return Number((BigInt(pagingToken) >> BigInt(12)) & BigInt(0xfffff))
+}
+
+/**
+ * A transaction known to have landed (an escrow event named it), decoded from its envelope
+ * (research §3, FR-033): Stellar RPC `getTransaction`; past the node's window (about 7 days),
+ * Horizon, which keeps every transaction. Throws when neither shows it yet or the network cannot be
+ * read: the caller keeps the step as "not yet".
+ */
+export async function readLandedInvocation(
+  hash: string
+): Promise<LandedTransaction> {
+  const signal = AbortSignal.timeout(TIMEOUT_MS)
+  const answer = await http.post(
+    RPC_URL,
+    { jsonrpc: "2.0", id: 1, method: "getTransaction", params: { hash } },
+    { signal }
+  )
+  const { result } = rpcGetTransactionSchema.parse(answer)
+  const { status, ledger, applicationOrder, envelopeXdr } = result
+  if (
+    status !== "NOT_FOUND" &&
+    ledger !== undefined &&
+    applicationOrder !== undefined &&
+    envelopeXdr !== undefined
+  ) {
+    return {
+      successful: status === "SUCCESS",
+      ledger,
+      applicationOrder,
+      call: readInvocation(envelopeXdr),
+    }
+  }
+
+  const found = horizonLandedTransactionSchema.parse(
+    await http.get(`${HORIZON_URL}/transactions/${hash}`, { signal })
+  )
+  return {
+    successful: found.successful,
+    ledger: found.ledger,
+    applicationOrder: applicationOrderOf(found.paging_token),
+    call: readInvocation(found.envelope_xdr),
+  }
 }
 
 /**

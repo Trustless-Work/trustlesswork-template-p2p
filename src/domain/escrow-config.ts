@@ -67,6 +67,8 @@ export interface DeployedEscrow {
 }
 
 export const MILESTONE_DESCRIPTION = "Buyer pays seller off-chain"
+/** The buyer's payment notice on milestone 0 (OD-T14): a signal, never an approval (TW-LC-2). */
+export const MILESTONE_STATUS_PAID = "payment_marked"
 
 /** Two roles share a wallet (TW-ROLE-1, TW-ROLE-2, TW-ROLE-3, `OD-B06`). */
 export class EscrowRolesError extends Error {

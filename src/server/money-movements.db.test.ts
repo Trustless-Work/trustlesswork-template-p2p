@@ -98,6 +98,8 @@ beforeEach(async () => {
     platformFeePercent: "1",
     state: "PAYMENT_MARKED",
     version: 2,
+    // Every PAYMENT_MARKED order has one (moveOrder sets it): the release's rule reads it.
+    confirmationDeadlineAt: new Date(Date.now() + 3600_000),
   })
   contractId = StrKey.encodeContract(randomBytes(32))
   const escrow = await db.escrow.create({

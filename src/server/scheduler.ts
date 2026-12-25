@@ -48,7 +48,12 @@ export interface TickOperations {
 
 export const realOperations: TickOperations = {
   async confirm(txId, options) {
-    const { status } = await confirmEscrowTransaction(txId, options)
+    // Settles by hash only: a step's move needs the key and its order's earlier steps, so the
+    // order's reconciliation applies it in ledger order (FR-036).
+    const { status } = await confirmEscrowTransaction(txId, {
+      ...options,
+      deferSteps: true,
+    })
     if (status === "CONFIRMED") return "confirmed"
     return status === "FAILED" || status === "EXPIRED" ? "failed" : "notYet"
   },
