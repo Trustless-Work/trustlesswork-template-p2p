@@ -48,9 +48,9 @@ outside the allowed states are refused.
 
 1. **Given** an order in dispute not yet decided, **When** a party chooses, drops or photographs a file, **Then** they see a preview, its name and size, and can remove it before sending.
 2. **Given** a chosen file, **When** they send it, **Then** they see progress, and the new item appears in the list with its author, time and type.
-3. **Given** the form, **Then** it says the limits (types, 4 MB, 5 files), to hide data that is not needed, and that evidence cannot be deleted.
+3. **Given** the form, **Then** it says the limits (types, 4 MB, 5 files; under a text field, how many bank references or notes are left of 5), to hide data that is not needed, and that evidence cannot be deleted.
 4. **Given** a bank reference up to 120 characters or a note up to 1000, **When** they send it, **Then** it appears in the list.
-5. **Given** a file of another type, too big, empty, cut off, or a sixth file, **Then** a plain message says why and nothing is stored.
+5. **Given** a file of another type, too big, empty, cut off, a sixth file, or a sixth bank reference or note in the order, **Then** a plain message says why and nothing is stored; a kind with none left is not offered, and the form says why.
 6. **Given** the dispute was decided or the order left the dispute, **Then** nothing more can be added.
 
 ---
@@ -94,6 +94,8 @@ refused; the order state does not change.
 
 - The order leaves the allowed state while the file is uploading: refused, and nothing stays stored.
 - Two uploads that would pass the limit arrive together: only up to 5 files are kept.
+- Two texts of the same kind that would pass the limit arrive together: only up to 5 are kept (`OD-B18`).
+- A person already has more than 5 texts of a kind (stored before the limit): they all stay; nothing more of that kind is accepted.
 - Saving the record fails after the file is stored: no record and no file; if removing the file also fails, the server log names the object for the operator, and nobody can reach that file.
 - The connection is lost while the record is being saved: if the record exists, its file stays; if it cannot be checked, the file stays and the server log names it.
 - The size the browser announces is false or missing: the limit still holds, counted on what arrives.
@@ -131,6 +133,7 @@ refused; the order state does not change.
   Damage inside the file is not detected (#63).
 - **FR-007**: A file larger than 4 MB MUST be refused, and the server MUST stop receiving a request once it passes the limit, whatever size it announced (#63).
 - **FR-008**: A person MUST NOT have more than 5 files per order and context, also when uploads arrive at the same time (#63, evidence §3).
+- **FR-008a**: A person MUST NOT add more than 5 bank references and 5 notes per order, whatever the context, also when requests arrive at the same time; the refusal has its own code; rows already stored are never deleted (`OD-B18`, evidence §3).
 - **FR-009**: The file name MUST be cleaned (no folders, control or direction characters, at most 120 characters, extension kept) and the SHA-256 of the exact bytes received MUST be recorded (#63, #61).
 
 ### Submitting and listing (#64)
@@ -175,6 +178,7 @@ refused; the order state does not change.
 - **SC-002**: For each type, the SHA-256 of the downloaded file equals the recorded one.
 - **SC-003**: The cases of #63 (renamed executable, HTML named `.png`, oversized, empty, cut-off of each type) are refused in tests.
 - **SC-004**: Ten simultaneous uploads by one person to one order and context leave exactly five files.
+- **SC-004a**: Ten simultaneous notes by one person to one order leave exactly five (`OD-B18`).
 - **SC-005**: A forced failure after storing leaves no record and no file; with the removal also failing, the server log names the object.
 - **SC-006**: A person can add and review evidence with the keyboard only, without automatic accessibility errors, light and dark, at 1280 and 390 px.
 

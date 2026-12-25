@@ -15,7 +15,9 @@ needs the `Origin` of the app (403 `ORIGIN_NOT_ALLOWED`), checked first. A malfo
 `EvidenceItem` = `{ id, context, kind, author: { role: "buyer" | "seller", displayName, shortAddress }, createdAt, text | null,
 file: { name, mimeType, sizeBytes, sha256 } | null }`. Oldest first. No storage key, no URL other than the API path.
 
-`CanAdd` = `{ context, kinds, filesLeft }`, only for the contexts this person may use now. Empty for the arbiter.
+`CanAdd` = `{ context, kinds, filesLeft, textsLeft }`, only for the contexts this person may use now. Empty for the arbiter.
+`textsLeft` = `{ BANK_REFERENCE?, NOTE? }`: for each text kind of the context, how many this person can still add to the
+order (5 minus those already stored, in any context, never below 0; `OD-B18`).
 
 ## Codes of `POST`, in the order they are checked
 
@@ -26,6 +28,7 @@ file: { name, mimeType, sizeBytes, sha256 } | null }`. Oldest first. No storage 
 | `EVIDENCE_NOT_ALLOWED` | 403 | Arbiter, or a party that cannot use this context (seller and `PAYMENT_RECEIPT`) |
 | `ORDER_STATE_NOT_ALLOWED` | 409 | Wrong state, or the dispute is decided or missing |
 | `EVIDENCE_LIMIT_REACHED` | 409 | 5 files already, when the body is multipart |
+| `TEXT_LIMIT_REACHED` | 409 | JSON: 5 texts of this `kind` already in the order by this person, in any context (`OD-B18`); checked under the order lock, after the body is read |
 | `UNSUPPORTED_BODY` | 415 | Neither multipart nor JSON |
 | `FILE_TOO_LARGE` | 413 | Announced or received size above the cap (file cap + 64 KiB, or 16 KiB for JSON) |
 | `VALIDATION_FAILED` | 400 | JSON: `kind` not allowed in the context, text empty or too long |
