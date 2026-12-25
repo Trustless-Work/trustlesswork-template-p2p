@@ -100,6 +100,11 @@ interface BuildOptions {
     order: Order,
     tx: Prisma.TransactionClient
   ) => void | Promise<void>
+  /**
+   * Whether a live build of the same action and signer still serves: one that does not is left to
+   * the network and a new one is stored. Default: any live build serves.
+   */
+  readonly serves?: (live: EscrowTransaction) => boolean
 }
 
 interface ConfirmOptions {
@@ -339,12 +344,13 @@ const STEP_MOVE_OF: Partial<Record<EscrowAction, OrderAction>> = {
 const STEP_ACTIONS = Object.keys(STEP_MOVE_OF) as EscrowAction[]
 /**
  * The steps whose effect also applies to a transaction the app built. Adopted outside steps
- * (`requestedById` null) always apply. The app's own notice and release plug in here with their
- * tests: `MARK_PAID` in #69 (T010), `APPROVE_AND_RELEASE` in #70 (T017, `releaseMoney` is its
- * proof). Until then an own one changes nothing and waits.
+ * (`requestedById` null) always apply. Each own step has its proof: the dispute and the notice by
+ * their hash, their builds checked to be exactly that call (`isNoticeBuild` for the notice); the
+ * release by `releaseMoney` (its money rows and the escrow released by the seller).
  */
 const OWN_STEP_EFFECTS: readonly EscrowAction[] = [
   "DISPUTE",
+  "MARK_PAID",
   "APPROVE_AND_RELEASE",
 ]
 
@@ -416,7 +422,7 @@ async function waitsForEarlierStep(
 
 /** What applying a confirmed step's effect came to (FR-036, FR-037). */
 export type StepOutcome =
-  /** Its `OrderTransition` exists, from this call or an earlier one. */
+  /** Its `OrderTransition` exists, from this call or an earlier one; for a repeated notice, the first's. */
   | "applied"
   /** The order is held: applied after the lift (OD-B20). */
   | "held"
@@ -465,6 +471,18 @@ export async function applyStepEffect(
     select: { id: true },
   })
   if (applied) return "applied"
+  // Another notice of this order already moved it: a second one (an older build signed anyway)
+  // changes nothing and is no fault: one notice moves the order, the other raises no alert.
+  if (transaction.action === "MARK_PAID") {
+    const noticed = await db.orderTransition.findFirst({
+      where: { orderId, reason: "PAYMENT_NOTICE" },
+      select: { id: true },
+    })
+    if (noticed) {
+      log.info("escrow_tx.notice_repeated", { orderId, txHash })
+      return "applied"
+    }
+  }
   const order = await db.order.findUniqueOrThrow({
     where: { id: orderId },
     include: { escrow: true },
@@ -703,12 +721,12 @@ export async function findOwnTransaction(
 /**
  * Stores what Trustless Work built (research §2 "One open build"). Open builds of the order are
  * resolved by the network first, without a lock; then, under the lock of the order row, a live
- * build of the same action is returned again and the new one is discarded.
+ * build of the same action that still `serves` is returned again and the new one is discarded.
  */
 export async function storeBuilt(
   orderId: string,
   build: NewBuild,
-  { requestId, assertAllowed }: BuildOptions
+  { requestId, assertAllowed, serves = () => true }: BuildOptions
 ): Promise<{
   readonly transaction: EscrowTransaction
   readonly isNew: boolean
@@ -743,16 +761,18 @@ export async function storeBuilt(
         "A transaction of this order is being confirmed"
       )
     }
-    const live = await tx.escrowTransaction.findFirst({
-      where: {
-        orderId,
-        status: "BUILT",
-        action: build.action,
-        // Both parties can build the same action later (F-07): never hand one the other's.
-        signerAddress: build.signer.address,
-      },
-      orderBy: { builtAt: "desc" },
-    })
+    const live = (
+      await tx.escrowTransaction.findMany({
+        where: {
+          orderId,
+          status: "BUILT",
+          action: build.action,
+          // Both parties can build the same action later (F-07): never hand one the other's.
+          signerAddress: build.signer.address,
+        },
+        orderBy: { builtAt: "desc" },
+      })
+    ).find(serves)
     if (live) return { transaction: live, isNew: false }
 
     const transaction = await tx.escrowTransaction.create({
