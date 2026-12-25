@@ -10,6 +10,7 @@ import { serverEnv } from "@/lib/env/server"
 import type { DecimalAmount, StellarContractAddress } from "@/types"
 
 import { toApiNumber } from "./amounts"
+import { noteAnswer, noteCall } from "./call-meter"
 import {
   type EscrowOperation,
   EscrowServiceError,
@@ -189,7 +190,9 @@ export function createTrustlessWorkAdapter({
    * refused: fetch would repeat the `x-api-key` header to the new host.
    */
   const fetchAnswer: typeof fetch = async (input, init) => {
+    noteCall()
     const response = await fetchImpl(input, { ...init, redirect: "error" })
+    noteAnswer(response.status, response.headers.get("retry-after"))
     if (response.ok) return response
     throw new UpstreamAnswer(
       response.status,
