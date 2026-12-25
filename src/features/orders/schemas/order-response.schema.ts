@@ -48,6 +48,7 @@ export const orderDetailSchema = conditions.extend({
   platformFee: amount,
   estimatedNetAmount: amount,
   isSettling: z.boolean(),
+  isHeld: z.boolean(),
   actions: z.array(z.enum(ORDER_ACTIONS)),
   history: z.array(
     z.object({

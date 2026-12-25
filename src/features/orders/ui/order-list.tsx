@@ -15,7 +15,7 @@ import { amountText, methodsText } from "@/helpers/trade-text.helper"
 
 import type { OrderSummary } from "../schemas/order-response.schema"
 import { OrderStatusChip } from "./order-status-chip"
-import { TimeLeft } from "./time-left"
+import { TimeLeft } from "@/components/shared/time-left"
 
 export const ORDER_COLUMNS = ["Order", "Payment", "With", "Status", "Time left"]
 

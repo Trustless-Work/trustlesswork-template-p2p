@@ -16,7 +16,7 @@ import { type ApproveState, useApprove } from "../hooks/use-approve"
 import { useDeposit, useDepositOrder } from "../hooks/use-deposit"
 import type { DepositOrder, DepositStatus } from "../schemas/deposit.schema"
 import { DepositSkeleton } from "../ui/deposit-skeleton"
-import { DepositStep, type StepState } from "../ui/deposit-step"
+import { Step, type StepState } from "@/components/ui/step"
 import {
   checkText,
   type DepositProblem,
@@ -112,7 +112,7 @@ const Steps = ({
 }) => (
   <ol className="flex flex-col divide-y">
     {STEPS.map((step, index) => (
-      <DepositStep
+      <Step
         key={step}
         number={index + 1}
         title={STEP_TEXT[step].title}
@@ -122,7 +122,7 @@ const Steps = ({
       >
         {index === current && children}
         {index < current && <Proof step={step} status={status} />}
-      </DepositStep>
+      </Step>
     ))}
   </ol>
 )
