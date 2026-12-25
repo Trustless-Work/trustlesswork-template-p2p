@@ -89,11 +89,11 @@ Depends on #68, #69, #70 (and #72 for the chat slot). Files: `src/features/payme
 `src/features/orders/ui/next-step.tsx`, `src/features/orders/views/order-room-view.tsx`, `src/app/api/orders/[id]/route.ts`
 (`result`), `docs/product/app-flow.md` §5.
 
-- [ ] T033 [P] `PaymentDetailsCard` (copy buttons, countdown) and `SellerWaiting` (account the buyer received); tests (FR-004, FR-005)
-- [ ] T034 [P] `MarkPaidFlow`: optional receipt (existing `EvidenceUploader`, `PAYMENT_RECEIPT`), then `useApprove` phases; test that the state changes only on the server's answer (FR-029)
-- [ ] T035 [P] `ReleaseFlow`: warning BR-05/BR-06 before the button, receipts list, phases; tests (FR-012, FR-029)
-- [ ] T036 `result` in `GET /api/orders/[id]` from money rows; `TradeResult` (gross, fees, net, links); tests (FR-030)
-- [ ] T037 `next-step.tsx`: one primary action per state × role of app-flow §5; table test over every cell (FR-028, #73 Done when 1, 2)
+- [x] T033 [P] `PaymentDetailsCard` (copy buttons, countdown) and `SellerWaiting` (account the buyer received); tests (FR-004, FR-005)
+- [x] T034 [P] `MarkPaidFlow`: optional receipt (existing `EvidenceUploader`, `PAYMENT_RECEIPT`), then `useApprove` phases; test that the state changes only on the server's answer (FR-029)
+- [x] T035 [P] `ReleaseFlow`: warning BR-05/BR-06 before the button, receipts list, phases; tests (FR-012, FR-029)
+- [x] T036 `result` in `GET /api/orders/[id]` from money rows; `TradeResult` (gross, fees, net, links); tests (FR-030)
+- [x] T037 `next-step.tsx`: one primary action per state × role of app-flow §5; table test over every cell (FR-028, #73 Done when 1, 2)
 - [ ] T038 Browser E2E (quickstart Part A on testnet + screenshots at 1280 and 390, light and dark; axe) (SC-001, SC-002, SC-006)
 - [ ] T039 Docs: `app-flow.md` §5 (result screen, chat), `escrow-integration.md` §5 (verified steps), `data-model.md` §3 (reveal audit)
 - [ ] T040 Gate (#73 Done when 3)
