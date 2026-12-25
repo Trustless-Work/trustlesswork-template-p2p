@@ -28,7 +28,8 @@ Every list and file the arbiter opens writes an audit entry (`evidence.list`, `e
 | --- | --- |
 | Types | JPEG, PNG, WebP, PDF |
 | Size | ≤ 4 MiB per file (`MAX_FILE_BYTES`); the request body is capped at the file plus 64 KiB before it is parsed, 16 KiB for a text |
-| Count | ≤ 5 files per person, per order and context. Texts do not count |
+| Count | ≤ 5 files per person, per order and context. Texts do not count toward it |
+| Text count | ≤ 5 bank references and ≤ 5 notes per person and order, whatever the context (`OD-B18`). Counted under the order lock, so requests at the same time cannot pass it; a refusal is `409 TEXT_LIMIT_REACHED`. Rows stored before the limit are never deleted, even above it |
 | Text | Bank reference ≤ 120 characters, note ≤ 1000, as plain text (spaces collapsed, no invisible characters) |
 
 The server checks the **real content** (magic bytes), not the extension or the declared type,

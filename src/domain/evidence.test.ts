@@ -8,6 +8,7 @@ import {
   EVIDENCE_CONTEXTS,
   type EvidenceReader,
   filesLeft,
+  textsLeft,
   findFileProblem,
   findSubmitProblem,
   kindsFor,
@@ -384,5 +385,15 @@ describe("findSubmitProblem (FR-010, FR-011)", () => {
     [7, 0],
   ])("after %i files, %i are left", (submitted, left) => {
     expect(filesLeft(submitted)).toBe(left)
+  })
+
+  it.each([
+    [0, 5],
+    [4, 1],
+    [5, 0],
+    // Rows stored before OD-B18 stay: above the limit, none is left and nothing goes negative.
+    [8, 0],
+  ])("after %i texts of a kind, %i are left (OD-B18)", (submitted, left) => {
+    expect(textsLeft(submitted)).toBe(left)
   })
 })
