@@ -99,7 +99,7 @@ and "Submit" happen on the server; "Sign" happens in the actor's wallet.
 | — → `CREATED` | Accept an offer (buyer or seller) | None. No escrow exists yet (`OD-T03`). | Order row written. | §4.2, BR-07 |
 | `CREATED` → `CANCELLED` | Cancel (buyer with declaration, or seller), or deposit timeout (platform) | None if balance is 0. If a partial deposit exists: `dispute` (platform wallet) → `resolve-dispute` 100 % to seller (settlement resolver). | Balance 0, or `escrow.dispute_resolved` confirmed. | BR-09, BR-10, BR-11 |
 | `CREATED` → `IN_CUSTODY` | Deposit (seller) | `deploy` (seller) → `fund` for the order amount (seller). | Deposit verification (§7) passes. | §4.3, BR-01, BR-03 |
-| `IN_CUSTODY` → `PAYMENT_MARKED` | Mark paid (buyer) | `change-milestone-status` index 0 → `payment_marked`, optional opaque evidence reference (buyer). | Milestone status `payment_marked` read from the escrow. | BR-05 |
+| `IN_CUSTODY` → `PAYMENT_MARKED` | Mark paid (buyer) | `change-milestone-status` index 0 → `payment_marked` (buyer). Evidence: `p2p-evidence:<id>` of the buyer's latest `PAYMENT_RECEIPT`, or none; never a file, a bank reference or a name. The build is checked to be exactly this call before it is stored. | The notice's own transaction found successful by its hash; no status read (it can change later). From a wallet: its landed call, decoded. | BR-05 |
 | `IN_CUSTODY` → `CANCELLED` | Buyer cancels with declaration, or payment-window timeout (platform) | `dispute` with reason `CANCELLATION` (platform wallet) → `resolve-dispute` 100 % of balance to seller (settlement resolver). | `escrow.dispute_resolved` and a chain read show the seller distribution. | BR-09, BR-10, `OD-T04` |
 | `IN_CUSTODY` / `PAYMENT_MARKED` → `IN_DISPUTE` | Open dispute (buyer or seller) | `dispute` with reason `PARTY_DISPUTE` (that party). | Escrow reads as disputed. | BR-13, BR-14 |
 | `PAYMENT_MARKED` → `IN_DISPUTE` | Confirmation timeout (platform) | `dispute` with reason `CONFIRMATION_TIMEOUT` (platform wallet). | Escrow reads as disputed. | BR-12 |
@@ -174,6 +174,10 @@ idempotent, and move orders only through `moveOrder`:
 - **F-06's deposit timeout** first calls `confirmEscrowTransaction` on any `SUBMITTED` `FUND` of the order, and cancels
   only if the order is still `CREATED` afterwards: a deposit that landed before the deadline must not be cancelled
   because its confirmation was late (FR-016, FR-028).
+- **F-06's payment and confirmation timeouts** call `confirmOpenSteps(orderId, action, { requestId })`
+  (`src/server/payment-notice.ts`, F-05 FR-035) first: it confirms every `SUBMITTED` `MARK_PAID` (payment timeout) or
+  `APPROVE_AND_RELEASE` (confirmation timeout) of the order by hash and applies its effect. A notice or release sent
+  before the deadline then moves the order by the time it was sent, and the timeout finds nothing to do.
 
 Terminal transitions (`COMPLETED`, and `CANCELLED` after custody) and the
 `IN_CUSTODY` verification read the **chain-authoritative** endpoints (on-chain escrow and
