@@ -9,6 +9,7 @@ import {
   horizonEffectsPageSchema,
   horizonRootSchema,
   horizonTransactionSchema,
+  horizonTransactionSourceSchema,
   rpcGetTransactionSchema,
 } from "./schemas/horizon.schema"
 import type { NetworkSighting } from "./stellar-transaction"
@@ -119,6 +120,18 @@ export async function findTransaction(
     },
     latestLedgerCloseTime: root.history_latest_ledger_closed_at,
   }
+}
+
+/**
+ * The source account of a landed transaction: the account that signed and paid for it. Used only for
+ * an escrow event whose payload names no signer. Throws when Horizon cannot be read or has not
+ * ingested it yet (404): the caller tries again.
+ */
+export async function readTransactionSource(hash: string): Promise<string> {
+  const answer = await http.get(`${HORIZON_URL}/transactions/${hash}`, {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  })
+  return horizonTransactionSourceSchema.parse(answer).source_account
 }
 
 /**

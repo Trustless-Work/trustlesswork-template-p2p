@@ -42,6 +42,11 @@ export const horizonTransactionSchema = z.object({
   created_at: z.iso.datetime().transform((value) => new Date(value)),
 })
 
+/** Who submitted a transaction (`/transactions/{hash}`): its source account. */
+export const horizonTransactionSourceSchema = z.object({
+  source_account: z.string().regex(/^G[A-Z2-7]{55}$/),
+})
+
 /**
  * One Horizon effect (`/transactions/{hash}/effects`). Credits and debits carry the account, the
  * asset and an exact 7-decimal amount; every other effect type keeps only what paging needs.

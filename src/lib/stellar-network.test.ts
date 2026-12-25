@@ -8,6 +8,7 @@ import {
   findTransaction,
   fundWithFriendbot,
   readTransactionEffects,
+  readTransactionSource,
   readWallet,
 } from "./stellar-network"
 
@@ -278,5 +279,29 @@ describe("readTransactionEffects", () => {
     await expect(readTransactionEffects(RELEASE)).rejects.toThrow(
       "more effect pages"
     )
+  })
+})
+
+describe("readTransactionSource", () => {
+  const HASH =
+    "3633eba850d326faae368be0efb309ac0e9acd31932f940187a360b230702b61"
+  const SOURCE = "GDJSTKZQHENQ3NIR74KKZ666WVHRZXG2XFANKAWUL3VGRFTEEJ6PYGPJ"
+
+  it("reads who submitted a landed transaction", async () => {
+    vi.mocked(http.get).mockResolvedValueOnce({
+      successful: true,
+      source_account: SOURCE,
+    })
+
+    await expect(readTransactionSource(HASH)).resolves.toBe(SOURCE)
+    expect(vi.mocked(http.get).mock.calls[0]?.[0]).toBe(
+      `https://horizon-testnet.stellar.org/transactions/${HASH}`
+    )
+  })
+
+  it("refuses an answer with no account address", async () => {
+    vi.mocked(http.get).mockResolvedValueOnce({ source_account: "nobody" })
+
+    await expect(readTransactionSource(HASH)).rejects.toThrow()
   })
 })

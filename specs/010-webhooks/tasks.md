@@ -60,11 +60,11 @@ T023–T025 and T028 have no dependency. T026 needs #50 merged. T027 needs `rais
 - [x] T023 [P] `readTransactionEffects(hash)`: Horizon effects, all pages, Zod; fixtures of the T008 fund, release and withdraw (FR-015)
 - [x] T024 [P] `movementsOf` (pure), order's asset only (`asset_code` + `asset_issuer`): the T008 release → `PAYOUT_TO_BUYER` 1.2179784, `PROTOCOL_FEE` 0.0037020, `PLATFORM_FEE` 0.0123402; the withdraw → `EXCESS_TO_SELLER` 0.4935061 + both fees; a credit in another asset in the same effects → ignored; an unknown recipient or a fee off by one stroop → mismatch; checked with `calculateSettlement` (FR-015, FR-017, FR-028)
 - [x] T025 `confirmEscrowTransaction`: for `APPROVE_AND_RELEASE`, `RESOLVE_DISPUTE` and `WITHDRAW_EXCESS` only, read the effects first, then write the `CONFIRMED` update and `createMany skipDuplicates` in one DB transaction; unreadable effects → not yet. `DEPLOY` and `FUND` never read effects. Db tests: reprocessing adds nothing; with the effects reader throwing, a `FUND` still confirms and the order reaches `IN_CUSTODY` (Done when 3, FR-016, FR-029)
-- [ ] T026 `depositRowsOf(trail, assetContractId)` (only the order's asset contract, summed per `txHash`): rows inside #50's move for the verifying deposit, and on their own in `reconcileOrder` for later deposits; db tests with a third-party deposit of the order's asset (a row) and a foreign token (no row) (FR-015, FR-028)
-- [ ] T027 `isBalanced` and step 5 of `reconcileOrder`: only with a complete trail and an on-chain balance of 0 in the order's asset; settled order deposits = the rest, else `MONEY_MISMATCH` alert **without hold**; db tests with the T008 numbers, with a foreign token deposited (still balanced, no alert), and with a truncated trail (skipped) (Done when 1, FR-018, FR-028, SC-005)
+- [x] T026 `depositRowsOf(trail, assetContractId)` (only the order's asset contract, summed per `txHash`): rows inside #50's move for the verifying deposit, and on their own in `reconcileOrder` for later deposits; db tests with a third-party deposit of the order's asset (a row) and a foreign token (no row) (FR-015, FR-028)
+- [x] T027 `isBalanced` and step 5 of `reconcileOrder`: only with a complete trail and an on-chain balance of 0 in the order's asset; settled order deposits = the rest, else `MONEY_MISMATCH` alert **without hold**; db tests with the T008 numbers, with a foreign token deposited (still balanced, no alert), and with a truncated trail (skipped) (Done when 1, FR-018, FR-028, SC-005)
 - [x] T028 Test: each row's `txHash` and network form the explorer link of `src/helpers/stellar.helper.ts` (Done when 2)
-- [ ] T029 Docs: `data-model.md` §3 sources, `escrow-integration.md` §8 step 5, G-11 (fees recorded on withdraw)
-- [ ] T030 Gate (Done when 4)
+- [x] T029 Docs: `data-model.md` §3 sources, `escrow-integration.md` §8 step 5, G-11 (fees recorded on withdraw)
+- [x] T030 Gate (Done when 4)
 
 ## #58 Add the scheduler route and reconciliation
 
@@ -96,10 +96,10 @@ T040–T045 need nothing else. T046 depends on #56. Files: `prisma/**`, `src/dom
 - [x] T043 [P] Dispute verifier: the on-chain escrow reads disputed; signer is the buyer or seller (FR-021)
 - [x] T044 `raiseIntegrityAlert(…, { hold })`: audit row, plus the hold when `hold` (first holding alert wins), in one DB transaction; `ESCROW_CHANGED` with hold when the events read shows `updated` or `milestones_managed` (FR-022, FR-024)
 - [x] T045 Hold guards: `moveOrder` and `storeBuilt` refuse with `409 ORDER_ON_HOLD`; `confirmEscrowTransaction` keeps the transaction and money and skips the move; db tests (FR-023)
-- [ ] T046 `reconcileOrder` step 3; db tests: a direct buyer dispute → `IN_DISPUTE` with an adopted `DISPUTE`; a direct release in `IN_CUSTODY` → alert, hold, state unchanged, its money rows recorded (Done when 1, SC-006, FR-015)
+- [x] T046 `reconcileOrder` step 3; db tests: a direct buyer dispute → `IN_DISPUTE` with an adopted `DISPUTE`; a direct release in `IN_CUSTODY` → alert, hold, state unchanged, its money rows recorded (Done when 1, SC-006, FR-015)
 - [x] T047a `scripts/orders-lift-hold.ts` + `pnpm orders:lift-hold <orderId> --reason <text>`: clears `holdAt`/`holdCode`, writes a `HOLD_LIFTED` audit row, never sets a state; db test (`research.md` §9)
 - [x] T047 Runbook `docs/guides/operations.md` §Integrity alerts + `docs/README.md` index; `escrow-integration.md` §10 G-14 (FR-025)
-- [ ] T048 Gate (Done when 2)
+- [x] T048 Gate (Done when 2)
 
 ## #60 Add webhook tooling and guide
 

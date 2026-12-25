@@ -224,28 +224,61 @@ configured network with all `escrow.*` events (TW-WH-1).
    - Steps 1–2: confirm the order's `BUILT`/`SUBMITTED` transactions by hash, and a `CONFIRMED`
      deploy whose `Escrow` is not recorded yet (`confirmEscrowTransaction`, §6.5), which runs their
      effect (deploy → escrow, fund → §7). While that escrow is missing the run is not finished.
-   - Step 3: read every page of `GET /escrows/{contractId}/events`, oldest first. Events of the
-     order's own transactions, `tw_init`, `tw_fund` and `tw_ms_approve`, and signers with no role
-     in the order are skipped. Any other event is an outside action for #59's check; until it
-     exists the event is kept under watch, never accepted.
+   - Step 3 (#59): read `GET /escrows/{contractId}/events`, oldest first. The events of one
+     transaction are one action (`tw_ms_approve` + `tw_release` is one release). The order's own
+     transactions are skipped; every other one goes to `classifyOutsideAction`:
+     - deposits, TTL extensions, an approval alone and a signer with no role are skipped (no
+       alert, no hold: FR-031);
+     - a party's dispute is accepted only when the escrow reads disputed on the chain, or
+       resolved (a resolve clears `isDisputed`, testnet read of #59): it is adopted as a
+       `CONFIRMED` `DISPUTE` and `confirmEscrowTransaction` moves the order (`PARTY_DISPUTE`, at
+       the ledger close time). Neither yet → "not yet", never an alert;
+     - anything else raises the integrity alert of §10 G-14, with a hold only as `OD-B19` says.
+       An alerted payout's money rows are read from its Horizon effects like ours, once.
+     The signer is the payload's field of the table below. An event with no signer in its payload
+     is judged by the transaction's source account on Horizon, never guessed. A kind not seen on
+     testnet, signed by a role, alerts without a hold.
+   - After a hold is lifted, the move of a `CONFIRMED` transaction that a hold refused is applied by
+     the next run (the scheduler's, with no page open), even when its events are `PROCESSED`: the
+     fund through the deposit check of step 4, a dispute through steps 1–2.
    - Step 4: deposits. `CREATED` → the deposit checks (§7); later → the trail's `DEPOSIT` rows,
      order's asset only, whole transactions.
+   - Step 5 (#57): a final order (`COMPLETED`, `CANCELLED`) whose trail was read whole, with nothing
+     else pending, and whose on-chain balance in the order's asset is 0: Σ `DEPOSIT` = Σ the other
+     kinds (`isBalanced`), else `MONEY_MISMATCH`, once, without a hold.
    - The run **finishes well** only when no source lagged: no transaction still open, no deposit
      check waiting for the read-model (a short balance read from the chain counts as finished),
-     no confirmed deploy without its `Escrow`, no read cut by its bound, no outside action unjudged, and every webhook it would cover names
-     a transaction one of its reads showed. Only then `Escrow.reconciledAt` gets the start time,
+     no confirmed deploy without its `Escrow`, no party dispute the chain does not read yet, no
+     alerted payout whose effects Horizon has not shown, no signer Horizon has not shown, and every
+     webhook it would cover names a transaction one of its reads showed. Only then `Escrow.reconciledAt` gets the start time,
      and the event is `PROCESSED`. Otherwise the event is `FAILED` `RECONCILE_PENDING`, left for
      the scheduler. Webhooks never bypass the domain.
-   - **Limit:** the events and the trail are read from the first page on every run, at most 20
-     pages of 100 each (`MAX_EVENT_PAGES`, `MAX_TRAIL_PAGES`). There is no stored cursor, so what
-     lies past the bound is never read: such an order never finishes well and its events end in
-     `retries_exhausted`. An order escrow has a handful of events; a stored cursor is for later.
+   - **Limit and floods (FR-031):** the events and the trail are read from the first page on every
+     run, with no stored cursor: events at most 3 pages of 100 each way (`MAX_EVENT_PAGES`), the
+     trail at most 20 pages of 200 (`MAX_TRAIL_PAGES`). Anyone can deposit, so a cut read is never
+     "not yet": it would let a stranger exhaust the retries and alert. A cut events read also reads
+     the 3 newest pages, so a later outside action is not hidden behind dust; only the middle stays
+     unread. Then one read of the escrow's flags shows what the middle hid, when nothing read, owned
+     or recorded explains it:
+     - released or resolved, with no payout known (no money rows of it, no alert for it) → the
+       release signer's or resolver's action, alerted with no transaction (`RELEASED_UNREAD`,
+       `RESOLVED_UNREAD`), held as `OD-B19` says. Its transaction, read later, records its money
+       rows and holds nothing again;
+     - disputed → `DISPUTED_UNREAD`, never a hold: the signer cannot be named, so nothing is
+       adopted and the order does not move.
+     With a cut read the webhook check of the line above is skipped, and the balance check of
+     step 5 too. A deposit check cut by a flood (`DEPOSITS_TRUNCATED`, still 10 pages: a lower bound
+     would make a real deposit cheaper to hide) is not lag either: the scheduler keeps watching.
+     Budget: one run of a flooded order makes at most 28 Trustless Work calls past custody and 20
+     in `CREATED` (≤ the tick's 30, `TICK_TW_CALLS`); a healthy order is reconciled within two
+     ticks of a flooded one.
 5. When a movement of funds is confirmed, record it in `MoneyMovement`
    ([`data-model.md`](data-model.md) §3): payouts and fees from the Horizon effects of the
    confirmed transaction, in the order's asset only; deposits from the Trustless Work trail.
 
-Kinds of the events read, measured on testnet (T014, `specs/010-webhooks/research.md` §4). `actor`
-is null on every row; the signer is in `payload`:
+Kinds of the events read, measured on testnet (T014, T008, `specs/010-webhooks/research.md` §4).
+`actor` is null on every row; the signer is in `payload`. The order of the table is the precedence
+inside one transaction:
 
 | Kind | Signer field | Escrow step |
 | --- | --- | --- |
@@ -255,7 +288,7 @@ is null on every row; the signer is in `payload`:
 | `tw_dispute` | `signer` | `DISPUTE` |
 | `tw_disp_resolve` | `disputeResolver` | `RESOLVE_DISPUTE` |
 | `tw_ms_approve` + `tw_release` (same transaction) | `approver`, `releaseSigner` | `APPROVE_AND_RELEASE` |
-| `tw_withdraw` | — | `WITHDRAW_EXCESS` |
+| `tw_withdraw` | `disputeResolver` (the contract authenticates it) | `WITHDRAW_EXCESS` |
 | `tw_update`, `tw_ms_manage` | `admin` | none: never allowed (BR-07) |
 
 | Event | Effect |
@@ -321,7 +354,7 @@ an order is re-checked when no confirmation arrived in time and after any webhoo
 | G-08 | v2 is testnet only and unaudited (TW-ENV-1). | Testnet USDC only. | `OD-T08` (resolved) |
 | G-09 | Server hot keys can freeze or redirect disputed funds (TW-ROLE-5). | §2 mitigations; mainnet custody pending. | `OD-T13` |
 | G-10 | SDK approve-and-release documented as multi-release only (TW-SDK-4). | REST fallback in the adapter (§9). | F-05 plan |
-| G-11 | `withdraw-remaining-funds` charges **both fees** (measured on testnet 2026-12-24, TW-FEE-3): returning an excess to the seller costs them 0.3 % + the platform fee of that excess, rounded down like a release. Both fees are recorded as `PROTOCOL_FEE` and `PLATFORM_FEE` rows of the withdraw (F-13 #57): without them the ledger is short by those fees. | The seller bears them and is told before depositing (BR-02 v1.3.0, `OD-B17`). | F-04 research §3, F-05 |
+| G-11 | `withdraw-remaining-funds` charges **both fees** (measured on testnet 2026-12-24, TW-FEE-3): returning an excess to the seller costs them 0.3 % + the platform fee of that excess, rounded down like a release. Both fees are recorded as `PROTOCOL_FEE` and `PLATFORM_FEE` rows of the withdraw (F-13 #57): without them the ledger is short by those fees, and the balance check of §8 step 5 (`isBalanced`) raises `MONEY_MISMATCH`. | The seller bears them and is told before depositing (BR-02 v1.3.0, `OD-B17`). | F-04 research §3, F-05 |
 | G-13 | Users have no XLM for network fees (TW-TX-6, CV-11). | Friendbot during onboarding on testnet; mainnet pending. | `OD-T16`, `OD-T17` |
 | G-14 | A user can sign and submit a role action directly on Stellar, outside the app (for example, a seller releasing before the payment notice). | Reconciliation compares chain and order. An allowed and verified action is adopted as a confirmed transaction. Anything else raises an integrity alert for the operator, and a hold only if it moved money, changed a role or the configuration, or came from the platform's keys (`OD-B19`). A stranger causes neither. A hold refuses every build, send and move (`409 ORDER_ON_HOLD`), never sets a state, and is lifted with `pnpm orders:lift-hold` (`OD-B20`, [`operations.md`](../guides/operations.md)). | F-13 (#59) |
 | G-15 | A buyer who accepts and cancels repeatedly makes the seller pay fees on each return (`OD-B12`). | Fees shown before the deposit. Review limits in the F-06 spec. | F-06 |

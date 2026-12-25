@@ -103,18 +103,22 @@ seen), and stop at the first `429` (`research.md` §6). After a 429, the steps t
      succeeded.
 4. Deposits, **order's asset contract only**: if the order is `CREATED` → `recheckDeposit`. Otherwise record the trail's
    `DEPOSIT` rows on their own.
-5. A final order whose trail was read completely and whose on-chain balance **in the order's asset** is 0: Σ `DEPOSIT` = Σ
-   other kinds, else `MONEY_MISMATCH` (alert only, no hold). Otherwise the check is skipped.
+5. A final order whose trail was read completely, with nothing else pending, and whose on-chain balance **in the order's
+   asset** is 0: Σ `DEPOSIT` = Σ other kinds, else `MONEY_MISMATCH` (alert only, no hold). Otherwise the check is skipped.
 
 A source that lags or is down never moves anything and never alerts. It is "not yet", or an error that makes the event
 `FAILED`.
 
 The routine returns `{ complete, pending }`. `reconciledAt` gets the start time **only when complete**: no transaction
-still open, no confirmed deploy without its `Escrow` (it is confirmed again), no deposit check waiting for the read-model (a short balance read from the chain is the seller's to fix and
-counts as complete), no read cut by its bound (every run reads from the first page: past the bound is never read), no outside action left unjudged, and every webhook it would cover
-(received before the start, not finished) names a transaction one of its reads showed. It never moves backwards. Not
-complete → `processEvent` leaves the event `FAILED` `RECONCILE_PENDING` for the scheduler, so a read made before an effect
-was visible never covers it. Until #59 plugs in, an outside action is "unjudged": kept under watch, never accepted.
+still open, no confirmed deploy without its `Escrow` (it is confirmed again), no deposit check waiting for the read-model
+(a short balance read from the chain is the seller's to fix and counts as complete), no party dispute the chain does not
+read yet, no alerted payout or signer Horizon has not shown, and every webhook it would cover (received before the start,
+not finished) names a transaction one of its reads showed. It never moves backwards. Not complete → `processEvent` leaves
+the event `FAILED` `RECONCILE_PENDING` for the scheduler, so a read made before an effect was visible never covers it.
+A read cut by its bound is a flood anyone can cause (FR-031): it is never "not yet". The events (3 pages each way) are
+then also read newest first, the escrow's flags are checked for a release, resolve or dispute nothing explains (alerted
+once; a dispute never holds), and the webhook check and step 5 are skipped. One run stays within the tick's 30 Trustless
+Work calls (`escrow-integration.md` §8).
 
 ## Plug-in points for later features
 

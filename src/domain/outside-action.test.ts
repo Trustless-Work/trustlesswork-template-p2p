@@ -330,13 +330,22 @@ describe("classifyOutsideAction", () => {
 })
 
 describe("isPartyDisputeVerified", () => {
-  const disputed = { dispute: { isDisputed: true } }
+  const disputed = { dispute: { isDisputed: true, resolved: false } }
   it("needs the escrow to read disputed", () => {
     expect(isPartyDisputeVerified(disputed, "buyer")).toBe(true)
     expect(isPartyDisputeVerified(disputed, "seller")).toBe(true)
     expect(
-      isPartyDisputeVerified({ dispute: { isDisputed: false } }, "buyer")
+      isPartyDisputeVerified(
+        { dispute: { isDisputed: false, resolved: false } },
+        "buyer"
+      )
     ).toBe(false)
+  })
+
+  it("accepts a dispute already resolved: a resolve clears isDisputed (testnet read)", () => {
+    const resolved = { dispute: { isDisputed: false, resolved: true } }
+    expect(isPartyDisputeVerified(resolved, "buyer")).toBe(true)
+    expect(isPartyDisputeVerified(resolved, "seller")).toBe(true)
   })
 
   it("needs a party as the signer", () => {
