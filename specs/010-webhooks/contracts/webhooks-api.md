@@ -115,9 +115,10 @@ still open, no confirmed deploy without its `Escrow` (it is confirmed again), no
 read yet, no alerted payout or signer Horizon has not shown, and every webhook it would cover (received before the start,
 not finished) names a transaction one of its reads showed. It never moves backwards. Not complete → `processEvent` leaves
 the event `FAILED` `RECONCILE_PENDING` for the scheduler, so a read made before an effect was visible never covers it.
-A read cut by its bound is a flood anyone can cause (FR-031): it is never "not yet". The events are then also read newest
-first, the escrow's state is checked for a release nobody read, and the webhook check and step 5 are skipped
-(`escrow-integration.md` §8).
+A read cut by its bound is a flood anyone can cause (FR-031): it is never "not yet". The events (3 pages each way) are
+then also read newest first, the escrow's flags are checked for a release, resolve or dispute nothing explains (alerted
+once; a dispute never holds), and the webhook check and step 5 are skipped. One run stays within the tick's 30 Trustless
+Work calls (`escrow-integration.md` §8).
 
 ## Plug-in points for later features
 

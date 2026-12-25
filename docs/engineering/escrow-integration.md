@@ -229,9 +229,10 @@ configured network with all `escrow.*` events (TW-WH-1).
      transactions are skipped; every other one goes to `classifyOutsideAction`:
      - deposits, TTL extensions, an approval alone and a signer with no role are skipped (no
        alert, no hold: FR-031);
-     - a party's dispute is accepted only when the escrow reads disputed on the chain: it is
-       adopted as a `CONFIRMED` `DISPUTE` and `confirmEscrowTransaction` moves the order
-       (`PARTY_DISPUTE`, at the ledger close time). Not disputed yet → "not yet", never an alert;
+     - a party's dispute is accepted only when the escrow reads disputed on the chain, or
+       resolved (a resolve clears `isDisputed`, testnet read of #59): it is adopted as a
+       `CONFIRMED` `DISPUTE` and `confirmEscrowTransaction` moves the order (`PARTY_DISPUTE`, at
+       the ledger close time). Neither yet → "not yet", never an alert;
      - anything else raises the integrity alert of §10 G-14, with a hold only as `OD-B19` says.
        An alerted payout's money rows are read from its Horizon effects like ours, once.
      The signer is the payload's field of the table below. An event with no signer in its payload
@@ -253,14 +254,24 @@ configured network with all `escrow.*` events (TW-WH-1).
      and the event is `PROCESSED`. Otherwise the event is `FAILED` `RECONCILE_PENDING`, left for
      the scheduler. Webhooks never bypass the domain.
    - **Limit and floods (FR-031):** the events and the trail are read from the first page on every
-     run, at most 20 pages each (`MAX_EVENT_PAGES`, `MAX_TRAIL_PAGES`), with no stored cursor.
-     Anyone can deposit, so a cut read is never "not yet": it would let a stranger exhaust the
-     retries and alert. Instead a cut events read also reads the 20 newest pages, so a later
-     outside action is not hidden behind dust; only the middle of a flood stays unread. Then the
-     escrow's own state shows a release nobody read: it is the release signer's action, alerted
-     with no transaction (`RELEASED_UNREAD`). With a cut read the webhook check of the line above is
-     skipped, and the balance check of step 5 too. A deposit check cut by a flood
-     (`DEPOSITS_TRUNCATED`) is not lag either: the scheduler keeps watching the open order.
+     run, with no stored cursor: events at most 3 pages of 100 each way (`MAX_EVENT_PAGES`), the
+     trail at most 20 pages of 200 (`MAX_TRAIL_PAGES`). Anyone can deposit, so a cut read is never
+     "not yet": it would let a stranger exhaust the retries and alert. A cut events read also reads
+     the 3 newest pages, so a later outside action is not hidden behind dust; only the middle stays
+     unread. Then one read of the escrow's flags shows what the middle hid, when nothing read, owned
+     or recorded explains it:
+     - released or resolved, with no payout known (no money rows of it, no alert for it) → the
+       release signer's or resolver's action, alerted with no transaction (`RELEASED_UNREAD`,
+       `RESOLVED_UNREAD`), held as `OD-B19` says. Its transaction, read later, records its money
+       rows and holds nothing again;
+     - disputed → `DISPUTED_UNREAD`, never a hold: the signer cannot be named, so nothing is
+       adopted and the order does not move.
+     With a cut read the webhook check of the line above is skipped, and the balance check of
+     step 5 too. A deposit check cut by a flood (`DEPOSITS_TRUNCATED`, still 10 pages: a lower bound
+     would make a real deposit cheaper to hide) is not lag either: the scheduler keeps watching.
+     Budget: one run of a flooded order makes at most 28 Trustless Work calls past custody and 20
+     in `CREATED` (≤ the tick's 30, `TICK_TW_CALLS`); a healthy order is reconciled within two
+     ticks of a flooded one.
 5. When a movement of funds is confirmed, record it in `MoneyMovement`
    ([`data-model.md`](data-model.md) §3): payouts and fees from the Horizon effects of the
    confirmed transaction, in the order's asset only; deposits from the Trustless Work trail.
