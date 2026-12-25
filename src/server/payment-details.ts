@@ -25,7 +25,6 @@ export interface PaymentDetailsView {
   readonly fiatAmount: DecimalAmount
   readonly fiatCurrency: string
   readonly reference: string
-  /** Null before the deposit, which only the seller can see. */
   readonly paymentDeadlineAt: string | null
 }
 
@@ -105,7 +104,8 @@ function toView(order: Order): PaymentDetailsView {
 
 /**
  * The frozen payment details of the order (BR-07). The buyer only in `DETAILS_STATES` (OD-B09,
- * OD-B21); the seller always, as the account the buyer received. Anyone else, the arbiter included,
+ * OD-B21); the seller in every state but `CREATED` (FR-002), as the account the buyer received.
+ * Nobody sees them before the deposit. Anyone else, the arbiter included,
  * gets the same 404 as for an order that does not exist. A hold does not stop it: it is a read.
  */
 export async function getPaymentDetails(
@@ -117,6 +117,7 @@ export async function getPaymentDetails(
   const role = order && roleIn(order, userId)
   if (!order || !role) throw notFound()
 
+  if (order.state === "CREATED") throw notNow()
   if (role === "buyer" && !canBuyerSeeDetails(order.state)) throw notNow()
   // Opened first: a reveal is recorded only when the details can be returned.
   const view = toView(order)

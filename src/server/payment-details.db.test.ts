@@ -101,12 +101,15 @@ describe("getPaymentDetails per actor and state (FR-001, FR-002)", () => {
     expect(await reveals(order)).toHaveLength(allowed ? 1 : 0)
   })
 
-  it.each(ORDER_STATES)("the seller in %s (FR-004)", async (state) => {
+  it.each(ORDER_STATES)("the seller in %s (FR-002, FR-004)", async (state) => {
     const order = await orderIn(state)
 
-    await expect(
-      getPaymentDetails(sessionOf(order.sellerId), order.id, options)
-    ).resolves.toMatchObject({ methodCode: "SEPA" })
+    // Nobody before the deposit, the seller included (FR-002, SC-005).
+    expect(
+      await outcomeOf(
+        getPaymentDetails(sessionOf(order.sellerId), order.id, options)
+      )
+    ).toBe(state === "CREATED" ? "409 ORDER_STATE_NOT_ALLOWED" : "returned")
     // Only the buyer's reveal is audited.
     expect(await reveals(order)).toHaveLength(0)
   })
@@ -217,7 +220,9 @@ describe("the reveal audit (FR-003)", () => {
   it("the state is read again under the lock: a move after the first read refuses", async () => {
     const order = await orderIn("IN_CUSTODY")
     const findUnique = db.order.findUnique.bind(db.order)
-    vi.spyOn(db.order, "findUnique").mockImplementationOnce((async (args: unknown) => {
+    vi.spyOn(db.order, "findUnique").mockImplementationOnce((async (
+      args: unknown
+    ) => {
       const found = await findUnique(args as never)
       await db.order.update({
         where: { id: order.id },

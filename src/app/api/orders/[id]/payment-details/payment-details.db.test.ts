@@ -176,7 +176,7 @@ describe("GET /api/orders/[id]/payment-details (contract §1)", () => {
       )
     ).toEqual({
       buyer: buyerSees ? 200 : 409,
-      seller: 200,
+      seller: state === "CREATED" ? 409 : 200,
       stranger: 404,
       arbiter: 404,
       nobody: 401,
@@ -229,7 +229,26 @@ describe("GET /api/orders/[id]/payment-details (contract §1)", () => {
   })
 })
 
-describe("SC-005: no other route returns the details, searched by value", () => {
+describe("SC-005: no route returns the details where it must not, searched by value", () => {
+  it("FR-002: the payment-details route itself in CREATED, for every actor", async () => {
+    const { order } = await tradeIn("CREATED")
+
+    for (const token of [
+      buyer.token,
+      seller.token,
+      stranger.token,
+      arbiter.token,
+      undefined,
+    ]) {
+      const response = await detailsOf(token, order.id)
+      const text = await response.text()
+      expect(response.status).toBeGreaterThanOrEqual(400)
+      expect(text).not.toContain(iban)
+      expect(text).not.toContain(holder)
+    }
+    expect(logged()).not.toContain(iban)
+  })
+
   it.each(ORDER_STATES)("in %s, for every reader", async (state) => {
     const { order, offer } = await tradeIn(state)
     const orderPath = `/api/orders/${order.id}`
