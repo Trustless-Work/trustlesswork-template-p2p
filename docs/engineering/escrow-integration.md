@@ -131,21 +131,44 @@ Rules that apply across rows:
    (TW-TX-1). The user approves in the Cavos vault modal (CV-16). Unsigned transactions are
    short-lived (TW-TX-7): an expired one becomes `EXPIRED` and is built again.
 3. **Submit.** The client posts the signed XDR to the same order's submit route. The
-   server checks that the signed transaction's hash equals the stored `txHash` and that
-   the source is the expected signer, then calls `send-transaction`. Any other XDR is
+   server checks that the signed transaction's hash equals the stored `txHash`, that
+   the source is the expected signer, that the signer's signature verifies and that `maxTime` has not passed
+   (`XDR_MISMATCH`, `TRANSACTION_EXPIRED`), then calls `send-transaction`. Any other XDR is
    rejected, so the platform's API key never relays a transaction the domain did not
    build.
-4. **Result** (TW-TX-3). `STELLAR_TX_SUBMITTED`, or a deploy with `contractId`, marks the
-   transaction `SUBMITTED`. `STELLAR_TX_SUBMITTED_INDEXER_LAGGING` is also `SUBMITTED`:
-   the server keeps the `txHash` and polls. A `4xx` marks it `FAILED` with the TW `code`
-   mapped to a user message (TW-API-5).
-5. **Confirm.** The server confirms the effect (§5, "Confirmed when"), then writes the new
-   order state and its history entry in one database transaction (BR-16). Confirmation
-   comes from whichever arrives first: post-submit polling of the read-model, a webhook,
-   or reconciliation. Confirmation is **idempotent**, keyed on order, action and
-   `txHash`.
+4. **Result** (TW-TX-3). The transaction is marked `SUBMITTED` under the order's lock **before**
+   `send-transaction` is called (write-ahead), so two requests cannot both send it. The answer of
+   the send never moves the order. A `429` keeps it `SUBMITTED` and the client sends the **same**
+   signed XDR again (`RATE_LIMITED`). Any other refusal keeps it `SUBMITTED` too, with the TW `code`
+   stored for the screen (TW-API-5): the signer holds an envelope that can still land until
+   `maxTime`, so only the network ends it.
+5. **Confirm.** The server finds the transaction **by its hash** on the network (Stellar RPC, then
+   Horizon past RPC retention): landed → `CONFIRMED`, failed → `FAILED`, absent after `maxTime` →
+   `EXPIRED`. Then it applies the effect (§5, "Confirmed when") and writes the new order state and
+   its history entry in one database transaction (BR-16). Confirmation comes from whichever
+   arrives first: the client's confirm calls after a submit, a webhook, or reconciliation. It is
+   **idempotent**: a `CONFIRMED` transaction re-applies its effect until it holds.
 6. **Platform-signed actions** (platform wallet, settlement resolver) run the same loop on
    the server: build, sign with the server key, verify, submit, confirm.
+
+**What F-13 and F-06 reuse** (`src/server/escrow-transactions.ts`, `src/server/deposit-verification.ts`). Both functions
+take ids only, read the current state themselves (`OD-T20`), need no session (the caller checks who may ask), are
+idempotent, and move orders only through `moveOrder`:
+
+- `confirmEscrowTransaction(txId, { requestId })`: settles one transaction by its hash and applies its effect (the
+  deploy records the `Escrow` reference; the fund runs the deposit check). Called by the confirm route and by
+  `reconcileOrder` (§8 step 4).
+- `recheckDeposit(orderId, { requestId })`: the deposit check of §7; a pass moves the order to `IN_CUSTODY` with the
+  fund's `submittedAt`, so a deposit sent before the deadline counts even if confirmed after it. Called by
+  `confirmEscrowTransaction` and `reconcileOrder`.
+- **F-13** does not call them directly: the webhook and the scheduler both run `reconcileOrder(orderId, { requestId })`
+  (`src/server/reconciliation.ts`), which calls the two above and never writes the state itself.
+- **Holds** (`OD-B19`, `OD-B20`): `storeBuilt`, `submitEscrowTransaction` and `moveOrder` refuse a held order with
+  `409 ORDER_ON_HOLD`. Settling by hash still runs, because it records what the chain did: a deposit check that passes
+  on a held order stores its `DEPOSIT` receipts, and the move waits until the hold is lifted.
+- **F-06's deposit timeout** first calls `confirmEscrowTransaction` on any `SUBMITTED` `FUND` of the order, and cancels
+  only if the order is still `CREATED` afterwards: a deposit that landed before the deadline must not be cancelled
+  because its confirmation was late (FR-016, FR-028).
 
 Terminal transitions (`COMPLETED`, and `CANCELLED` after custody) and the
 `IN_CUSTODY` verification read the **chain-authoritative** endpoints (on-chain escrow and
