@@ -337,11 +337,11 @@ const STEP_MOVE_OF: Partial<Record<EscrowAction, OrderAction>> = {
 const STEP_ACTIONS = Object.keys(STEP_MOVE_OF) as EscrowAction[]
 /**
  * The steps whose effect also applies to a transaction the app built. Adopted outside steps
- * (`requestedById` null) always apply. The app's own notice and release plug in here with their
- * tests: `MARK_PAID` in #69 (T010), `APPROVE_AND_RELEASE` in #70 (T017, `releaseMoney` is its
- * proof). Until then an own one changes nothing and waits.
+ * (`requestedById` null) always apply. The app's own notice is proven by its hash: its build was
+ * checked to be exactly that call (#69, `isNoticeBuild`). The release plugs in with #70 (T017,
+ * `releaseMoney` is its proof); until then an own one changes nothing and waits.
  */
-const OWN_STEP_EFFECTS: readonly EscrowAction[] = ["DISPUTE"]
+const OWN_STEP_EFFECTS: readonly EscrowAction[] = ["DISPUTE", "MARK_PAID"]
 
 interface ConfirmStepOptions extends ConfirmOptions {
   /** The caller applies the step effects itself, in ledger order (`reconcileOrder`, FR-036). */

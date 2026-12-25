@@ -2211,14 +2211,15 @@ describe("F-05: the notice and the release from a wallet (T002, T003)", () => {
     expect(await alerts()).toHaveLength(0)
   })
 
-  it("leaves the app's own notice and release to #69 and #70: confirmed, nothing moves", async () => {
+  it("leaves the app's own release to #70: confirmed, nothing moves", async () => {
     await reconcileOrder(order.id, OPTIONS)
+    vi.mocked(readTransactionEffects).mockResolvedValue(releaseEffects(AMOUNT))
     const mine = await createEscrowTransaction(order, {
-      action: "MARK_PAID",
+      action: "APPROVE_AND_RELEASE",
       status: "SUBMITTED",
-      signerRole: "BUYER",
-      signerAddress: buyerAddress,
-      requestedById: order.buyerId,
+      signerRole: "SELLER",
+      signerAddress: sellerAddress,
+      requestedById: order.sellerId,
       escrowId: escrow.id,
       contractId,
       submittedAt: new Date(),
