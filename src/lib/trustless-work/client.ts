@@ -79,6 +79,18 @@ export interface ApproveAndReleaseInput {
   readonly milestoneIndexes: readonly number[]
 }
 
+/** The excess return (FR-017): the whole remaining balance, signed by the settlement resolver. */
+export interface WithdrawRemainingFundsInput {
+  readonly contractId: StellarContractAddress
+  /** The dispute resolver that signs: the payload's `disputeResolver`. */
+  readonly signer: string
+  /** Their sum must be the escrow's balance (TW-API). */
+  readonly distributions: readonly {
+    readonly address: string
+    readonly amount: DecimalAmount
+  }[]
+}
+
 export interface TrustlessWorkAdapter {
   buildDeploy(input: DeployEscrowInput): Promise<BuiltDeploy>
   buildFund(input: FundEscrowInput): Promise<BuiltTransaction>
@@ -87,6 +99,9 @@ export interface TrustlessWorkAdapter {
   ): Promise<BuiltTransaction>
   buildApproveAndRelease(
     input: ApproveAndReleaseInput
+  ): Promise<BuiltTransaction>
+  buildWithdrawRemainingFunds(
+    input: WithdrawRemainingFundsInput
   ): Promise<BuiltTransaction>
   sendTransaction(signedXdr: string): Promise<SentTransaction>
   readEscrow(contractId: StellarContractAddress): Promise<EscrowDetail>
@@ -303,6 +318,21 @@ export function createTrustlessWorkAdapter({
       call("buildApproveAndRelease", buildTransactionSchema, () =>
         rest(`${SINGLE_RELEASE}/approve-and-release-milestones`, input)
       )
+    ),
+    // Amounts as numbers, like the fund (TW-API-6).
+    buildWithdrawRemainingFunds: configured(
+      "buildWithdrawRemainingFunds",
+      ({ contractId, signer, distributions }) =>
+        call("buildWithdrawRemainingFunds", buildTransactionSchema, () =>
+          rest(`${SINGLE_RELEASE}/withdraw-remaining-funds`, {
+            contractId,
+            disputeResolver: signer,
+            distributions: distributions.map(({ address, amount }) => ({
+              address,
+              amount: toApiNumber(amount),
+            })),
+          })
+        )
     ),
     sendTransaction: configured("sendTransaction", (signedXdr) =>
       call("sendTransaction", sendTransactionSchema, () =>
