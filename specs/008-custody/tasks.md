@@ -35,7 +35,7 @@ second rebases). Files: `scripts/wallets-create.ts`, `package.json` (script), `s
 - [x] T011 Env: `PLATFORM_WALLET_SECRET_KEY`, `SETTLEMENT_RESOLVER_SECRET_KEY`, `ESCROW_ADMIN_ADDRESS`; group rule with `TRUSTLESS_WORK_API_KEY` and `ARBITER_WALLET_ADDRESS` (all or none); valid seeds and addresses; four addresses distinct; message names the variable; `escrowEnv.platformAddresses`; tests for repeated, invalid, partial and empty (FR-009, Done when 2)
 - [x] T012 `src/server/orders.ts`: the four addresses in `areWalletsDistinct` (only the arbiter when the escrow settings are absent); the platform wallet trustline read with the buyer's (missing → 409 `OFFER_UNAVAILABLE`, unreadable → 503 `STELLAR_UNAVAILABLE`), with db tests (FR-010)
 - [x] T013 `scripts/wallets-create.ts` + `pnpm wallets:create`: testnet only; three keypairs; friendbot; USDC trustline on the platform wallet; print the lines once and the offline advice for the admin secret; write nothing; unit test of the network refusal and the printed shape with a mocked network (FR-008)
-- [ ] T014 Run it on testnet **without showing stdout**: `umask 077 && pnpm --silent wallets:create > <templates>/reports/custody-wallets/wallets.env` (outside the repo; check mode 600); merge the three app keys into `.env` with a command that prints only key names; the admin secret stays only in that file; no secret in terminal logs, transcripts or reports, only public addresses. Then T045 or T008 proves them in a real escrow (Done when 1, "real deploy" = real escrow, spec Clarifications)
+- [x] T014 Run it on testnet **without showing stdout**: `umask 077 && pnpm --silent wallets:create > <templates>/reports/custody-wallets/wallets.env` (outside the repo; check mode 600); merge the three app keys into `.env` with a command that prints only key names; the admin secret stays only in that file; no secret in terminal logs, transcripts or reports, only public addresses. Then T045 or T008 proves them in a real escrow (Done when 1, "real deploy" = real escrow, spec Clarifications)
 - [x] T015 Docs: `setup.md` §3–§4 and §6 (`wallets:create` exists), `.env.example` comments, README (FR-008)
 - [x] T016 Gate (Done when 3)
 
@@ -102,10 +102,10 @@ Depends on #46 (T005) and #47 (T011, role names). Parallel with #48. Files: `src
 
 ## Epic #45 — closing
 
-- [ ] T045 **Harness run** (a developer, no person): `quickstart.md` Part A with throwaway keypairs against the real app, Trustless Work beta and testnet, incl. rejection and resume, altered XDR and third-party funding, using the wallets of T014; record ids and hashes (epic Done when 1, #47 Done when 1, SC-001)
-- [ ] T046 Search the built client bundles and every answer for the API key and `S…` seeds; `security-audit` of the adapter, pipeline and routes (epic Done when 2, SC-004)
-- [ ] T047 Query the database after the E2E: only references (epic Done when 3, SC-005)
-- [ ] T048 Docs of anything that changed: data-model, architecture, app-flow, decisions (`OD-T10` pin); write the handoff of plan "What F-13 reuses" in `escrow-integration.md` §6 and §8, including F-06's rule to settle a `SUBMITTED` `FUND` by hash before a deposit timeout (epic step "Docs updated", FR-016, FR-028)
+- [x] T045 **Harness run** (a developer, no person): `quickstart.md` Part A with throwaway keypairs against the real app, Trustless Work beta and testnet, incl. rejection and resume, altered XDR and third-party funding, using the wallets of T014; record ids and hashes (epic Done when 1, #47 Done when 1, SC-001)
+- [x] T046 Search the built client bundles and every answer for the API key and `S…` seeds; `security-audit` of the adapter, pipeline and routes (epic Done when 2, SC-004)
+- [x] T047 Query the database after the E2E: only references (epic Done when 3, SC-005)
+- [x] T048 Docs of anything that changed: data-model, architecture, app-flow, decisions (`OD-T10` pin); write the handoff of plan "What F-13 reuses" in `escrow-integration.md` §6 and §8, including F-06's rule to settle a `SUBMITTED` `FUND` by hash before a deposit timeout (epic step "Docs updated", FR-016, FR-028)
 - [ ] T049 **Cavos run** (people): `quickstart.md` Part B, only what needs the vault: real sign-in, `signXdr` hashes for deploy and fund, both approval windows, a real rejection, screenshots (epic Done when 1, SC-007)
 
 ## Done when → tasks
