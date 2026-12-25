@@ -271,9 +271,11 @@ is null on every row; the signer is in `payload`:
 | `escrow.updated`, `escrow.milestones_managed` | **Integrity alert**: must never happen on an order escrow (BR-07). No transition. |
 | `escrow.ttl_extended`, unknown types | Store and ignore (TW-WH-8). |
 
-**Reconciliation** (`GET /api/cron/tick`, `OD-T05`): orders with a `SUBMITTED` transaction or an
-escrow are re-checked through `GET /escrows/{contractId}/events` when no confirmation
-arrived in time, and after any webhook outage (TW-WH-7).
+**Reconciliation** (`GET /api/cron/tick`, `OD-T05`; `src/server/scheduler.ts`): every run confirms
+the open transactions by hash, retries the unfinished events, and reconciles every open order in
+turn (then those closed in the last 7 days, hourly) through `GET /escrows/{contractId}/events`, so
+an order is re-checked when no confirmation arrived in time and after any webhook outage
+(TW-WH-7). Budget and order: `specs/010-webhooks/contracts/webhooks-api.md`.
 
 ## 9. Server adapter
 
