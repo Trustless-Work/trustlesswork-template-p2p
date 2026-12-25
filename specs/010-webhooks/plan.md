@@ -136,7 +136,10 @@ Re-checked after design: no violations.
   stops every step that needs the key. `retryAfterSeconds`, or 60 s by default, is kept in module memory, and later ticks
   skip those steps until it ends.
 - The orders query takes open orders first, then orders closed in the last 7 days that were not reconciled in the last hour
-  (`research.md` §6, estimate included).
+  (`research.md` §6, estimate included). Each queue rotates by order id from a cursor kept in module memory, so an order
+  that never finishes well cannot starve the others; no migration.
+- The per-run counter is `src/lib/trustless-work/call-meter.ts`: an `AsyncLocalStorage` meter that the adapter's fetch
+  notes on each request and each `429`, so swallowed errors are counted too.
 - Its steps are an array, so F-06 and F-07 add a step without editing the others.
 - The route checks `CRON_SECRET` in constant time and logs `cron.tick` with the counts.
 - `scripts/jobs-dev.ts` + `pnpm jobs:dev`: calls `http://localhost:3000/api/cron/tick` every 30 s with the secret from

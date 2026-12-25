@@ -54,10 +54,10 @@ cp .env.example .env                            # then fill it in (§4)
 docker compose up -d                            # app, PostgreSQL and storage
 docker compose exec app pnpm wallets:create     # creates and funds the platform wallets on testnet
 docker compose exec app pnpm db:migrate         # applies the migrations
-docker compose exec app pnpm jobs:dev           # keep it open: time limits and reconciliation
+docker compose exec app pnpm jobs:dev           # keep it open: the local scheduler (§5)
 ```
 
-`jobs:dev` does not exist yet: §6 says which feature adds it.
+`jobs:dev` needs `CRON_SECRET` in `.env` (§4), the same value the app reads.
 
 `pnpm wallets:create` runs only when `.env` says `testnet`. It creates the platform wallet, the
 settlement resolver and the admin, funds them with Friendbot and opens the USDC trustline of the
@@ -182,18 +182,27 @@ Fix the cause, then enable it again in the Backoffice. The events that waited wh
 disabled are cancelled and **not sent again**. Duplicates are harmless: the app stores each
 event `id` once.
 
-What brings the app back in line today:
+What brings the app back in line:
 
-- Opening the order. While a deposit transaction waits, the deposit screen asks the app to confirm it
-  by its hash on the network. Once the fund is confirmed, each view runs the deposit check again. A
-  missed webhook only delays that.
-- Delivered events are stored before the answer. Until the scheduler exists, they wait in the inbox
-  as `RECEIVED`.
+- **Each delivery.** The event is stored before the answer and processed right after it: the app
+  reads the escrow's history and the network, then confirms what they show.
+- **The scheduler.** `GET /api/cron/tick`, called every minute by the host's cron (§7), or every
+  30 seconds by `pnpm jobs:dev` locally. Each run:
+  1. confirms by hash the transactions still open (`BUILT` past their expiry, `SUBMITTED` for more
+     than 30 seconds). Only the network ends a transaction, never the clock;
+  2. retries the events not finished (after 30 seconds, up to 10 attempts);
+  3. reconciles the open orders in turn, then those closed in the last 7 days, at most hourly, from
+     the escrow's history in Trustless Work. Every open order gets its turn, also when nothing
+     arrived for it, so a missed webhook is caught within a few runs with no page open;
+  4. deletes sign-in challenges expired for more than a day.
 
-What the scheduler adds when it lands (F-13 #58, not yet in the template): a job that calls the app
-every minute. It confirms open transactions, retries stored events, and reconciles the open orders
-and those closed in the last 7 days from the escrow's history in Trustless Work. Then no one has to
-open the order. Its local command is listed in §6 when it exists.
+  A run stops after 25 seconds and makes at most 30 Trustless Work calls. After a `429`, the steps
+  that use the API key pause until its `Retry-After` ends (60 seconds without one).
+- **Opening the order.** While a deposit transaction waits, the deposit screen asks the app to
+  confirm it by its hash.
+
+Nothing automatic moves an order on an integrity hold: its transactions and money are still
+recorded, and the order waits for an operator (`operations.md`).
 
 Sources:
 - [Webhooks](https://docs.trustlesswork.com/trustless-work/v2-en/webhooks/webhooks),
@@ -220,7 +229,7 @@ With Docker, put `docker compose exec app` before each one.
 | `pnpm wallets:create` | Create and fund the platform wallets (testnet only) | now |
 | `pnpm orders:lift-hold <orderId> --reason <text> [--apply]` | Lift an integrity hold after checking the chain ([`operations.md`](operations.md#lift-a-hold)) | now |
 | `pnpm webhooks:test [--type …] [--contract C…] [--duplicate] [--bad-signature] [--old-timestamp] [--url …]` | Send a signed test webhook to the local app; prints status codes only (§5) | now |
-| `pnpm jobs:dev` | Local scheduler | F-13 (#58) |
+| `pnpm jobs:dev [--once] [--interval <s>] [--url …]` | Local scheduler: calls the local `/api/cron/tick` every 30 s with `CRON_SECRET`; prints the counts of each run (§5) | now |
 
 ## 7. Deploy
 
@@ -248,7 +257,9 @@ calls one URL every minute. No provider is mandatory.
 7. **Webhook:** register `https://<domain>/api/webhooks/trustless-work` in the Backoffice.
 8. **Scheduler:** call `GET /api/cron/tick` every minute with
    `Authorization: Bearer <CRON_SECRET>`. Vercel Cron works if your plan allows
-   one-minute schedules; any external cron service works too.
+   one-minute schedules; any external cron service works too. A run stops itself after 25 s:
+   allow the request at least 30 s. A missing or wrong secret gets `401`; without `CRON_SECRET`
+   every call does.
 9. **Check:** sign in, run one full trade, and confirm the webhook shows as processed.
 
 **One database per environment and per network.** `NEXT_PUBLIC_*` values are fixed at build

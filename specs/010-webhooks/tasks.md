@@ -71,16 +71,16 @@ T023–T025 and T028 have no dependency. T026 needs #50 merged. T027 needs `rais
 Depends on #55, #56 and the migration. Files: `src/server/scheduler.ts`, `src/app/api/cron/tick/route.ts`,
 `scripts/jobs-dev.ts`, `package.json`, docs.
 
-- [ ] T031 Migration if #59 has not written it yet (data-model.md; review the SQL; `pnpm db:migrate` locally only)
+- [x] T031 Migration if #59 has not written it yet (data-model.md; review the SQL; `pnpm db:migrate` locally only)
   > Already written in #55 (see T040): nothing left for this task.
-- [ ] T032 `runTick`: the four steps of the contract, a 25 s budget, a batch of 25, steps as an array; `reconciledAt` = start time of each reconciliation; open orders first, closed ones (≤ 7 days) only after them and at most hourly; a Trustless Work budget of 30 calls per run; the first 429 stops the key-using steps, `Retry-After` (60 s by default) kept in module memory and honored by the next ticks; step 1 only calls `confirmEscrowTransaction`, never ends a transaction by the clock. Db tests: an expired `BUILT` the network has not passed stays; 40 open and 40 closed orders → only open ones run; a 429 on the third order → no further key call this run and in the next tick before `Retry-After`; steps 1 and 4 still run (FR-002, FR-020, FR-030)
-- [ ] T033 Route `GET /api/cron/tick`: constant-time `CRON_SECRET`; missing, wrong or unset → `401`; tests (Done when 3, FR-019)
-- [ ] T034 Db test: a `SUBMITTED` `FUND` with no webhook → confirmed and `IN_CUSTODY` after the runs (Done when 1, SC-002)
-- [ ] T035 Db test: two `runTick` at once → no duplicate transition, money row or adoption (Done when 2, FR-019)
-- [ ] T036 `scripts/jobs-dev.ts` + `pnpm jobs:dev`: every 30 s, refuses a non-local URL, prints counts only; test (FR-026)
-- [ ] T037 Test: `cron.tick` structured log with counts and results, no secret (FR-020)
-- [ ] T038 Docs: `setup.md` §2 and §6 (`jobs:dev` exists), deploy scheduler line
-- [ ] T039 Gate (Done when 4)
+- [x] T032 `runTick`: the four steps of the contract, a 25 s budget, a batch of 25, steps as an array; `reconciledAt` = start time of each reconciliation; open orders first, closed ones (≤ 7 days) only after them and at most hourly; a Trustless Work budget of 30 calls per run; the first 429 stops the key-using steps, `Retry-After` (60 s by default) kept in module memory and honored by the next ticks; step 1 only calls `confirmEscrowTransaction`, never ends a transaction by the clock. Db tests: an expired `BUILT` the network has not passed stays; 40 open and 40 closed orders → only open ones run; a 429 on the third order → no further key call this run and in the next tick before `Retry-After`; steps 1 and 4 still run (FR-002, FR-020, FR-030)
+- [x] T033 Route `GET /api/cron/tick`: constant-time `CRON_SECRET`; missing, wrong or unset → `401`; tests (Done when 3, FR-019)
+- [x] T034 Db test: a `SUBMITTED` `FUND` with no webhook → confirmed and `IN_CUSTODY` after the runs (Done when 1, SC-002)
+- [x] T035 Db test: two `runTick` at once → no duplicate transition, money row or adoption (Done when 2, FR-019)
+- [x] T036 `scripts/jobs-dev.ts` + `pnpm jobs:dev`: every 30 s, refuses a non-local URL, prints counts only; test (FR-026)
+- [x] T037 Test: `cron.tick` structured log with counts and results, no secret (FR-020)
+- [x] T038 Docs: `setup.md` §2 and §6 (`jobs:dev` exists), deploy scheduler line
+- [x] T039 Gate (Done when 4)
 
 ## #59 Detect unexpected on-chain effects
 

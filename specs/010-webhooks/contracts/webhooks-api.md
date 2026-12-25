@@ -56,7 +56,8 @@ Each count is the number of items the run attempted. The same object is logged a
 result: `confirmed`, `failed`, `notYet`, `alerts`, `errors`.
 
 Steps, in order, each stopped when the 25 s budget runs out. Up to 25 items per step. Trustless Work calls share one run
-budget of **30** and stop at the first `429` (`research.md` §6). After a 429, the steps that need the key are skipped until
+budget of **30**, counted at the adapter's fetch (a call whose error a caller swallows still counts, and its `429` is still
+seen), and stop at the first `429` (`research.md` §6). After a 429, the steps that need the key are skipped until
 `Retry-After` (60 s by default) ends, also in the following ticks. Steps 1 and 4 need no key and always run. The answer adds
 `"rateLimited": true` and `"twCalls": n`.
 
@@ -64,9 +65,14 @@ budget of **30** and stop at the first `429` (`research.md` §6). After a 429, t
    `confirmEscrowTransaction(id)`. Only the network ends them (#48).
 2. **Events**: `RECEIVED`/`FAILED`, `receivedAt` older than 30 s, `attempts` < 10, oldest first → `processEvent(id)`.
 3. **Orders**, two queues in one query, open first:
-   - (a) escrows of non-final orders, `reconciledAt` nulls first, then oldest;
-   - (b) only then, orders closed in the last 7 days whose `reconciledAt` is more than 1 h old (late excess, money not yet
-     recorded).
+   - (a) non-final orders with an escrow or a confirmed deploy whose `Escrow` is not recorded yet;
+   - (b) only then, orders closed in the last 7 days whose `reconciledAt` is null or more than 1 h old (late excess, money
+     not yet recorded).
+
+   Each queue is a rotation by order id that starts after the last order visited and wraps around, kept in module memory
+   (a random start after a restart). An order that never finishes well, and so never gets `reconciledAt`, cannot keep the
+   others out: every order of a queue gets its turn before any gets a second one. Ordering by `reconciledAt`, nulls first,
+   would let 30 such orders take every turn. An order already reconciled by step 2 in the same run is skipped.
 
    Each → `reconcileOrder(orderId)`. No new order starts if the call budget left is under 5.
 4. **Challenges**: delete `AuthChallenge` with `expiresAt` < now − 24 h.

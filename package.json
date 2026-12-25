@@ -20,6 +20,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "wallets:create": "node scripts/wallets-create.ts",
+    "jobs:dev": "node --env-file-if-exists=.env --import ./scripts/src-loader.mjs scripts/jobs-dev.ts",
     "orders:lift-hold": "node --env-file-if-exists=.env --import ./scripts/src-loader.mjs scripts/orders-lift-hold.ts",
     "webhooks:test": "node --env-file-if-exists=.env --import ./scripts/src-loader.mjs scripts/webhooks-test.ts"
   },
