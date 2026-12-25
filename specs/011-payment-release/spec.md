@@ -200,7 +200,7 @@ a result screen at the end.
   mismatch raises `MONEY_MISMATCH` (F-13).
 - Two tabs click *Confirm and release*: one transaction is built and sent; the other gets the same build.
 - The chat poll runs while the order closes: the next poll shows it read-only.
-- A message with only spaces, or with invisible or direction characters: refused, or cleaned like evidence text.
+- A message with only spaces, or with invisible or direction characters: refused, like evidence text.
 
 ## Requirements *(mandatory)*
 
@@ -259,8 +259,9 @@ a result screen at the end.
 
 - **FR-021**: Only the buyer and the seller MAY write, only while the order is not `COMPLETED` or `CANCELLED`; afterwards
   the chat is read-only (OD-B11, B-9, S-8).
-- **FR-022**: A message MUST be plain text of 1 to 1000 characters after cleaning (control and direction characters
-  removed, spaces collapsed); it is shown as text, never as HTML, and links are not clickable.
+- **FR-022**: A message MUST be plain text of 1 to 1000 characters after cleaning (spaces and line breaks collapsed
+  into one line); one with control, invisible or direction characters is refused, as evidence text is. It is shown as
+  text, never as HTML, and links are not clickable.
 - **FR-023**: A person MUST NOT send more than 10 messages per minute in one order; the refusal says when to retry.
 - **FR-024**: The arbiter MAY read the chat only while the order is `IN_DISPUTE`; anyone else gets "not found".
 - **FR-025**: Messages MUST load in pages, oldest first in each page: the latest page first, older pages on request
