@@ -102,9 +102,23 @@ describe("checkText", () => {
 describe("excessText (OD-B17)", () => {
   it("uses the percentages it is given", () => {
     expect(
-      excessText({ protocolFeePercent: "0.7", platformFeePercent: "2.5" })
+      excessText({
+        assetCode: "USDC",
+        protocolFeePercent: "0.7",
+        platformFeePercent: "2.5",
+      })
     ).toContain(
       "minus the 0.7 % Trustless Work fee and the 2.5 % platform fee on that extra amount"
     )
+  })
+
+  it("FR-020: tells both limits, the minimum and the 7 days (OD-B22, OD-B23)", () => {
+    const text = excessText({
+      assetCode: "USDC",
+      protocolFeePercent: "0.3",
+      platformFeePercent: "1",
+    })
+    expect(text).toContain("at least 0.01 USDC")
+    expect(text).toContain("within 7 days after the order is completed")
   })
 })

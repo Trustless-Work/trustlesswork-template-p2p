@@ -125,6 +125,15 @@ export function sumAmounts(amounts: readonly DecimalAmount[]): DecimalAmount {
   return toAmount(total, ASSET_DECIMALS)
 }
 
+/** `a − b`, exact; null when `b` is bigger (an amount is never negative). */
+export function subtractAmounts(
+  a: DecimalAmount,
+  b: DecimalAmount
+): DecimalAmount | null {
+  const difference = toAssetUnits(a) - toAssetUnits(b)
+  return difference < BigInt(0) ? null : toAmount(difference, ASSET_DECIMALS)
+}
+
 /** Negative when `a` is smaller, zero when they are equal, positive when it is bigger. */
 export function compareAmounts(a: DecimalAmount, b: DecimalAmount): number {
   const difference = toAssetUnits(a) - toAssetUnits(b)

@@ -298,6 +298,50 @@ describe("buildFund, buildChangeMilestoneStatus and buildApproveAndRelease", () 
     })
   })
 
+  it("FR-017: returns the remaining funds on the single-release path, signed by the resolver, amounts as numbers", async () => {
+    const fetchMock = recorded({ status: 200, body: buildFixture })
+    const resolver = "GBF2V3TQXUC7G5E2GHFPMJ5MLMEOIGLN6KO7IIFIPLMCXG3NJYJ52RAD"
+
+    await expect(
+      adapter(fetchMock).buildWithdrawRemainingFunds({
+        contractId: CONTRACT,
+        signer: resolver,
+        distributions: [
+          { address: SELLER, amount: "0.0500000" as DecimalAmount },
+        ],
+      })
+    ).resolves.toEqual(buildFixture)
+    expect(request(fetchMock)).toMatchObject({
+      url: `${BASE}/escrow/single-release/v2/withdraw-remaining-funds`,
+      method: "POST",
+      apiKey: KEY,
+      hasTimeout: true,
+      body: {
+        contractId: CONTRACT,
+        disputeResolver: resolver,
+        distributions: [{ address: SELLER, amount: 0.05 }],
+      },
+    })
+  })
+
+  it("a refused excess return keeps its operation and code", async () => {
+    const error = await failure(
+      adapter(
+        recorded({ status: 503, body: simulationFailed })
+      ).buildWithdrawRemainingFunds({
+        contractId: CONTRACT,
+        signer: SELLER,
+        distributions: [{ address: SELLER, amount: "1" as DecimalAmount }],
+      })
+    )
+
+    expect(error).toMatchObject({
+      operation: "buildWithdrawRemainingFunds",
+      status: 503,
+      code: simulationFailed.code,
+    })
+  })
+
   it("marks milestone 0 with the buyer as service provider, on the single-release path (FR-007)", async () => {
     const fetchMock = recorded({ status: 200, body: buildFixture })
 

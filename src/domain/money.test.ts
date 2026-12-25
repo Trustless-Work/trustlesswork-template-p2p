@@ -12,6 +12,7 @@ import {
   FIAT_DECIMALS,
   formatAmount,
   parseAmount,
+  subtractAmounts,
   sumAmounts,
 } from "./money"
 
@@ -187,6 +188,16 @@ describe("fiat to asset", () => {
       min: "9.20",
       max: "46.00",
     })
+  })
+})
+
+describe("subtractAmounts", () => {
+  it("subtracts exactly, and refuses to go below zero", () => {
+    expect(subtractAmounts(amount("1.05"), amount("1.0000001"))).toBe(
+      "0.0499999"
+    )
+    expect(subtractAmounts(amount("1"), amount("1"))).toBe("0.0000000")
+    expect(subtractAmounts(amount("1"), amount("1.0000001"))).toBeNull()
   })
 })
 

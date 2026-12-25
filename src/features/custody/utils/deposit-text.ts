@@ -1,4 +1,5 @@
 import type { DepositCheckReason } from "@/domain/deposit-verification"
+import { EXCESS_WATCH_DAYS, MIN_EXCESS } from "@/domain/excess"
 import { HttpError } from "@/lib/http"
 
 import type { ReadinessProblem } from "../schemas/deposit.schema"
@@ -313,12 +314,14 @@ export function checkText(
 }
 
 /**
- * OD-B17: an excess is returned minus its fees, and the seller is told before depositing. The app
- * always deposits the exact amount; this is about transfers sent from outside it.
+ * OD-B17, OD-B22, OD-B23 (FR-020): an excess is returned minus its fees, from the minimum and within
+ * the watch window, and the seller is told before depositing. The app always deposits the exact
+ * amount; this is about transfers sent from outside it.
  */
-export function excessText(fees: {
+export function excessText(order: {
+  assetCode: string
   protocolFeePercent: string
   platformFeePercent: string
 }): string {
-  return `Deposit only through this page: it sends exactly the order's amount. Anything sent to the escrow on top of it comes back to you after the order ends, minus the ${fees.protocolFeePercent} % Trustless Work fee and the ${fees.platformFeePercent} % platform fee on that extra amount.`
+  return `Deposit only through this page: it sends exactly the order's amount. Anything sent to the escrow on top of it comes back to you after the order ends, minus the ${order.protocolFeePercent} % Trustless Work fee and the ${order.platformFeePercent} % platform fee on that extra amount. Only an extra of at least ${MIN_EXCESS} ${order.assetCode} that arrives within ${EXCESS_WATCH_DAYS} days after the order is completed comes back on its own; anything smaller or later stays in the escrow.`
 }

@@ -119,6 +119,24 @@ Rules that apply across rows:
   sends only the order amount to the buyer; the excess returns to the seller, through the
   resolve distribution or, after a normal release, through `withdraw-remaining-funds`
   signed by the settlement resolver (TW-LC-5). The excess is not principal (BR-02).
+- **Excess return (F-05 #71).** No transition. In the scheduler's hourly visit of a closed
+  order (watched `EXCESS_WATCH_DAYS` = 7 days after `closedAt`, `OD-B23`), right after a
+  complete `reconcileOrder`: `returnExcess` acts only on a `COMPLETED` order whose confirmed
+  release is applied, not held, with no open transaction, and whose money rows show at least
+  `MIN_EXCESS` = 0.01 (`OD-B22`). Until then it makes no Trustless Work call. Then: the balance
+  (≥ 0.01 again), a chain read (released with the seller's approval), the build of
+  `withdraw-remaining-funds` with the whole balance to `order.sellerAddress`, and the send: 4
+  calls, started only with 4 left in the tick's budget of 30. Before signing,
+  `platform-signer.ts` (the only module that reads the resolver key) decodes the build and
+  signs only `withdraw_remaining_funds(resolver, trustless_work_address, { seller: balance })`
+  on the order's escrow; anything else is never signed and alerted once per order
+  (`MONEY_MISMATCH`, `PLATFORM_BUILD_UNEXPECTED`, no hold). It goes through the parties' own
+  write-ahead claim and send (one `SUBMITTED` per order); only the network ends it; the
+  confirmation records `EXCESS_TO_SELLER` + both fees (G-11). The landed return is the order's
+  own transaction (matched by hash): no alert, no hold. A failure is tried again at the next
+  visit, at most hourly. Without the key the app runs, and each tick logs `cron.excess_off`
+  once. Each run visits one due closed order before the open ones (`CLOSED_SHARE`), so `N`
+  closed orders due at once are all visited within `N` runs, whatever the open load.
 - **Dispute reasons on-chain** are fixed codes (`PARTY_DISPUTE`, `CONFIRMATION_TIMEOUT`,
   `CANCELLATION`) plus the order id. User text stays in the app (`OD-B07`).
 
@@ -367,7 +385,7 @@ an order is re-checked when no confirmation arrived in time and after any webhoo
 | G-08 | v2 is testnet only and unaudited (TW-ENV-1). | Testnet USDC only. | `OD-T08` (resolved) |
 | G-09 | Server hot keys can freeze or redirect disputed funds (TW-ROLE-5). | §2 mitigations; mainnet custody pending. | `OD-T13` |
 | G-10 | SDK approve-and-release documented as multi-release only (TW-SDK-4). | REST fallback in the adapter (§9). | F-05 plan |
-| G-11 | `withdraw-remaining-funds` charges **both fees** (measured on testnet 2026-12-24, TW-FEE-3): returning an excess to the seller costs them 0.3 % + the platform fee of that excess, rounded down like a release. Both fees are recorded as `PROTOCOL_FEE` and `PLATFORM_FEE` rows of the withdraw (F-13 #57): without them the ledger is short by those fees, and the balance check of §8 step 5 (`isBalanced`) raises `MONEY_MISMATCH`. | The seller bears them and is told before depositing (BR-02 v1.3.0, `OD-B17`). | F-04 research §3, F-05 |
+| G-11 | `withdraw-remaining-funds` charges **both fees** (measured on testnet 2026-12-24, TW-FEE-3): returning an excess to the seller costs them 0.3 % + the platform fee of that excess, rounded down like a release (again on 2026-12-25, F-05 #71: an excess of 0.05 USDC gave the seller 0.0493500, protocol 0.0001500, platform 0.0005000, escrow 0). Both fees are recorded as `PROTOCOL_FEE` and `PLATFORM_FEE` rows of the withdraw (F-13 #57): without them the ledger is short by those fees, and the balance check of §8 step 5 (`isBalanced`) raises `MONEY_MISMATCH`. | The seller bears them and is told before depositing (BR-02 v1.3.0, `OD-B17`). | F-04 research §3, F-05 |
 | G-13 | Users have no XLM for network fees (TW-TX-6, CV-11). | Friendbot during onboarding on testnet; mainnet pending. | `OD-T16`, `OD-T17` |
 | G-14 | A user can sign and submit a role action directly on Stellar, outside the app (for example, a seller releasing before the payment notice). | Reconciliation compares chain and order. An allowed and verified action is adopted as a confirmed transaction. Anything else raises an integrity alert for the operator, and a hold only if it moved money, changed a role or the configuration, or came from the platform's keys (`OD-B19`). A stranger causes neither. A hold refuses every build, send and move (`409 ORDER_ON_HOLD`), never sets a state, and is lifted with `pnpm orders:lift-hold` (`OD-B20`, [`operations.md`](../guides/operations.md)). | F-13 (#59) |
 | G-15 | A buyer who accepts and cancels repeatedly makes the seller pay fees on each return (`OD-B12`). | Fees shown before the deposit. Review limits in the F-06 spec. | F-06 |

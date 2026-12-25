@@ -13,7 +13,9 @@ import {
 import { isEscrowServiceError } from "@/lib/trustless-work/errors"
 
 import { confirmEscrowTransaction } from "./escrow-transactions"
+import { EXCESS_CALLS, type ExcessOutcome, returnExcess } from "./excess"
 import { ALERT } from "./hold"
+import { hasSettlementResolverKey } from "./platform-signer"
 import { reconcileOrder } from "./reconciliation"
 import { MAX_ATTEMPTS, processEvent } from "./webhook-inbox"
 
@@ -23,6 +25,11 @@ export const TICK_BATCH = 25
 export const TICK_TW_CALLS = 30
 /** No new order (or event, which reconciles one) starts with fewer calls left. */
 export const MIN_CALLS_TO_START = 5
+/**
+ * Closed orders visited first in every run, before the open ones (#71): their guaranteed share, so
+ * busy open orders never starve the excess watch. Open orders keep the rest of the run.
+ */
+export const CLOSED_SHARE = 1
 const SETTLE_MS = 30_000
 const CLOSED_WINDOW_MS = 7 * 24 * 3600_000
 const CLOSED_EVERY_MS = 3600_000
@@ -44,6 +51,13 @@ export interface TickOperations {
     orderId: string,
     options: { requestId: string }
   ): Promise<ItemResult>
+  /** #71: right after a closed order's complete reconciliation. */
+  returnExcess(
+    orderId: string,
+    options: { requestId: string }
+  ): Promise<ExcessOutcome>
+  /** Whether the excess return can be signed (the settlement resolver key). */
+  hasExcessSigner(): boolean
 }
 
 export const realOperations: TickOperations = {
@@ -69,6 +83,8 @@ export const realOperations: TickOperations = {
     const { complete } = await reconcileOrder(orderId, options)
     return complete ? "confirmed" : "notYet"
   },
+  returnExcess: (orderId, options) => returnExcess(orderId, options),
+  hasExcessSigner: hasSettlementResolverKey,
 }
 
 /**
@@ -127,6 +143,12 @@ interface Run {
   readonly log: ReturnType<typeof createLogger>
   /** Orders already reconciled in this run, by an event or by the orders step. */
   readonly visited: Set<string>
+  /** The excess step this run: returns sent, and looks put off for lack of calls. */
+  readonly excess: {
+    returned: number
+    deferred: number
+    signerMissing: boolean
+  }
   isOutOfTime(): boolean
   stoppedEarly: boolean
 }
@@ -301,24 +323,82 @@ async function nextOrders(
   return [...after, ...before].map(({ id }) => id)
 }
 
-/** Step 3: open orders first, then closed ones of the last 7 days, at most hourly. */
+/**
+ * #71, right after a closed order's complete reconciliation (contract §6): the excess return. It
+ * costs no Trustless Work call unless the money rows show an excess, then `EXCESS_CALLS`; it never
+ * starts without them left, so the run stays within its budget. Put off, it runs at the order's
+ * next visit (at most hourly). Without the resolver key it is logged once per run, not per order.
+ */
+async function excessStep(run: Run, orderId: string): Promise<void> {
+  if (!run.operations.hasExcessSigner()) {
+    if (!run.excess.signerMissing) {
+      run.excess.signerMissing = true
+      run.log.warn("cron.excess_off", { reason: "NO_SETTLEMENT_RESOLVER_KEY" })
+    }
+    return
+  }
+  if (!mayUseKey(run) || run.twCalls - run.meter.calls < EXCESS_CALLS) {
+    run.excess.deferred += 1
+    return
+  }
+  try {
+    const outcome = await run.operations.returnExcess(orderId, {
+      requestId: run.requestId,
+    })
+    if (outcome === "sent") run.excess.returned += 1
+  } catch (error) {
+    run.results.errors += 1
+    run.log.warn("cron.item_failed", {
+      step: "excess",
+      id: orderId,
+      ...describeError(error),
+    })
+  }
+}
+
+/** One order of a queue: its reconciliation, then, for a closed one, the excess step. */
+async function visitOrder(
+  run: Run,
+  queue: Queue,
+  orderId: string
+): Promise<boolean> {
+  run.memory.cursors[queue] = orderId
+  if (run.visited.has(orderId)) return false
+  run.visited.add(orderId)
+  let result: ItemResult | null = null
+  await attempt(run, "orders", orderId, async () => {
+    result = await run.operations.reconcile(orderId, {
+      requestId: run.requestId,
+    })
+    return result
+  })
+  // Only after a complete reconciliation: the late deposits are in the money rows.
+  if (queue === "closed" && result === "confirmed") {
+    await excessStep(run, orderId)
+  }
+  return true
+}
+
+/**
+ * Step 3: the closed queue's share first (`CLOSED_SHARE`), then the open orders, then more closed
+ * ones of the last 7 days, each at most hourly, with what is left.
+ */
 async function ordersStep(run: Run): Promise<number> {
   let count = 0
-  for (const queue of ["open", "closed"] as const) {
+  const plan: [Queue, number | null][] = [
+    ["closed", CLOSED_SHARE],
+    ["open", null],
+    ["closed", null],
+  ]
+  for (const [queue, share] of plan) {
     if (!mayUseKey(run)) break
-    const ids = await nextOrders(run, queue, run.batch - count)
+    const ids = await nextOrders(run, queue, share ?? run.batch - count)
     for (const orderId of ids) {
       if (run.isOutOfTime() || !mayUseKey(run)) {
         run.stoppedEarly = true
         return count
       }
-      run.memory.cursors[queue] = orderId
-      if (run.visited.has(orderId)) continue
-      run.visited.add(orderId)
-      count += 1
-      await attempt(run, "orders", orderId, () =>
-        run.operations.reconcile(orderId, { requestId: run.requestId })
-      )
+      if (await visitOrder(run, queue, orderId)) count += 1
     }
   }
   return count
@@ -365,6 +445,7 @@ export async function runTick({
     results: { confirmed: 0, failed: 0, notYet: 0, errors: 0 },
     log: createLogger({ requestId, action: "cron.tick" }),
     visited: new Set(),
+    excess: { returned: 0, deferred: 0, signerMissing: false },
     isOutOfTime: () => clock() - startedAt >= budgetMs,
     stoppedEarly: false,
   }
@@ -406,6 +487,12 @@ export async function runTick({
     twCalls: meter.calls,
     ms: Math.round(clock() - startedAt),
   }
-  run.log.info("cron.tick", { ...summary, ...run.results, alerts })
+  run.log.info("cron.tick", {
+    ...summary,
+    ...run.results,
+    alerts,
+    excessReturned: run.excess.returned,
+    excessDeferred: run.excess.deferred,
+  })
   return summary
 }

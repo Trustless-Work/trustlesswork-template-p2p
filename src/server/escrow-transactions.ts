@@ -84,8 +84,9 @@ export interface NewBuild {
   readonly action: EscrowAction
   readonly unsignedXdr: string
   readonly signer: {
-    readonly role: OrderRole
-    readonly userId: string
+    /** `platform` only for a server-signed build (#71): no person asked for it. */
+    readonly role: OrderRole | "platform"
+    readonly userId: string | null
     readonly address: string
   }
   /** Predicted at deploy, known at fund. */
@@ -910,7 +911,7 @@ interface SignedSend {
  * is sent; then Trustless Work relays it. Only the network ends it. Used by the parties' submit
  * and, in #71, by the platform signer.
  */
-async function claimAndSend(
+export async function claimAndSend(
   { orderId, txId, signedXdr, now }: SignedSend,
   assertAllowed: (transaction: EscrowTransaction & { order: Order }) => void,
   { requestId }: ConfirmOptions,
