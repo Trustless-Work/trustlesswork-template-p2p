@@ -113,7 +113,8 @@ The routine returns `{ complete, pending }`. `reconciledAt` gets the start time 
 still open, no confirmed deploy without its `Escrow` (it is confirmed again), no deposit check waiting for the read-model
 (a short balance read from the chain is the seller's to fix and counts as complete), no party dispute the chain does not
 read yet, no alerted payout or signer Horizon has not shown, and every webhook it would cover (received before the start,
-not finished) names a transaction one of its reads showed. It never moves backwards. Not complete → `processEvent` leaves
+not finished, still under its 10 attempts) names a transaction one of its reads showed. An event out of attempts
+(`webhook.retries_exhausted`, alerted) no longer holds its order back. It never moves backwards. Not complete → `processEvent` leaves
 the event `FAILED` `RECONCILE_PENDING` for the scheduler, so a read made before an effect was visible never covers it.
 A read cut by its bound is a flood anyone can cause (FR-031): it is never "not yet". The events (3 pages each way) are
 then also read newest first, the escrow's flags are checked for a release, resolve or dispute nothing explains (alerted
