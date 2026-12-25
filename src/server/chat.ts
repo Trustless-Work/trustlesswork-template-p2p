@@ -70,8 +70,11 @@ const pageQuery = z
     before: cursor,
     after: cursor,
   })
-  .refine(({ before, after }) => !(before && after), {
-    path: ["before", "after"],
+  .superRefine(({ before, after }, context) => {
+    if (!before || !after) return
+    for (const path of ["before", "after"]) {
+      context.addIssue({ code: "custom", path: [path], message: "Use one" })
+    }
   })
 
 const messageBody = z.object({ body: z.string() })
