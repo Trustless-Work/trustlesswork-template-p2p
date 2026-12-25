@@ -52,11 +52,11 @@ Depends on Shared T001–T004. Files: `src/server/payment-notice.ts`,
 Depends on Shared T001–T004. Files: `src/server/release.ts`, `src/app/api/orders/[id]/release/route.ts`,
 `src/server/escrow-transactions.ts` (effect), `docs/engineering/escrow-integration.md` §5.
 
-- [ ] T016 `prepareRelease`: seller, `PAYMENT_MARKED`, before `confirmationDeadlineAt`, not held; `storeBuilt(APPROVE_AND_RELEASE)`; db tests: the buyer (403), `IN_CUSTODY` (409), `IN_DISPUTE` (409), held (409), **after the confirmation deadline (409 `DEADLINE_PASSED`), and a submit after it refused**; signed in time and confirmed late → `COMPLETED` (FR-011, FR-031, #70 Done when 1)
-- [ ] T017 Effect: its hash + `verifyRelease` → `payoutRowsOf` → `moveOrder(SELLER_CONFIRMATION, money)`; db tests: `COMPLETED` only after `released`; payout + fees = order amount to the stroop; effects not readable → `CONFIRMED` with the effect pending; **a `CONFIRMED` `APPROVE_AND_RELEASE` with no transition is applied by a scheduler run with no page open** (needs #59 T046) (FR-014, FR-015, FR-037, SC-003, #70 Done when 2)
-- [ ] T018 `ESCROW_ALREADY_RELEASED`: db tests that the send keeps `SUBMITTED` with the code, and both paths end `COMPLETED`: our transaction landed; another release landed (adopted outside action) and ours expires (FR-016, #70 Done when 3)
-- [ ] T019 Route `POST …/release`; route tests per actor (FR-011, #70 Done when 1)
-- [ ] T020 Gate (#70 Done when 4)
+- [x] T016 `prepareRelease`: seller, `PAYMENT_MARKED`, before `confirmationDeadlineAt`, not held; `storeBuilt(APPROVE_AND_RELEASE)`; db tests: the buyer (403), `IN_CUSTODY` (409), `IN_DISPUTE` (409), held (409), **after the confirmation deadline (409 `DEADLINE_PASSED`), and a submit after it refused**; signed in time and confirmed late → `COMPLETED` (FR-011, FR-031, #70 Done when 1)
+- [x] T017 Effect: its hash + `verifyRelease` → `payoutRowsOf` → `moveOrder(SELLER_CONFIRMATION, money)`; db tests: `COMPLETED` only after `released`; payout + fees = order amount to the stroop; effects not readable → `CONFIRMED` with the effect pending; **a `CONFIRMED` `APPROVE_AND_RELEASE` with no transition is applied by a scheduler run with no page open** (needs #59 T046) (FR-014, FR-015, FR-037, SC-003, #70 Done when 2)
+- [x] T018 `ESCROW_ALREADY_RELEASED`: db tests that the send keeps `SUBMITTED` with the code, and both paths end `COMPLETED`: our transaction landed; another release landed (adopted outside action) and ours expires (FR-016, #70 Done when 3)
+- [x] T019 Route `POST …/release`; route tests per actor (FR-011, #70 Done when 1)
+- [x] T020 Gate (#70 Done when 4)
 
 ## #71 Return excess funds
 
