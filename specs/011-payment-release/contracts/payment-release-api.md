@@ -10,7 +10,8 @@ see is always `404 ORDER_NOT_FOUND` (never 403), as in F-04.
 | --- | --- | --- |
 | Buyer | `state ∈ DETAILS_STATES` | `200 PaymentDetails`; the first time, an `AuditLog` row |
 | Buyer | any other state | `409 ORDER_STATE_NOT_ALLOWED` (no detail) |
-| Seller | any state | `200 PaymentDetails` (their own copy: the account the buyer received) |
+| Seller | any state but `CREATED` | `200 PaymentDetails` (their own copy: the account the buyer received) |
+| Seller | `CREATED` | `409 ORDER_STATE_NOT_ALLOWED`: nobody gets the details before the deposit (FR-002, SC-005) |
 | Arbiter, stranger, no session | — | `404 ORDER_NOT_FOUND` / `401 UNAUTHENTICATED` |
 
 `PaymentDetails = { methodCode, methodLabel, fields: { label, value }[], fiatAmount, fiatCurrency, reference,
