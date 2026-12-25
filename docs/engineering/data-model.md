@@ -76,6 +76,11 @@ counts; any other token is never a row.
   `DEPOSIT_VERIFIED` move, or on their own when a hold refuses that move (F-13 #59). That read stops once the seller is
   covered, so the last ledger read is left out when pages remain (a transaction can continue on the next page, and
   `skipDuplicates` would keep a partial sum for good); a later full read records it.
+- **Payouts sent outside the app** (F-13 #59): an alerted release, resolve or withdraw gets its rows from the same Horizon
+  effects, once, on its own (the transaction is not adopted). Effects not readable yet → read again by the next run.
+- **Balance check** (F-13 #57, step 5 of reconciliation): a final order with its whole trail read and 0 of its asset left
+  in the escrow has Σ `DEPOSIT` = Σ every other kind (`isBalanced`), else one `MONEY_MISMATCH` alert without a hold. The
+  withdraw's fee rows (G-11, `OD-B17`) are what makes a returned excess balance.
 - **Rows a stranger can cause never break a write.** `skipDuplicates` skips only unique-key conflicts, and any other
   constraint failure fails the whole DB transaction (custody or confirmation). So no row is built with an amount of 0 (a
   transfer of 0 is valid on Stellar), a sum beyond DECIMAL(20,7), an address that is no account or contract, or a close
