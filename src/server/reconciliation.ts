@@ -1,30 +1,53 @@
 import "server-only"
 
 import type { DepositCheck } from "@/domain/deposit-verification"
+import { compareAmounts } from "@/domain/money"
 import {
   depositRowsOf,
+  isBalanced,
+  isPayoutAction,
+  type MovementKind,
   type TrailEntry,
   wholeTransactions,
 } from "@/domain/money-movements"
-import type { EscrowTxStatus } from "@/generated/prisma/enums"
+import type {
+  EscrowAction,
+  EscrowTxStatus,
+  OrderState,
+} from "@/generated/prisma/enums"
 import { db } from "@/lib/db"
-import { serverEnv } from "@/lib/env/server"
 import { createLogger, type Logger } from "@/lib/logger"
 import { trustlessWork } from "@/lib/trustless-work/client"
 import type { EscrowEvent } from "@/lib/trustless-work/schemas"
-import { isStellarContractAddress, type StellarContractAddress } from "@/types"
+import {
+  type DecimalAmount,
+  isStellarContractAddress,
+  type StellarContractAddress,
+} from "@/types"
 
 import { recheckDeposit } from "./deposit-verification"
 import { escrowAssetContractId } from "./escrow-config"
 import { confirmEscrowTransaction } from "./escrow-transactions"
+import { raiseIntegrityAlert } from "./integrity"
+import {
+  checkUnreadRelease,
+  judgeOutsideActions,
+  type OutsidePending,
+} from "./outside-actions"
 
-/** An order escrow has fewer than 10 events and a few deposits: past these bounds the read is cut. */
+/**
+ * An order escrow has fewer than 10 events and a few deposits: past these bounds the read is cut.
+ * Every run reads from the first page (no stored cursor), so a cut read is never "not yet": anyone
+ * can deposit, and a stranger's flood must cause no retry and no alert (FR-031). A cut events read
+ * also reads the newest pages, and the escrow's own state for a release (escrow-integration.md §8).
+ */
 export const MAX_EVENT_PAGES = 20
 export const MAX_TRAIL_PAGES = 20
 /** At most this many entries left out of the money rows are logged by name. */
 const MAX_LOGGED_LEFT_OUT = 20
 
 const OPEN: EscrowTxStatus[] = ["BUILT", "SUBMITTED"]
+const FINAL_STATES: readonly OrderState[] = ["COMPLETED", "CANCELLED"]
 
 /** Why a reconciliation did not finish well: a source has not shown everything yet. */
 export type PendingReason =
@@ -34,14 +57,8 @@ export type PendingReason =
   | "DEPOSIT_PENDING"
   /** A confirmed deploy whose `Escrow` is not recorded yet (read failed, settings, mismatch). */
   | "ESCROW_NOT_RECORDED"
-  /**
-   * More events or deposits than the bounds. Every run reads again from the first page, so what lies
-   * past the bound is never read: the order stays incomplete (escrow-integration.md §8).
-   */
-  | "EVENTS_TRUNCATED"
-  | "DEPOSITS_TRUNCATED"
-  /** An outside action nobody judges yet (#59): kept for the scheduler, never accepted in silence. */
-  | "OUTSIDE_ACTION_UNJUDGED"
+  /** Step 3: a chain read has not shown an outside action whole yet (#59). Never an alert. */
+  | OutsidePending
   /** A webhook this run would cover names a transaction none of its reads showed. */
   | "EVENT_NOT_VISIBLE"
 
@@ -56,56 +73,33 @@ interface ReconcileOptions {
   readonly now?: Date
 }
 
-/**
- * Kinds of the events read that no stranger-proof rule needs (research.md §7, T014): the deploy is
- * ours, deposits are step 4, and an approval alone moves nothing (TW-LC-2).
- */
-const SKIPPED_KINDS = ["tw_init", "tw_fund", "tw_ms_approve"]
-
-/** Where the signer of each kind seen in T014 is: `actor` came null on every live row. */
-const SIGNER_FIELDS = [
-  "signer",
-  "serviceProvider",
-  "releaseSigner",
-  "disputeResolver",
-  "admin",
-  "approver",
-  "funder",
-] as const
-
-function signerOf(event: EscrowEvent): string | null {
-  if (event.actor) return event.actor
-  for (const field of SIGNER_FIELDS) {
-    const value = event.payload[field]
-    if (typeof value === "string" && value.length > 0) return value
-  }
-  return null
-}
-
-/**
- * The outside-action check of #59 (research.md §7): accept and adopt, or alert with or without a
- * hold. Until #59 plugs in its verifiers, every such event is "unjudged": the reconciliation does
- * not finish well, so the event stays for the scheduler and is never marked covered or accepted.
- */
-export type OutsideActionVerdict = "unjudged"
-
-function checkOutsideAction(): OutsideActionVerdict {
-  return "unjudged"
-}
-
-async function readAllEvents(
-  contractId: StellarContractAddress
+async function readEventPages(
+  contractId: StellarContractAddress,
+  order: "asc" | "desc"
 ): Promise<{ events: EscrowEvent[]; isComplete: boolean }> {
   const events: EscrowEvent[] = []
   let cursor: string | undefined
   for (let page = 0; page < MAX_EVENT_PAGES; page += 1) {
     const { data, hasMore, nextCursor } =
-      await trustlessWork().readEscrowEvents(contractId, cursor)
+      await trustlessWork().readEscrowEvents(contractId, cursor, order)
     events.push(...data)
     if (!hasMore || !nextCursor) return { events, isComplete: true }
     cursor = nextCursor
   }
   return { events, isComplete: false }
+}
+
+/**
+ * Every event, oldest first. Past the bound (a flood), the newest pages too: a later outside action
+ * is never hidden behind a stranger's deposits. Only the middle of a flood stays unread.
+ */
+async function readAllEvents(
+  contractId: StellarContractAddress
+): Promise<{ events: EscrowEvent[]; isComplete: boolean }> {
+  const oldest = await readEventPages(contractId, "asc")
+  if (oldest.isComplete) return oldest
+  const newest = await readEventPages(contractId, "desc")
+  return { events: [...oldest.events, ...newest.events], isComplete: false }
 }
 
 async function readTrail(
@@ -123,30 +117,17 @@ async function readTrail(
   return { trail, hasUnreadPages: true }
 }
 
-/** Short balance is the seller's to fix, read from the chain: finished. Any other wait is lag. */
+/**
+ * Short balance is the seller's to fix, read from the chain: finished. A trail cut by its bound is
+ * a flood anyone can cause, never "not yet" (FR-031): the scheduler keeps watching the open order.
+ * Any other wait is lag.
+ */
+const NOT_LAG = ["BALANCE_SHORT", "DEPOSITS_TRUNCATED"]
 function isLag(check: DepositCheck | null): boolean {
-  return check?.result === "pending" && check.reason !== "BALANCE_SHORT"
+  return check?.result === "pending" && !NOT_LAG.includes(check.reason)
 }
 
-interface LoadedOrder {
-  readonly id: string
-  readonly state: string
-  readonly assetCode: string
-  readonly assetIssuer: string
-  readonly buyerAddress: string
-  readonly sellerAddress: string
-  readonly escrow: {
-    readonly id: string
-    readonly contractId: string
-  } | null
-  readonly escrowTransactions: readonly {
-    readonly id: string
-    readonly action: string
-    readonly status: EscrowTxStatus
-    readonly txHash: string
-    readonly escrowId: string | null
-  }[]
-}
+type LoadedOrder = Awaited<ReturnType<typeof loadOrder>>
 
 /** Not settled yet, or a deploy that landed but whose `Escrow` is not recorded (its effect). */
 type OrderTransaction = LoadedOrder["escrowTransactions"][number]
@@ -155,16 +136,41 @@ function isUnrecordedDeploy({ action, status, escrowId }: OrderTransaction) {
   return action === "DEPLOY" && status === "CONFIRMED" && escrowId === null
 }
 
-function needsConfirm(transaction: OrderTransaction): boolean {
-  return OPEN.includes(transaction.status) || isUnrecordedDeploy(transaction)
+/**
+ * Confirmed transactions whose order move is their effect, besides the fund (step 4 re-checks the
+ * deposit itself). A move refused by a hold is applied here once the hold is lifted, with no page
+ * open and whatever the events' status (#59 T046).
+ */
+const MOVE_EFFECTS: readonly EscrowAction[] = ["DISPUTE"]
+
+function hasPendingMove({ action, status, transitions }: OrderTransaction) {
+  return (
+    status === "CONFIRMED" &&
+    MOVE_EFFECTS.includes(action) &&
+    transitions.length === 0
+  )
 }
 
-function loadOrder(orderId: string): Promise<LoadedOrder> {
+function needsConfirm(transaction: OrderTransaction): boolean {
+  return (
+    OPEN.includes(transaction.status) ||
+    isUnrecordedDeploy(transaction) ||
+    hasPendingMove(transaction)
+  )
+}
+
+function loadOrder(orderId: string) {
   return db.order.findUniqueOrThrow({
     where: { id: orderId },
     select: {
       id: true,
       state: true,
+      buyerId: true,
+      sellerId: true,
+      settlementIntent: true,
+      depositDeadlineAt: true,
+      paymentDeadlineAt: true,
+      confirmationDeadlineAt: true,
       assetCode: true,
       assetIssuer: true,
       buyerAddress: true,
@@ -177,58 +183,12 @@ function loadOrder(orderId: string): Promise<LoadedOrder> {
           status: true,
           txHash: true,
           escrowId: true,
+          transitions: { select: { id: true }, take: 1 },
         },
         orderBy: { builtAt: "asc" },
       },
     },
   })
-}
-
-/** Addresses that hold a role in the order's escrow, or are the platform's (research.md §7). */
-function rolesOf(order: LoadedOrder): Set<string> {
-  const wallets = serverEnv.escrow.platformAddresses
-  return new Set(
-    [
-      order.buyerAddress,
-      order.sellerAddress,
-      wallets?.platform,
-      wallets?.settlementResolver,
-      wallets?.admin,
-      wallets?.arbiter,
-    ].filter((address): address is string => Boolean(address))
-  )
-}
-
-/** Step 3: the events of the escrow that are not the order's own transactions. */
-function judgeEvents(
-  order: LoadedOrder,
-  events: readonly EscrowEvent[],
-  log: Logger
-): PendingReason[] {
-  const own = new Set(order.escrowTransactions.map(({ txHash }) => txHash))
-  const roles = rolesOf(order)
-  const pending: PendingReason[] = []
-  for (const event of events) {
-    if (own.has(event.txHash) || SKIPPED_KINDS.includes(event.kind)) continue
-    const signer = signerOf(event)
-    if (signer !== null && !roles.has(signer)) {
-      log.info("reconcile.foreign_actor", {
-        orderId: order.id,
-        kind: event.kind,
-        txHash: event.txHash,
-      })
-      continue
-    }
-    if (checkOutsideAction() === "unjudged") {
-      log.warn("reconcile.outside_action_unjudged", {
-        orderId: order.id,
-        kind: event.kind,
-        txHash: event.txHash,
-      })
-      pending.push("OUTSIDE_ACTION_UNJUDGED")
-    }
-  }
-  return pending
 }
 
 /** Step 4 after custody: the trail's `DEPOSIT` rows, order's asset contract only, whole transactions. */
@@ -274,6 +234,45 @@ async function recordDeposits(
     seen: trail.map(({ txHash }) => txHash),
     isComplete: !hasUnreadPages,
   }
+}
+
+/**
+ * Step 5 (#57 T027, FR-018): a final order whose escrow holds 0 of the order's asset: what came in
+ * must equal what went out. Called only with a whole trail and nothing else pending, so a payout
+ * whose rows are still being read never looks short. A mismatch alerts the operator once, without a
+ * hold: the money is gone either way and nobody can act on the escrow.
+ */
+async function checkBalance(
+  order: LoadedOrder,
+  contractId: StellarContractAddress,
+  requestId: string,
+  log: Logger
+): Promise<void> {
+  const { state } = await db.order.findUniqueOrThrow({
+    where: { id: order.id },
+    select: { state: true },
+  })
+  if (!FINAL_STATES.includes(state)) return
+  const rows = await db.moneyMovement.findMany({
+    where: { orderId: order.id },
+    select: { kind: true, amount: true },
+  })
+  // Nothing ever came in: nothing to balance (an order cancelled before its deposit).
+  if (rows.length === 0) return
+  const balance = await trustlessWork().readOnChainBalance(contractId)
+  if (compareAmounts(balance, "0" as DecimalAmount) !== 0) return
+  const ledger = rows.map(({ kind, amount }) => ({
+    kind: kind as MovementKind,
+    amount: amount.toFixed(7) as DecimalAmount,
+  }))
+  if (isBalanced(ledger)) return
+  log.warn("money.unbalanced", { orderId: order.id })
+  await raiseIntegrityAlert(
+    order.id,
+    "MONEY_MISMATCH",
+    { txHash: null, contractId, reason: "UNBALANCED" },
+    { hold: false, requestId }
+  )
 }
 
 /**
@@ -347,16 +346,38 @@ export async function reconcileOrder(
   )
 
   let depositsDecided = false
+  // A flood cut a read: what it did not show cannot hold the webhooks back (FR-031).
+  let isFlooded = false
   if (escrow && isStellarContractAddress(escrow.contractId)) {
     const contractId = escrow.contractId
 
-    // Step 3: every event, oldest first; the outside actions go to #59's check.
+    // Step 3: every transaction the order did not send, judged as one action (#59 T046).
     const { events, isComplete } = await readAllEvents(contractId)
-    if (!isComplete) pending.add("EVENTS_TRUNCATED")
     for (const { txHash } of events) seen.add(txHash)
-    for (const reason of judgeEvents(order, events, log)) pending.add(reason)
+    const context = {
+      order,
+      escrow,
+      contractId,
+      own: new Set(order.escrowTransactions.map(({ txHash }) => txHash)),
+      requestId,
+      log,
+    }
+    const outside = await judgeOutsideActions(events, context)
+    for (const reason of outside.pending) pending.add(reason)
+    if (!isComplete) {
+      isFlooded = true
+      log.warn("reconcile.events_truncated", { orderId })
+      // Our own payout, landed or still on its way, explains a released escrow.
+      const hasOwnPayout = order.escrowTransactions.some(
+        ({ action, status }) =>
+          isPayoutAction(action) &&
+          (status === "CONFIRMED" || OPEN.includes(status))
+      )
+      if (!outside.hasPayout && !hasOwnPayout) await checkUnreadRelease(context)
+    }
 
     // Step 4: deposits. CREATED → the deposit checks (once per run); later → the money rows.
+    let isTrailWhole = false
     if (order.state === "CREATED") {
       const check =
         fundCheck !== undefined
@@ -364,14 +385,32 @@ export async function reconcileOrder(
           : await recheckDeposit(orderId, { requestId })
       if (isLag(check)) pending.add("DEPOSIT_PENDING")
       else depositsDecided = true
+      if (
+        check?.result === "pending" &&
+        check.reason === "DEPOSITS_TRUNCATED"
+      ) {
+        isFlooded = true
+      }
     } else {
       const deposits = await recordDeposits(order, escrow, contractId, log)
       for (const txHash of deposits.seen) seen.add(txHash)
-      if (!deposits.isComplete) pending.add("DEPOSITS_TRUNCATED")
+      isTrailWhole = deposits.isComplete
+      if (!deposits.isComplete) {
+        isFlooded = true
+        log.warn("reconcile.trail_truncated", { orderId })
+      }
+    }
+
+    // Step 5: the balance, only with a whole trail and nothing still being read.
+    if (isTrailWhole && pending.size === 0) {
+      await checkBalance(order, contractId, requestId, log)
     }
   }
 
-  if ((await unseenEvents(orderId, startedAt, seen, depositsDecided)) > 0) {
+  if (
+    !isFlooded &&
+    (await unseenEvents(orderId, startedAt, seen, depositsDecided)) > 0
+  ) {
     pending.add("EVENT_NOT_VISIBLE")
   }
 

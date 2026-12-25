@@ -41,7 +41,7 @@ import { isStellarContractAddress } from "@/types"
 import { recheckDeposit } from "./deposit-verification"
 import { raiseIntegrityAlert } from "./integrity"
 import { expectedEscrowConfig } from "./escrow-config"
-import { onHoldError, transitionError } from "./order-transitions"
+import { moveOrder, onHoldError, transitionError } from "./order-transitions"
 
 /** The order action that each on-chain action of F-04 serves. */
 const ORDER_ACTION_OF: Partial<Record<EscrowAction, OrderAction>> = {
@@ -190,7 +190,7 @@ async function reportMoneyMismatch(
  * and gives no row.
  */
 async function payoutRowsOf(
-  transaction: EscrowTransaction,
+  transaction: Pick<EscrowTransaction, "orderId" | "txHash">,
   action: PayoutAction,
   ledger: number,
   log: Logger,
@@ -345,8 +345,79 @@ export async function confirmEscrowTransaction(
     transaction.status === "CONFIRMED" && transaction.action === "FUND"
       ? await recheckDeposit(transaction.orderId, { requestId })
       : null
+  if (transaction.status === "CONFIRMED" && transaction.action === "DISPUTE") {
+    await applyPartyDispute(transaction, requestId, log)
+  }
   // Read after the effect: the order state it may have changed.
   return toStatus(transaction, check)
+}
+
+/**
+ * The effect of a confirmed party dispute (#59 T046, adopted from the chain or sent by the app):
+ * `PARTY_DISPUTE` with the transaction as proof, at the time it was sent. Idempotent through the
+ * proof. A refusal (a hold, a state that moved on) changes nothing and is tried at the next
+ * confirmation: after a lift, reconciliation confirms it again.
+ */
+async function applyPartyDispute(
+  transaction: EscrowTransaction,
+  requestId: string,
+  log: Logger
+): Promise<void> {
+  const { orderId, signerRole } = transaction
+  if (signerRole !== "BUYER" && signerRole !== "SELLER") return
+  const order = await db.order.findUniqueOrThrow({
+    where: { id: orderId },
+    select: { buyerId: true, sellerId: true },
+  })
+  const actor =
+    signerRole === "BUYER"
+      ? { role: "buyer" as const, userId: order.buyerId }
+      : { role: "seller" as const, userId: order.sellerId }
+  try {
+    await moveOrder({
+      orderId,
+      action: "PARTY_DISPUTE",
+      actor,
+      requestId,
+      escrowTransactionId: transaction.id,
+    })
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error
+    log.warn("escrow_tx.effect_not_applied", {
+      orderId,
+      txHash: transaction.txHash,
+      code: error.code,
+    })
+  }
+}
+
+/**
+ * The money rows of a payout sent outside the app (#59 T046: an alerted release), read from its
+ * Horizon effects like one of ours. False when the effects cannot be read yet: tried again. A
+ * mismatch alerts (`MONEY_MISMATCH`) and writes no row.
+ */
+export async function recordOutsidePayout(
+  payout: {
+    readonly orderId: string
+    readonly txHash: string
+    readonly action: PayoutAction
+    readonly ledger: number
+  },
+  { requestId }: ConfirmOptions
+): Promise<boolean> {
+  const log = createLogger({ requestId, action: "escrow_tx.outside_payout" })
+  const rows = await payoutRowsOf(
+    payout,
+    payout.action,
+    payout.ledger,
+    log,
+    requestId
+  )
+  if (rows === null) return false
+  if (rows.length > 0) {
+    await db.moneyMovement.createMany({ data: rows, skipDuplicates: true })
+  }
+  return true
 }
 
 /**
