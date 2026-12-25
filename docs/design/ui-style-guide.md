@@ -359,6 +359,7 @@ These piece types apply to graphic and marketing pieces. Product screens inside 
 | Dialog (§5.12) | `src/components/ui/dialog.tsx` |
 | Notice (§5.9) | `src/components/ui/notice.tsx` |
 | Textarea (§5.2): same surface, border, focus and placeholder as the input, at least 3 lines | `src/components/ui/textarea.tsx` |
+| Steps (§5.10): numbered steps with a state, optional ones with an `outline` action | `src/components/ui/step.tsx` |
 | File drop zone (§5.13), image viewer (§5.14) | `src/features/evidence/ui/evidence-uploader.tsx`, `src/features/evidence/ui/image-viewer.tsx` |
 | `NoData`, `Skeleton` | `src/components/shared/no-data.tsx`, `src/components/ui/skeleton.tsx` |
 | Toast: `popover` surface, 1 px border, `shadow-card dark:shadow-none`, Hugeicons | `src/components/ui/sonner.tsx` |
