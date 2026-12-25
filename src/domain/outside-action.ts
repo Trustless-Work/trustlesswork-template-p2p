@@ -203,12 +203,21 @@ export function classifyOutsideAction({
   return { accept: candidate.action }
 }
 
-/** T043: a party's dispute is real when the escrow reads disputed on the chain. */
+/**
+ * T043: a party's dispute is real when the escrow reads disputed on the chain, or resolved: a resolve
+ * clears `isDisputed` (testnet read, PR #59), and only a disputed escrow can be resolved.
+ */
 export function isPartyDisputeVerified(
-  onChain: { readonly dispute: { readonly isDisputed: boolean } },
+  onChain: {
+    readonly dispute: {
+      readonly isDisputed: boolean
+      readonly resolved: boolean
+    }
+  },
   signer: SignerRole
 ): boolean {
   return (
-    (signer === "buyer" || signer === "seller") && onChain.dispute.isDisputed
+    (signer === "buyer" || signer === "seller") &&
+    (onChain.dispute.isDisputed || onChain.dispute.resolved)
   )
 }
