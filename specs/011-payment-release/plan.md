@@ -56,7 +56,8 @@ Each one is one constant.
 - `GET /api/orders/[id]/payment-details` (contract §1):
   - The buyer may read it when `state ∈ DETAILS_STATES` (default `IN_CUSTODY`, `PAYMENT_MARKED`, `IN_DISPUTE`;
     `OD-B21`). Otherwise `409 ORDER_STATE_NOT_ALLOWED`.
-  - The seller may read it in any state: it is their own copy, and it shows which account the buyer received.
+  - The seller may read it in any state but `CREATED` (`409 ORDER_STATE_NOT_ALLOWED` there): it is their own copy, and
+    it shows which account the buyer received. Nobody gets the details before the deposit (FR-002, SC-005).
   - Anyone else gets `404 ORDER_NOT_FOUND`.
 - It decrypts `paymentDetailsCiphertext` and returns the method, the account fields, the fiat amount, the reference
   and `paymentDeadlineAt`.
