@@ -38,7 +38,7 @@ import {
   reconcileOrder,
 } from "./reconciliation"
 import { newSchedulerMemory, runTick, TICK_TW_CALLS } from "./scheduler"
-import { processEvent, storeEvent } from "./webhook-inbox"
+import { MAX_ATTEMPTS, processEvent, storeEvent } from "./webhook-inbox"
 
 vi.mock("@/lib/stellar-network", () => ({
   findTransaction: vi.fn(),
@@ -1426,6 +1426,25 @@ describe("coalescing never covers an effect a read did not show", () => {
       pending: ["EVENT_NOT_VISIBLE"],
     })
     expect(await reconciledAt()).toBeNull()
+  })
+
+  it("stops waiting for a webhook out of attempts: it no longer blocks the order (#60 E2E)", async () => {
+    await reconcileOrder(order.id, OPTIONS)
+    const never = await webhook(hash(), "escrow.deposited") // a hash no read will ever show
+    await db.webhookEvent.update({
+      where: { id: never },
+      data: { status: "FAILED", attempts: MAX_ATTEMPTS },
+    })
+    await db.escrow.update({
+      where: { id: escrow.id },
+      data: { reconciledAt: null },
+    })
+
+    expect(await reconcileOrder(order.id, OPTIONS)).toEqual({
+      complete: true,
+      pending: [],
+    })
+    expect(await reconciledAt()).not.toBeNull()
   })
 
   it("a deposit webhook confirms the fund and is seen in the trail read after custody", async () => {
