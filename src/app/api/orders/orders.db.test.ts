@@ -11,10 +11,16 @@ import { POST as archiveAccount } from "@/app/api/payment-accounts/[id]/archive/
 import { POST as createAccount } from "@/app/api/payment-accounts/route"
 import { createSession } from "@/lib/auth/testing/sign-in"
 import { db } from "@/lib/db"
-import { createOrder, createTransition } from "@/lib/db/testing/records"
+import {
+  createEscrowTransaction,
+  createMovement,
+  createOrder,
+  createTransition,
+} from "@/lib/db/testing/records"
 import { decrypt } from "@/lib/encryption"
 import { serverEnv } from "@/lib/env/server"
 import { readWallet } from "@/lib/stellar-network"
+import type { Order } from "@/generated/prisma/client"
 import type { OrderDetail, OrderPage } from "@/server/orders"
 
 import { GET as read } from "./[id]/route"
@@ -529,6 +535,7 @@ describe("reading one order", () => {
       platformFee: "0.5000000",
       estimatedNetAmount: "49.35",
       isSettling: false,
+      isHeld: false,
       actions: ["BUYER_CANCELLATION"],
       history: [
         {
@@ -540,6 +547,8 @@ describe("reading one order", () => {
           txHash: null,
         },
       ],
+      result: null,
+      inFlight: null,
       now: expect.any(String),
     })
     expect(seller).toMatchObject({
@@ -586,6 +595,204 @@ describe("reading one order", () => {
     expect(await detailOf(taker, order.id)).toMatchObject({ actions: [] })
     // Not the person who is not the arbiter.
     expect((await read(request(author), at(order.id))).status).toBe(404)
+  })
+})
+
+describe("the result and the hold", () => {
+  const RELEASE = "e".repeat(64)
+  const detailOf = async (person: Person, id: string) => {
+    const response = await read(request(person), at(id))
+    expect(response.status).toBe(200)
+    return (await response.json()) as OrderDetail
+  }
+  /** An order of the taker, as its buyer. */
+  const ownOrder = (overrides: object = {}) =>
+    createOrder({
+      buyerId: taker.userId,
+      buyerAddress: taker.address,
+      ...overrides,
+    })
+
+  it("FR-030: a completed order has gross, both fees and net from its money rows", async () => {
+    const order = await ownOrder({ state: "COMPLETED", version: 4 })
+    const fund = await createEscrowTransaction(order, { status: "CONFIRMED" })
+    const deposit = await createMovement(order, { txHash: fund.txHash })
+    const pay = (
+      kind: "PAYOUT_TO_BUYER" | "PROTOCOL_FEE" | "PLATFORM_FEE",
+      amount: string
+    ) =>
+      db.moneyMovement.create({
+        data: {
+          orderId: order.id,
+          escrowId: deposit.escrowId,
+          kind,
+          amount,
+          assetCode: order.assetCode,
+          assetIssuer: order.assetIssuer,
+          fromAddress: deposit.toAddress,
+          toAddress: order.buyerAddress,
+          txHash: RELEASE,
+          ledgerSeq: BigInt(2),
+          occurredAt: new Date(),
+        },
+      })
+
+    // Released, and its rows not read yet: no figure.
+    expect((await detailOf(taker, order.id)).result).toMatchObject({
+      gross: null,
+      net: null,
+      transactions: [{ action: "FUND", txHash: fund.txHash }],
+    })
+
+    await pay("PAYOUT_TO_BUYER", "49.35")
+    await pay("PROTOCOL_FEE", "0.15")
+    await pay("PLATFORM_FEE", "0.5")
+    expect((await detailOf(taker, order.id)).result).toEqual({
+      gross: "50.0000000",
+      protocolFee: "0.1500000",
+      platformFee: "0.5000000",
+      net: "49.3500000",
+      excessReturned: "0.0000000",
+      transactions: [
+        { action: "FUND", txHash: fund.txHash },
+        { action: "APPROVE_AND_RELEASE", txHash: RELEASE },
+      ],
+    })
+  })
+
+  it("an open order has no result", async () => {
+    const order = await ownOrder({ state: "PAYMENT_MARKED", version: 2 })
+    expect((await detailOf(taker, order.id)).result).toBeNull()
+  })
+
+  it("OD-B19: a held order offers no action, and says it is held", async () => {
+    const order = await ownOrder({
+      state: "IN_CUSTODY",
+      version: 1,
+      paymentDeadlineAt: new Date(Date.now() + 600_000),
+    })
+    expect(await detailOf(taker, order.id)).toMatchObject({
+      isHeld: false,
+      actions: expect.arrayContaining(["PAYMENT_NOTICE"]),
+    })
+
+    await db.order.update({
+      where: { id: order.id },
+      data: { holdAt: new Date(), holdCode: "TEST" },
+    })
+    expect(await detailOf(taker, order.id)).toMatchObject({
+      isHeld: true,
+      actions: [],
+    })
+  })
+})
+
+describe("the caller's own transaction on its way", () => {
+  const detailOf = async (person: Person, id: string) => {
+    const response = await read(request(person), at(id))
+    expect(response.status).toBe(200)
+    return (await response.json()) as OrderDetail
+  }
+  /** The taker buys from the author. */
+  const trade = (state: "IN_CUSTODY" | "PAYMENT_MARKED", version: number) =>
+    createOrder({
+      state,
+      version,
+      buyerId: taker.userId,
+      buyerAddress: taker.address,
+      sellerId: author.userId,
+      sellerAddress: author.address,
+      paymentDeadlineAt: new Date(Date.now() + 600_000),
+      confirmationDeadlineAt: new Date(Date.now() + 600_000),
+    })
+  const notice = (order: Order, overrides: object = {}) =>
+    createEscrowTransaction(order, {
+      action: "MARK_PAID",
+      signerRole: "BUYER",
+      signerAddress: order.buyerAddress,
+      requestedById: order.buyerId,
+      status: "SUBMITTED",
+      submittedAt: new Date(),
+      ...overrides,
+    })
+
+  it("the buyer's sent notice, to the buyer only, without its XDR", async () => {
+    const order = await trade("IN_CUSTODY", 1)
+    expect((await detailOf(taker, order.id)).inFlight).toBeNull()
+
+    const sent = await notice(order, { unsignedXdr: "AAAA" })
+    const detail = await detailOf(taker, order.id)
+    expect(detail.inFlight).toEqual({ id: sent.id, action: "MARK_PAID" })
+    expect(JSON.stringify(detail)).not.toContain("AAAA")
+    // The other party never gets it.
+    expect((await detailOf(author, order.id)).inFlight).toBeNull()
+  })
+
+  it("confirmed and not recorded yet still counts; recorded, failed or expired does not", async () => {
+    const order = await trade("IN_CUSTODY", 1)
+    const sent = await notice(order, {
+      status: "CONFIRMED",
+      confirmedAt: new Date(),
+    })
+    expect((await detailOf(taker, order.id)).inFlight).toEqual({
+      id: sent.id,
+      action: "MARK_PAID",
+    })
+
+    await createTransition(order, {
+      sequence: 2,
+      toState: "PAYMENT_MARKED",
+      actorRole: "BUYER",
+      actorId: taker.userId,
+      reason: "PAYMENT_NOTICE",
+      escrowTransactionId: sent.id,
+    })
+    expect((await detailOf(taker, order.id)).inFlight).toBeNull()
+
+    const other = await trade("IN_CUSTODY", 1)
+    await notice(other, { status: "FAILED", failedAt: new Date() })
+    await notice(other, { status: "EXPIRED" })
+    await notice(other, { status: "BUILT" })
+    expect((await detailOf(taker, other.id)).inFlight).toBeNull()
+  })
+
+  it("the seller's release, once the order moved on it is not on its way", async () => {
+    const order = await trade("PAYMENT_MARKED", 2)
+    const release = await createEscrowTransaction(order, {
+      action: "APPROVE_AND_RELEASE",
+      requestedById: author.userId,
+      status: "SUBMITTED",
+      submittedAt: new Date(),
+    })
+    expect((await detailOf(author, order.id)).inFlight).toEqual({
+      id: release.id,
+      action: "APPROVE_AND_RELEASE",
+    })
+    expect((await detailOf(taker, order.id)).inFlight).toBeNull()
+
+    await db.order.update({
+      where: { id: order.id },
+      data: { state: "COMPLETED", version: 3 },
+    })
+    expect((await detailOf(author, order.id)).inFlight).toBeNull()
+  })
+
+  it("never to the arbiter", async () => {
+    const order = await trade("PAYMENT_MARKED", 2)
+    await notice(order, { status: "CONFIRMED", confirmedAt: new Date() })
+    await createTransition(order, { sequence: 3, toState: "IN_DISPUTE" })
+    await db.order.update({
+      where: { id: order.id },
+      data: { state: "IN_DISPUTE", version: 3 },
+    })
+    const arbiter = await newPerson()
+    vi.spyOn(serverEnv.escrow, "arbiterAddress", "get").mockReturnValue(
+      arbiter.address as never
+    )
+    expect(await detailOf(arbiter, order.id)).toMatchObject({
+      role: "arbiter",
+      inFlight: null,
+    })
   })
 })
 

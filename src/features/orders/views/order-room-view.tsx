@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { LoadError } from "@/components/shared/load-error"
 import { NoData } from "@/components/shared/no-data"
 import { Card } from "@/components/ui/card"
+import { DETAILS_STATES } from "@/domain/payment-details"
 import { amountText } from "@/helpers/trade-text.helper"
 import { HttpError } from "@/lib/http"
 
@@ -15,6 +16,7 @@ import { OrderConditions } from "../ui/order-conditions"
 import { OrderHistory } from "../ui/order-history"
 import { OrderRoomSkeleton } from "../ui/order-room-skeleton"
 import { OrderStatusChip } from "../ui/order-status-chip"
+import type { OrderDetail } from "../schemas/order-response.schema"
 
 const VERBS = { buyer: "Buy", seller: "Sell", arbiter: "Dispute over" }
 
@@ -22,9 +24,17 @@ interface OrderRoomViewProps {
   id: string
   /** Of other features: the page puts them here. */
   custody: React.ReactNode
+  payment: React.ReactNode
   chat: React.ReactNode
   escrow: React.ReactNode
   evidence: React.ReactNode
+}
+
+/** Where the payment area goes: the parties after the deposit, and everyone at the end. */
+function paymentTitleOf({ state, role }: OrderDetail): string | null {
+  if (state === "COMPLETED") return "Result"
+  const isOpen = DETAILS_STATES.some((allowed) => allowed === state)
+  return isOpen && role !== "arbiter" ? "Payment" : null
 }
 
 const Area = ({
@@ -43,6 +53,7 @@ const Area = ({
 export const OrderRoomView = ({
   id,
   custody,
+  payment,
   chat,
   escrow,
   evidence,
@@ -79,6 +90,8 @@ export const OrderRoomView = ({
     )
   }
 
+  const paymentTitle = paymentTitleOf(order)
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-3">
@@ -100,6 +113,7 @@ export const OrderRoomView = ({
           {order.state === "CREATED" && order.role !== "arbiter" && (
             <Area title="Deposit">{custody}</Area>
           )}
+          {paymentTitle && <Area title={paymentTitle}>{payment}</Area>}
           <Area title="Chat">{chat}</Area>
           <Area title="Evidence">{evidence}</Area>
           <OrderHistory order={order} />

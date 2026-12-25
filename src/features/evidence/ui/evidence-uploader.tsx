@@ -46,6 +46,8 @@ interface EvidenceUploaderProps {
   filesLeft: number
   /** From the server: texts of each kind this person can still add to the order (`OD-B18`). */
   textsLeft: Partial<Record<EvidenceTextKind, number>>
+  /** In a step that can be skipped, its button is not the primary one (§5.10). */
+  isOptional?: boolean
   onSubmitted?: (id: string) => void
 }
 
@@ -89,6 +91,7 @@ export const EvidenceUploader = ({
   kinds,
   filesLeft,
   textsLeft,
+  isOptional = false,
   onSubmitted,
 }: EvidenceUploaderProps) => {
   const id = useId()
@@ -271,7 +274,11 @@ export const EvidenceUploader = ({
       </Notice>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={send} disabled={!canSend}>
+        <Button
+          variant={isOptional ? "outline" : "default"}
+          onClick={send}
+          disabled={!canSend}
+        >
           {isBusy ? "Sending…" : SEND_LABELS[current]}
         </Button>
         {saved && !isBusy && (

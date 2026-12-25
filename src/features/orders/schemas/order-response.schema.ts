@@ -48,6 +48,14 @@ export const orderDetailSchema = conditions.extend({
   platformFee: amount,
   estimatedNetAmount: amount,
   isSettling: z.boolean(),
+  isHeld: z.boolean(),
+  /** The caller's own notice or release on its way (payment-release-api.md §5). */
+  inFlight: z
+    .object({
+      id: z.string(),
+      action: z.enum(["MARK_PAID", "APPROVE_AND_RELEASE"]),
+    })
+    .nullable(),
   actions: z.array(z.enum(ORDER_ACTIONS)),
   history: z.array(
     z.object({

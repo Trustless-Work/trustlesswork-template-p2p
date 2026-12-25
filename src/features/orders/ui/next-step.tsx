@@ -2,10 +2,16 @@
 
 import { Card } from "@/components/ui/card"
 
-import { useTimeLeft } from "../hooks/use-time-left"
+import { useTimeLeft } from "@/hooks/use-time-left"
 import type { OrderDetail } from "../schemas/order-response.schema"
 import { ACTIONS, describeStep } from "../utils/order-text"
-import { TimeLeft } from "./time-left"
+import { TimeLeft } from "@/components/shared/time-left"
+
+/** The buyer paying sees the time left in the payment area (FR-005): one countdown only. */
+const showsTimeLeft = (order: OrderDetail) =>
+  order.deadlineAt !== null &&
+  !order.isHeld &&
+  !(order.role === "buyer" && order.state === "IN_CUSTODY")
 
 export const NextStep = ({ order }: { order: OrderDetail }) => {
   const isOverdue = useTimeLeft(order) === 0
@@ -15,7 +21,7 @@ export const NextStep = ({ order }: { order: OrderDetail }) => {
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h2 className="label-mono text-muted-foreground">What comes next</h2>
-        {order.deadlineAt && (
+        {showsTimeLeft(order) && (
           <p className="text-sm">
             <span className="text-muted-foreground">Time left </span>
             <TimeLeft {...order} />
