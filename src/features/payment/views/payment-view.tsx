@@ -7,7 +7,7 @@ import { useTimeLeft } from "@/hooks/use-time-left"
 
 import { usePaymentDetails } from "../hooks/use-payment-details"
 import { usePaymentOrder } from "../hooks/use-payment-order"
-import type { PaymentOrder } from "../schemas/payment.schema"
+import type { PaymentOrder, SignedAction } from "../schemas/payment.schema"
 import { MarkPaidFlow } from "../ui/mark-paid-flow"
 import { PaymentDetailsCard } from "../ui/payment-details-card"
 import { ReceivedAccount } from "../ui/received-account"
@@ -80,13 +80,22 @@ export const PaymentView = ({ orderId, receipts }: PaymentViewProps) => {
 
   // Nothing to sign on a held order, or one being cancelled: the account stays readable.
   const isActive = !order.isHeld && !order.isSettling
-  if (!isBuyer && order.state === "PAYMENT_MARKED" && isActive) {
+  // Unless one of the caller's own is already on its way: it is still followed to its end.
+  const isFollowing = (action: SignedAction) =>
+    order.inFlight?.action === action
+  const inFlightId = order.inFlight?.id ?? null
+  if (
+    !isBuyer &&
+    order.state === "PAYMENT_MARKED" &&
+    (isActive || isFollowing("APPROVE_AND_RELEASE"))
+  ) {
     return (
       <ReleaseFlow
         orderId={orderId}
         assetAmount={order.assetAmount}
         assetCode={order.assetCode}
         canRelease={can("SELLER_CONFIRMATION")}
+        inFlightId={inFlightId}
         account={account}
         receipts={receipts}
       />
@@ -109,12 +118,13 @@ export const PaymentView = ({ orderId, receipts }: PaymentViewProps) => {
         clockOffset={order.clockOffset}
         showsTimeLeft={isPaying && !order.isHeld}
       />
-      {isPaying && isActive && (
+      {isPaying && (isActive || isFollowing("MARK_PAID")) && (
         <div className="border-t pt-6">
           <MarkPaidFlow
             orderId={orderId}
             assetCode={order.assetCode}
             canMark={can("PAYMENT_NOTICE")}
+            inFlightId={inFlightId}
             receipts={receipts}
           />
         </div>

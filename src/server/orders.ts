@@ -66,6 +66,11 @@ export interface OrderSummary extends OrderConditions {
   readonly needsAction: boolean
 }
 
+export interface InFlight {
+  readonly id: string
+  readonly action: "MARK_PAID" | "APPROVE_AND_RELEASE"
+}
+
 export interface OrderDetail extends OrderConditions {
   readonly role: Exclude<Actor, "platform">
   readonly buyer: Trader
@@ -91,6 +96,8 @@ export interface OrderDetail extends OrderConditions {
   }[]
   /** Only for `COMPLETED`, from the money rows (contract §5). */
   readonly result: TradeResult | null
+  /** The caller's own notice or release on its way (contract §5): the page follows it after a reload. */
+  readonly inFlight: InFlight | null
   /** The clock of the server, for the countdown. */
   readonly now: string
 }
@@ -501,8 +508,46 @@ export async function findOrder(
       order.state === "COMPLETED"
         ? await readResult(order.id, conditions.assetAmount)
         : null,
+    inFlight: await readInFlight(order, role, userId),
     now: now.toISOString(),
   }
+}
+
+/** The state each signature moves the order from: once the order left it, nothing is on its way. */
+const IN_FLIGHT_FROM = {
+  MARK_PAID: "IN_CUSTODY",
+  APPROVE_AND_RELEASE: "PAYMENT_MARKED",
+} as const
+
+/**
+ * The caller's own notice or release that was sent and has not moved the order yet: `SUBMITTED`, or
+ * `CONFIRMED` without its transition. Never another party's, never the arbiter's, never the XDR.
+ */
+async function readInFlight(
+  order: Pick<Order, "id" | "state" | "buyerAddress" | "sellerAddress">,
+  role: OrderDetail["role"],
+  userId: string
+): Promise<InFlight | null> {
+  if (role === "arbiter") return null
+  const action = role === "buyer" ? "MARK_PAID" : "APPROVE_AND_RELEASE"
+  if (order.state !== IN_FLIGHT_FROM[action]) return null
+
+  const transaction = await db.escrowTransaction.findFirst({
+    where: {
+      orderId: order.id,
+      action,
+      requestedById: userId,
+      signerAddress:
+        role === "buyer" ? order.buyerAddress : order.sellerAddress,
+      OR: [
+        { status: "SUBMITTED" },
+        { status: "CONFIRMED", transitions: { none: {} } },
+      ],
+    },
+    orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
+    select: { id: true },
+  })
+  return transaction && { id: transaction.id, action }
 }
 
 /** From the rows only, never from Trustless Work: what the chain was proven to pay. */

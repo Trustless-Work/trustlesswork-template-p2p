@@ -44,10 +44,22 @@ const PREPARE: Readonly<
  * moves the order. The page never moves the order itself: the room shows the state the server
  * answers.
  */
-export function usePaymentSignature(orderId: string, action: SignedAction) {
+export function usePaymentSignature(
+  orderId: string,
+  action: SignedAction,
+  /** The server says this signature of the caller is on its way (a reload, another tab). */
+  inFlightId: string | null
+) {
   const client = useQueryClient()
   const { wallet } = useWallet()
-  const [sentId, setSentId] = useState<string | null>(null)
+  const [sentId, setSentId] = useState(inFlightId)
+  // Each new one the server reports is followed as if this page had sent it. Kept once seen, so
+  // its end still shows after the order stops reporting it.
+  const [seenId, setSeenId] = useState(inFlightId)
+  if (inFlightId !== seenId) {
+    setSeenId(inFlightId)
+    if (inFlightId) setSentId(inFlightId)
+  }
   const refreshOrder = () =>
     client.invalidateQueries({ queryKey: orderQueryKeys.detail(orderId) })
 
@@ -118,6 +130,8 @@ export function usePaymentSignature(orderId: string, action: SignedAction) {
       isFollowing && confirmed?.status === "SUBMITTED"
         ? confirmed.errorCode
         : null,
+    /** Sent and not ended: the page only follows it, with no button. */
+    isFollowing,
     /** Nothing may be signed meanwhile: a signature is in flight or on its way. */
     isWorking:
       signature.isBusy ||

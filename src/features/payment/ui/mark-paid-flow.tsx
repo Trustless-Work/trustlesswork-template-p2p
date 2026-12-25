@@ -12,6 +12,8 @@ interface MarkPaidFlowProps {
   assetCode: string
   /** The server allows the notice now and the time to pay is not over. */
   canMark: boolean
+  /** The caller's own one already on its way, as the order reports it: followed, with no button. */
+  inFlightId: string | null
   /** The receipt uploader and list, of the evidence feature: the page puts it here. */
   receipts: React.ReactNode
 }
@@ -25,10 +27,11 @@ export const MarkPaidFlow = ({
   orderId,
   assetCode,
   canMark,
+  inFlightId,
   receipts,
 }: MarkPaidFlowProps) => {
-  const signature = usePaymentSignature(orderId, "MARK_PAID")
-  const { phase, isWorking } = signature
+  const signature = usePaymentSignature(orderId, "MARK_PAID", inFlightId)
+  const { phase, isWorking, isFollowing } = signature
 
   return (
     <ol className="flex flex-col divide-y">
@@ -54,7 +57,7 @@ export const MarkPaidFlow = ({
         phase={phase ? PHASE_TEXT[phase] : undefined}
       >
         <SignatureNotices signature={signature} />
-        {canMark && (
+        {canMark && !isFollowing && (
           <Button onClick={() => signature.approve()} disabled={isWorking}>
             I have paid
           </Button>

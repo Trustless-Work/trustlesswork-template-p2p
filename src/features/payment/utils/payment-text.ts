@@ -65,8 +65,10 @@ function byCode(
       fix: "reload",
     },
     ESCROW_UNAVAILABLE: {
-      title: "Trustless Work did not answer",
-      description: "Nothing was prepared or sent. Try again in a few minutes.",
+      // No answer, or a build that was not exactly this step (#69, #70): nothing was stored.
+      title: "Trustless Work could not prepare it",
+      description:
+        "Nothing was prepared for you to sign, and nothing was sent. Try again in a few minutes.",
       fix: null,
     },
     ACTOR_NOT_ALLOWED: {

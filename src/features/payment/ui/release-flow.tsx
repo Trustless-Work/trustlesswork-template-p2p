@@ -15,6 +15,8 @@ interface ReleaseFlowProps {
   assetCode: string
   /** The server allows the release now and the time to confirm is not over. */
   canRelease: boolean
+  /** The caller's own one already on its way, as the order reports it: followed, with no button. */
+  inFlightId: string | null
   /** Which account the buyer received, or why it is not shown. */
   account: React.ReactNode
   /** The buyer's receipts, of the evidence feature: the page puts them here. */
@@ -31,11 +33,16 @@ export const ReleaseFlow = ({
   assetAmount,
   assetCode,
   canRelease,
+  inFlightId,
   account,
   receipts,
 }: ReleaseFlowProps) => {
-  const signature = usePaymentSignature(orderId, "APPROVE_AND_RELEASE")
-  const { phase, isWorking } = signature
+  const signature = usePaymentSignature(
+    orderId,
+    "APPROVE_AND_RELEASE",
+    inFlightId
+  )
+  const { phase, isWorking, isFollowing } = signature
 
   return (
     <div className="flex flex-col gap-6">
@@ -57,7 +64,7 @@ export const ReleaseFlow = ({
           </p>
         )}
         <SignatureNotices signature={signature} />
-        {canRelease && (
+        {canRelease && !isFollowing && (
           <Button onClick={() => signature.approve()} disabled={isWorking}>
             Confirm and release
           </Button>

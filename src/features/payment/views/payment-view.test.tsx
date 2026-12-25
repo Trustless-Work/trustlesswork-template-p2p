@@ -185,7 +185,8 @@ describe("I have paid (#69)", () => {
     await act(() => vi.advanceTimersByTimeAsync(0))
     expect(post).toHaveBeenCalledWith(SUBMIT, { signedXdr: "SIGNED" })
     expect(text()).toContain("Confirming on the network…")
-    expect((button("I have paid") as HTMLButtonElement).disabled).toBe(true)
+    // On its way: only followed, with no button to sign again.
+    expect(screen.queryByRole("button", { name: "I have paid" })).toBeNull()
 
     // Landed, but the order is not moved yet: the page says so and moves nothing itself.
     post.mockImplementation(async (path) =>
@@ -209,7 +210,7 @@ describe("I have paid (#69)", () => {
     ["DEADLINE_PASSED", 409, "The time to pay is over"],
     ["ORDER_ON_HOLD", 409, "This order is on hold"],
     ["ORDER_STATE_NOT_ALLOWED", 409, "The order moved on meanwhile"],
-    ["ESCROW_UNAVAILABLE", 503, "Trustless Work did not answer"],
+    ["ESCROW_UNAVAILABLE", 503, "Trustless Work could not prepare it"],
     ["ACTOR_NOT_ALLOWED", 403, "Only the buyer can say they paid"],
   ])(
     "a build refused with %s says so, and nothing is signed",
@@ -404,7 +405,7 @@ describe("Confirm and release (#70)", () => {
     ["DEADLINE_PASSED", 409, "The time to confirm is over"],
     ["ORDER_ON_HOLD", 409, "This order is on hold"],
     ["ORDER_STATE_NOT_ALLOWED", 409, "The order moved on meanwhile"],
-    ["ESCROW_UNAVAILABLE", 503, "Trustless Work did not answer"],
+    ["ESCROW_UNAVAILABLE", 503, "Trustless Work could not prepare it"],
     ["ACTOR_NOT_ALLOWED", 403, "Only the seller can release"],
   ])("a release refused with %s says so", async (code, status, title) => {
     post.mockRejectedValue(refused(code, status))
@@ -437,5 +438,90 @@ describe("Confirm and release (#70)", () => {
         queryKey: orderQueryKeys.detail("o1"),
       })
     )
+  })
+})
+
+describe("a signature already on its way (reload, another tab)", () => {
+  const ON_ITS_WAY = (action: string) => ({ id: "tx-1", action })
+
+  it.each([
+    [PAYING, "MARK_PAID", "I have paid", "PAYMENT_MARKED"],
+    [CONFIRMING, "APPROVE_AND_RELEASE", "Confirm and release", "COMPLETED"],
+  ] as const)(
+    "follows it with its phase and no button, then shows what the server answers (%#)",
+    async (order, action, label, next) => {
+      vi.useFakeTimers()
+      post.mockImplementation(async (path) =>
+        path === CONFIRM ? transactionStatus({ action }) : null
+      )
+      const { invalidate } = show({
+        ...order,
+        inFlight: ON_ITS_WAY(action),
+      })
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(text()).toContain("Confirming on the network…")
+      expect(screen.queryByRole("button", { name: label })).toBeNull()
+      expect(post).toHaveBeenCalledWith(CONFIRM, undefined, expect.anything())
+      expect(signXdr).not.toHaveBeenCalled()
+
+      post.mockImplementation(async (path) =>
+        path === CONFIRM
+          ? transactionStatus({ action, status: "CONFIRMED" })
+          : null
+      )
+      await act(() => vi.advanceTimersByTimeAsync(3_100))
+      expect(text()).toContain("Confirmed. Updating the order…")
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: orderQueryKeys.detail("o1"),
+      })
+      expect(screen.queryByRole("button", { name: label })).toBeNull()
+
+      setOrder({ ...order, state: next, actions: [], inFlight: null })
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(text()).not.toContain("Confirmed. Updating the order…")
+    }
+  )
+
+  it.each(["FAILED", "EXPIRED"] as const)(
+    "once it is %s the button is back",
+    async (status) => {
+      post.mockImplementation(async (path) =>
+        path === CONFIRM
+          ? transactionStatus({ action: "APPROVE_AND_RELEASE", status })
+          : null
+      )
+      show({ ...CONFIRMING, inFlight: ON_ITS_WAY("APPROVE_AND_RELEASE") })
+      expect(
+        await screen.findByRole("button", { name: "Confirm and release" })
+      ).toBeTruthy()
+      expect(text()).not.toContain("Confirming on the network…")
+    }
+  )
+
+  it("a second tab picks it up when the room's reading reports it", async () => {
+    post.mockImplementation(async (path) =>
+      path === CONFIRM ? transactionStatus() : null
+    )
+    show(PAYING)
+    await screen.findByRole("button", { name: "I have paid" })
+    setOrder({ ...PAYING, inFlight: ON_ITS_WAY("MARK_PAID") })
+    await screen.findByText("Confirming on the network…")
+    expect(screen.queryByRole("button", { name: "I have paid" })).toBeNull()
+  })
+
+  it("is followed on a held order too, still with no button", async () => {
+    post.mockImplementation(async (path) =>
+      path === CONFIRM
+        ? transactionStatus({ action: "APPROVE_AND_RELEASE" })
+        : null
+    )
+    show({
+      ...CONFIRMING,
+      isHeld: true,
+      actions: [],
+      inFlight: ON_ITS_WAY("APPROVE_AND_RELEASE"),
+    })
+    await screen.findByText("Confirming on the network…")
+    expect(screen.queryByRole("button")).toBeNull()
   })
 })

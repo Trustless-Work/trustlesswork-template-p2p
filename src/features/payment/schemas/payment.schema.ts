@@ -18,6 +18,13 @@ export const paymentOrderSchema = z.object({
   isHeld: z.boolean(),
   isSettling: z.boolean(),
   actions: z.array(z.string()),
+  /** The caller's own signature on its way (§5): the area follows it after a reload or in another tab. */
+  inFlight: z
+    .object({
+      id: z.string(),
+      action: z.enum(["MARK_PAID", "APPROVE_AND_RELEASE"]),
+    })
+    .nullable(),
   /** Added by the room when it reads the order: how far the server's clock is from this one. */
   clockOffset: z.number(),
 })
