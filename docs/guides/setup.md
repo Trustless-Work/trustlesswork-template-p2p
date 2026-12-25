@@ -301,3 +301,34 @@ read it: nothing else changes.
 
 Codes are stored in accounts, offers and orders. **Once there are users, never rename or remove a code or a field.** The checks
 only cover the format: they do not prove that an account exists or whose it is.
+
+## 10. Working in a cloud session
+
+Observed in a Claude Code cloud container (Linux, root). Node 22 and pnpm 11.9 are preinstalled.
+Docker is installed but its daemon is not running; services do not survive a pause of the session.
+A PostgreSQL 16 is preinstalled: do not use it, the project uses 17.
+
+```bash
+dockerd > /tmp/dockerd.log 2>&1 &
+docker compose up -d db storage
+```
+
+Node's fetch reaches the Trustless Work beta API, Horizon testnet, Soroban testnet RPC and Friendbot.
+If curl reaches a host but Node's fetch does not, try `NODE_USE_ENV_PROXY=1`. Never disable TLS checks.
+
+The environment's variables hold testnet values. This creates `.env` from `.env.example` with each
+name found in the process environment, plus throwaway secrets, and prints names only:
+
+```bash
+(umask 077
+awk -F= '/^[A-Z0-9_]+=/ && ($1 in ENVIRON) { print $1 "=" ENVIRON[$1]; print $1 > "/dev/stderr"; next } { print }' .env.example > .env
+sed -i -e "s|^DATA_ENCRYPTION_KEY=.*|DATA_ENCRYPTION_KEY=$(openssl rand -base64 32)|" \
+  -e "s|^CRON_SECRET=.*|CRON_SECRET=$(openssl rand -hex 32)|" \
+  -e "s|^TRUSTLESS_WORK_WEBHOOK_SECRET=.*|TRUSTLESS_WORK_WEBHOOK_SECRET=whsec_$(openssl rand -base64 32)|" .env)
+```
+
+Those variables are also exported in the shell, so 6 tests in `src/lib/env/` fail: they expect the
+escrow settings to be absent. Run the unit tests without them:
+`env $(grep -oE '^[A-Z0-9_]+' .env.example | sed 's/^/-u /') pnpm test`. A failing assertion can print
+a value, secrets included: check any log before sharing it, and delete it. With that, the whole gate
+passes (install, lint, typecheck, test, `test:db`, build); `test:db` and build need no change.
