@@ -94,14 +94,14 @@ Depends on #68, #69, #70 (and #72 for the chat slot). Files: `src/features/payme
 - [x] T035 [P] `ReleaseFlow`: warning BR-05/BR-06 before the button, receipts list, phases; tests (FR-012, FR-029)
 - [x] T036 `result` in `GET /api/orders/[id]` from money rows; `TradeResult` (gross, fees, net, links); tests (FR-030)
 - [x] T037 `next-step.tsx`: one primary action per state × role of app-flow §5; table test over every cell (FR-028, #73 Done when 1, 2)
-- [ ] T038 Browser E2E (quickstart Part A on testnet + screenshots at 1280 and 390, light and dark; axe) (SC-001, SC-002, SC-006)
-- [ ] T039 Docs: `app-flow.md` §5 (result screen, chat), `escrow-integration.md` §5 (verified steps), `data-model.md` §3 (reveal audit)
-- [ ] T040 Gate (#73 Done when 3)
+- [x] T038 Browser E2E (quickstart Part A on testnet + screenshots at 1280 and 390, light and dark; axe) (SC-001, SC-002, SC-006) — with a test-side wallet in place of Cavos (screens, not Cavos: see T041)
+- [x] T039 Docs: `app-flow.md` §5 (result screen, chat), `escrow-integration.md` §5 (verified steps), `data-model.md` §3 (reveal audit)
+- [x] T040 Gate (#73 Done when 3)
 
 ## Epic close (#67)
 
 - [ ] T041 Part B with two people in the browser (Cavos), full trade to `COMPLETED` (#67 Done when 1) — needs people
-- [ ] T042 Search every answer of the run for the payment details and the secrets; check that no notice or receipt moved funds (#67 Done when 2)
+- [x] T042 Search every answer of the run for the payment details and the secrets; check that no notice or receipt moved funds (#67 Done when 2) — automatic part only, over the T038 run (answer bodies, page storage, URLs, server log; request bodies and headers were not recorded): payment details only in the payment-details answers of buyer and seller, 0 secret values outside the repo's public local defaults; Horizon shows no funds moved by the 3 notices, and receipts are off-chain rows
 
 ## Coverage
 
