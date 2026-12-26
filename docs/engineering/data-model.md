@@ -60,7 +60,7 @@ Every question about an order must be answerable from the database plus a `txHas
 | What failed? | `EscrowTransaction.errorCode` and `twTraceId`; `WebhookEvent.lastError` |
 | Who tried something forbidden? | `AuditLog` with `outcome = REJECTED` |
 | What did one request touch? | `requestId`, shared by `AuditLog`, `OrderTransition`, `EscrowTransaction` and server logs |
-| When did the buyer first see where to pay? | `AuditLog` `payment_details.reveal` (F-05 #68): one row per order, the buyer's first view, written under the order lock; metadata only `orderId`. The seller's views are not recorded |
+| When did the buyer first see where to pay? | `AuditLog` `payment_details.reveal` (F-05 #68): one row per order, the buyer's first view, written under the order lock; metadata only `orderId`. The seller's views are not recorded. Verified on testnet (F-05 T038): one row per order after 21 buyer reads, none for 19 seller reads |
 
 **Where `MoneyMovement` rows come from (F-13 #57, `specs/010-webhooks/research.md` §3).** Only the order's asset
 counts; any other token is never a row.

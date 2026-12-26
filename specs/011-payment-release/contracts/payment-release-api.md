@@ -98,6 +98,7 @@ Not a step of every tick. Inside the hourly reconciliation of closed orders that
 `EXCESS_WATCH_DAYS`, not reconciled in the last hour), right after `reconcileOrder` for a `COMPLETED` order →
 `returnExcess(orderId)`.
 
-- 0 extra Trustless Work calls unless the database shows an excess of at least `MIN_EXCESS`; then 2 (balance, build).
+- 0 extra Trustless Work calls unless the database shows an excess of at least `MIN_EXCESS`; then 4 (balance, chain
+  read, build, send), started only with 4 left in the budget.
 - Counted in the tick's budget of 30 calls.
 - Adds one count to the `cron.tick` log: `excessReturned`.

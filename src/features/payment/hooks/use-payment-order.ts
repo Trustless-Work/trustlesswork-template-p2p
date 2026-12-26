@@ -1,7 +1,6 @@
 "use client"
 
-import { skipToken, useQuery } from "@tanstack/react-query"
-
+import { useCachedData } from "@/hooks/use-cached-data"
 import { orderQueryKeys } from "@/lib/query-keys"
 
 import {
@@ -20,11 +19,5 @@ export function paymentOrderOf(order: unknown): PaymentOrder | null {
  * moves the order (this page, another tab, the server), the area follows it.
  */
 export function usePaymentOrder(orderId: string) {
-  return (
-    useQuery({
-      queryKey: orderQueryKeys.detail(orderId),
-      queryFn: skipToken,
-      select: paymentOrderOf,
-    }).data ?? null
-  )
+  return useCachedData(orderQueryKeys.detail(orderId), paymentOrderOf) ?? null
 }

@@ -1,7 +1,8 @@
 "use client"
 
-import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 
+import { useCachedData } from "@/hooks/use-cached-data"
 import { orderQueryKeys, orderStateOf } from "@/lib/query-keys"
 
 import { readEscrowPanel } from "../services/escrow-panel.service"
@@ -18,11 +19,7 @@ export const escrowKeys = {
  * Whoever moves the order (this page, another tab, the server), the panel follows it.
  */
 function useOrderState(orderId: string) {
-  return useQuery({
-    queryKey: orderQueryKeys.detail(orderId),
-    queryFn: skipToken,
-    select: orderStateOf,
-  }).data
+  return useCachedData(orderQueryKeys.detail(orderId), orderStateOf)
 }
 
 export function useEscrowPanel(orderId: string) {

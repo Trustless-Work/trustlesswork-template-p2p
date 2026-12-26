@@ -107,6 +107,19 @@ and "Submit" happen on the server; "Sign" happens in the actor's wallet.
 | `IN_DISPUTE` → `COMPLETED` | Decide for buyer (arbiter) | `resolve-dispute`: order amount to buyer, excess (if any) to seller (arbiter wallet). | Chain read shows resolved with that distribution. | BR-15 |
 | `IN_DISPUTE` → `CANCELLED` | Decide for seller (arbiter) | `resolve-dispute`: whole balance to seller (arbiter wallet). | Chain read shows resolved with that distribution. | BR-15 |
 
+**Verified on testnet (F-05 T038, `specs/011-payment-release/tasks.md`).** Three orders were taken from offer to
+`COMPLETED` through the order room's own buttons (deposit, *I have paid*, *Confirm and release*), and the Horizon
+effects of each transaction were compared with the money rows:
+
+- `deploy` and `change-milestone-status` (the payment notice) move no funds; a receipt is an off-chain `Evidence`
+  row with no transaction.
+- `fund` moves the order amount from the seller to the escrow; `approve-and-release-milestones` pays the buyer the
+  order amount minus both fees and pays each fee to its wallet, to the stroop, leaving a balance of 0.
+- An extra deposit sent outside the page came back to the seller through the hourly `withdraw-remaining-funds`
+  (excess minus both fees on it), recorded as `EXCESS_TO_SELLER` plus two fee rows.
+- A reload while a notice or a release was still confirming resumed the confirmation; the transaction was never
+  signed twice.
+
 Rules that apply across rows:
 
 - **No intermediate business state.** While a multi-step on-chain sequence is in
