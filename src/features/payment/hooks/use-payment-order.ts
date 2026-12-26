@@ -1,6 +1,6 @@
 "use client"
 
-import { skipToken, useQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 
 import { orderQueryKeys } from "@/lib/query-keys"
 
@@ -23,7 +23,8 @@ export function usePaymentOrder(orderId: string) {
   return (
     useQuery({
       queryKey: orderQueryKeys.detail(orderId),
-      queryFn: skipToken,
+      // No queryFn of its own (not even `skipToken`): a refetch of the key then runs the room's.
+      enabled: false,
       select: paymentOrderOf,
     }).data ?? null
   )

@@ -1,6 +1,6 @@
 "use client"
 
-import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 
 import { orderQueryKeys, orderStateOf } from "@/lib/query-keys"
 
@@ -20,7 +20,8 @@ export const escrowKeys = {
 function useOrderState(orderId: string) {
   return useQuery({
     queryKey: orderQueryKeys.detail(orderId),
-    queryFn: skipToken,
+    // No queryFn of its own (not even `skipToken`): a refetch of the key then runs the room's.
+    enabled: false,
     select: orderStateOf,
   }).data
 }

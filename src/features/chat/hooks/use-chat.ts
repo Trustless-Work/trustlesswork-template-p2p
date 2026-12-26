@@ -1,12 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import {
-  skipToken,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { CHAT_PAGE_SIZE, CHAT_POLL_SECONDS } from "@/domain/chat"
 import { isFinalState } from "@/domain/order-state-machine"
@@ -93,7 +88,8 @@ export function useChat(orderId: string) {
   // The order room keeps the order in this key; the chat only watches it.
   const viewer = useQuery({
     queryKey: orderQueryKeys.detail(orderId),
-    queryFn: skipToken,
+    // No queryFn of its own (not even `skipToken`): a refetch of the key then runs the room's.
+    enabled: false,
     select: viewerOf,
   }).data
   const isClosed = viewer?.state !== undefined && isFinalState(viewer.state)
