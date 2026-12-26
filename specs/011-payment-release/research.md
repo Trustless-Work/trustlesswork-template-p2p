@@ -135,8 +135,9 @@ Decision: attach the excess check to the hourly reconciliation of closed orders 
 - That run already reads the deposits trail (`reconcileOrder` step 4) and records any late `DEPOSIT` rows.
 - The excess is then computed **from the database**, with no extra call: Σ `DEPOSIT` − Σ payouts, excess returns and
   fees (data-model §3).
-- Only when that is at least `MIN_EXCESS` does `returnExcess` read the balance (1 call) and build the return (1 call).
-- Cost per closed order per hour: 0 extra Trustless Work calls in the normal case, and 2 when there is an excess to
+- Only when that is at least `MIN_EXCESS` does `returnExcess` read the balance (1 call), read the escrow on chain
+  (1 call: released with the seller's approval), build the return (1 call) and send it (1 call).
+- Cost per closed order per hour: 0 extra Trustless Work calls in the normal case, and 4 when there is an excess to
   return.
 - The return is then retried on later runs while the balance remains (FR-020).
 

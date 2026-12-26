@@ -94,6 +94,18 @@ user, conditions, chat, escrow panel and history.
     without a reload.
 - *Confirm and release* warns that it is irreversible (BR-06) and tells the seller to check
   their own bank account, not the receipt (BR-05).
+- *I have paid* and *Confirm and release* survive a reload: while the server's transaction is still being confirmed
+  the area shows "Confirming on the network…" with no button, and moves on when the server records the new state
+  (verified on testnet in the browser, T038).
+- The **Result** area, in `COMPLETED`, shows the server's money rows, never a client estimate: released from escrow,
+  the Trustless Work fee and the platform fee with their percentages, what the buyer received and, once the hourly
+  return ran (F-05 #71), what was returned to the seller above the order. Until the payout is read on the network
+  and adds up, it says the amounts are being recorded, with no figures. Below, one link per transaction of the order
+  (escrow created, deposit, payment notice, release, excess returned). A deposit sent outside the page is not listed.
+- The **Chat** is for the buyer and the seller, and the arbiter while the order is `IN_DISPUTE` (read only). Text
+  only, 1–1 000 characters, at most 10 messages per person in 60 s; shown as plain text, never as HTML. New messages
+  arrive every 5 s while the page is visible. Once the order is `COMPLETED` or `CANCELLED` it is read-only and keeps
+  its messages.
 - The **escrow panel** is fetched from Trustless Work and links to the escrow viewer and the
   Stellar explorer. If Trustless Work does not answer, only the panel shows an error.
 - The history lists every transition with actor, time and transaction link.
