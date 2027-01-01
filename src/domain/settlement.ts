@@ -157,6 +157,8 @@ export type SettlementStep =
   | "wait_builds"
   | "move"
   | "cancel_without_return"
+  | "unexpected_balance"
+  | "resolved_elsewhere"
   | "party_dispute_wins"
   | "dispute"
   | "resolve"
@@ -164,6 +166,10 @@ export type SettlementStep =
 /**
  * The one next step of a settlement (plan #77 steps 1–7), derived again on every visit from the
  * rows and the chain, so a crash at any point resumes without repeating a landed step (FR-017).
+ * Only an order still in `CREATED` may end without a return: from `IN_CUSTODY` a deposit was
+ * verified, so no escrow or a balance below `MIN_EXCESS` there is a wrong read or money that left
+ * another way (`unexpected_balance`). A chain resolved without our confirmed resolve is
+ * `resolved_elsewhere`. Neither moves the order nor signs: #77 alerts once and waits.
  */
 export function nextSettlementStep(facts: SettlementFacts): SettlementStep {
   if (facts.isHeld || facts.hasSubmitted) return "wait"
@@ -172,12 +178,13 @@ export function nextSettlementStep(facts: SettlementFacts): SettlementStep {
   }
   if (facts.hasConfirmedResolve) return "move"
   const { chain } = facts
-  if (!chain) return "cancel_without_return"
-  // A release won the race, or someone else resolved: reconciliation adopts or alerts it.
-  if (chain.isReleased || chain.isResolved) return "wait"
+  const endsWithoutReturn =
+    facts.state === "CREATED" ? "cancel_without_return" : "unexpected_balance"
+  if (!chain) return endsWithoutReturn
+  // A release won the race: reconciliation adopts it.
+  if (chain.isReleased) return "wait"
+  if (chain.isResolved) return "resolved_elsewhere"
   if (chain.isPartyDisputeBeforeIntent) return "party_dispute_wins"
-  if (compareAmounts(chain.balance, MIN_EXCESS) < 0) {
-    return "cancel_without_return"
-  }
+  if (compareAmounts(chain.balance, MIN_EXCESS) < 0) return endsWithoutReturn
   return chain.isDisputed ? "resolve" : "dispute"
 }

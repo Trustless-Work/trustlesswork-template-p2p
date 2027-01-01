@@ -271,7 +271,32 @@ describe("nextSettlementStep (plan #77 steps 1–7)", () => {
     [
       "resolved with no confirmed resolve of ours: someone else resolved",
       { chain: chain({ balance: amount("0"), isResolved: true }) },
+      "resolved_elsewhere",
+    ],
+    [
+      "resolved elsewhere, also in CREATED",
+      { state: "CREATED", chain: chain({ isResolved: true }) },
+      "resolved_elsewhere",
+    ],
+    [
+      "released and resolved: the release is adopted",
+      { chain: chain({ isReleased: true, isResolved: true }) },
       "wait",
+    ],
+    [
+      "IN_CUSTODY with balance 0: a verified deposit gone, never a cancel",
+      { chain: chain({ balance: amount("0") }) },
+      "unexpected_balance",
+    ],
+    [
+      "IN_CUSTODY with balance below 0.01, disputed",
+      { chain: chain({ balance: amount("0.0099999"), isDisputed: true }) },
+      "unexpected_balance",
+    ],
+    [
+      "IN_CUSTODY with no escrow read (chain null)",
+      { chain: null },
+      "unexpected_balance",
     ],
   ])("%s → %s", (_, change, step) => {
     expect(nextSettlementStep(facts(change))).toBe(step)
