@@ -116,22 +116,22 @@ Depends on Shared. Files: `src/server/settlement.ts`, `src/domain/excess.ts`, `s
 
 Depends on #77. Files: `src/server/time-limits.ts`, `docs/engineering/escrow-integration.md` §6.
 
-- [ ] T031 `dueLimits`: not held, not final, intent set or past the state's deadline, `CREATED` without escrow included,
+- [x] T031 `dueLimits`: not held, not final, intent set or past the state's deadline, `CREATED` without escrow included,
   rotation by id; db tests (FR-021)
-- [ ] T032 Deposit timeout: every sent `FUND` confirmed by hash first; a fund sent before the deadline → `IN_CUSTODY`;
+- [x] T032 Deposit timeout: every sent `FUND` confirmed by hash first; a fund sent before the deadline → `IN_CUSTODY`;
   none → `DEPOSIT_TIMEOUT` intent, #75 path; tests at deadline −1 ms, =, +1 ms (FR-021, FR-022, #78 Done when 1)
-- [ ] T033 Payment timeout: `confirmOpenSteps(MARK_PAID)`; escrow `payment_marked` not judged → wait; a notice sent
+- [x] T033 Payment timeout: `confirmOpenSteps(MARK_PAID)`; escrow `payment_marked` not judged → wait; a notice sent
   before the deadline → `PAYMENT_MARKED`; else `PAYMENT_TIMEOUT` and `advanceSettlement`; a wallet dispute sent after the
   deadline → alert without hold, order `CANCELLED`; one sent before → `IN_DISPUTE`; tests around the deadline (FR-023–
   FR-025, FR-028, `OD-B25`, #78 Done when 1)
-- [ ] T034 Confirmation timeout: `confirmOpenSteps(APPROVE_AND_RELEASE)`; released → nothing; disputed → no own dispute;
+- [x] T034 Confirmation timeout: `confirmOpenSteps(APPROVE_AND_RELEASE)`; released → nothing; disputed → no own dispute;
   else platform dispute → `IN_DISPUTE` with `Dispute` row; a release sent before → `COMPLETED`; tests around the deadline
   (FR-024, FR-026)
-- [ ] T035 Fixed-clock sweep: `PAYMENT_MARKED` never `COMPLETED` or `CANCELLED` by time; `IN_DISPUTE` never moved; a held
+- [x] T035 Fixed-clock sweep: `PAYMENT_MARKED` never `COMPLETED` or `CANCELLED` by time; `IN_DISPUTE` never moved; a held
   order never started; actor `platform` and the reason on every timeout (FR-027, FR-038, SC-002, #78 Done when 2 and 3)
-- [ ] T036 Bound test: fake clock, tick each minute, 3 due orders with escrow → decided at the first tick, `CANCELLED`
+- [x] T036 Bound test: fake clock, tick each minute, 3 due orders with escrow → decided at the first tick, `CANCELLED`
   by the 5th tick after the deadline, `IN_DISPUTE` by the 4th; 6 due orders → one more tick; with the closed share busy (FR-030, SC-003)
-- [ ] T037 Docs `escrow-integration.md` §6 (limits step, bound); gate (#78 Done when 4)
+- [x] T037 Docs `escrow-integration.md` §6 (limits step, bound); gate (#78 Done when 4)
 
 ## #79 Screens
 

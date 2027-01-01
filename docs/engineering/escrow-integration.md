@@ -213,15 +213,33 @@ idempotent, and move orders only through `moveOrder`:
 - **Holds** (`OD-B19`, `OD-B20`): `storeBuilt`, `submitEscrowTransaction` and `moveOrder` refuse a held order with
   `409 ORDER_ON_HOLD`. Settling by hash still runs, because it records what the chain did: a deposit check that passes
   on a held order stores its `DEPOSIT` receipts, and the move waits until the hold is lifted.
-- **F-06's deposit timeout** first calls `confirmEscrowTransaction` on any `SUBMITTED` `FUND` of the order, and cancels
-  only if the order is still `CREATED` afterwards: a deposit that landed before the deadline must not be cancelled
-  because its confirmation was late (FR-016, FR-028).
-- **F-06's payment and confirmation timeouts** call `confirmOpenSteps(orderId, action, { requestId })`
-  (`src/server/payment-notice.ts`, F-05 FR-035) first: it confirms every `SUBMITTED` `MARK_PAID` (payment timeout) or
-  `APPROVE_AND_RELEASE` (confirmation timeout) of the order by hash, and applies the effect of every `CONFIRMED` one with
-  no transition yet. A notice or release sent before the deadline then moves the order by the time it was sent, and the
-  timeout finds nothing to do. If one is still `SUBMITTED` or `CONFIRMED` without a transition afterwards (a hold, a
-  read not ready, an earlier step pending), the timeout does not act and tries again on the next tick.
+- **F-06's limits step** (#78, `src/server/time-limits.ts`): the scheduler's step 2 lists the due orders with
+  `dueLimits` (not held, not final; a settlement accepted, or past the deadline of the state, the deadline itself
+  counting as past; by id in a rotation; each branch reads its `(state, deadline)` index) and runs `advanceLimit` once
+  per order. A step sent before the deadline is always settled first and wins; the timeout is then accepted as the
+  platform (`acceptSettlement`) and returned by the settlement (#77).
+  - **Deposit timeout**: every `SUBMITTED` `DEPLOY`/`FUND` and every confirmed `FUND` not moved yet is confirmed by hash
+    (`confirmEscrowTransaction`, which runs the deposit check): a fund sent before the deadline moves the order to
+    `IN_CUSTODY` by its `submittedAt`. One still sent, or sent in time and whose check may still pass (not indexed,
+    unread, truncated), makes it wait. A failed or expired one never does. With no escrow the order is `CANCELLED` at
+    once, with no call, and the offer gets its amount back.
+  - **Payment timeout**: `confirmOpenSteps(MARK_PAID)`, then `hasOpenNotice` (a notice refused for good never blocks).
+    A notice sent from a wallet has no row until reconciliation adopts it at its ledger time, so while the escrow's
+    milestone reads `payment_marked` (1 call) and no notice of the order was judged (no confirmed `MARK_PAID` row, no
+    alert on a `tw_ms_change`), the timeout waits. A party's dispute sent after the deadline is refused by the state
+    machine (`OD-B25`), alerted without a hold, and the settlement returns the USDC to the seller.
+  - **Confirmation timeout**: `confirmOpenSteps(APPROVE_AND_RELEASE)` and the platform's own dispute confirmed by hash;
+    a release still sent or confirmed without its move holds it back. Then the chain (1 call): released or disputed →
+    nothing of ours (reconciliation judges that step by its ledger time); otherwise the platform wallet's
+    `dispute_escrow` with `CONFIRMATION_TIMEOUT <orderId>` (build and send, 2 calls), re-checked under the order's lock;
+    its confirmed effect moves the order to `IN_DISPUTE` with one `Dispute`. It never releases nor cancels; a release
+    that lands first makes the contract refuse it (`FAILED`).
+  - **Keys**: without the platform keys only orders with no escrow are due; the others are counted and logged once per
+    run (`cron.limits_off`), and `advanceLimit` starts nothing on an order with an escrow.
+  - **Bound** (FR-030, SC-003): at most 5 calls a visit and 15 in the step, a visit only with 5 left. Measured with the
+    real driver on a fake network, a run each minute: 3 due orders are decided at the first run, `CANCELLED` by the 4th
+    (payment timeout) or `IN_DISPUTE` at the 1st (confirmation timeout); 6 need two more runs; orders that only wait
+    (a live deposit build) cost no call and delay the others by at most one run.
 
 Terminal transitions (`COMPLETED`, and `CANCELLED` after custody) and the
 `IN_CUSTODY` verification read the **chain-authoritative** endpoints (on-chain escrow and
