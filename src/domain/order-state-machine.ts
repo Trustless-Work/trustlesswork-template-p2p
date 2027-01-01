@@ -140,6 +140,8 @@ export interface OrderToMove extends OrderDeadlines {
   readonly sellerId: string
   /** The accepted cancellation that is still settling on-chain, if any. */
   readonly settlementIntent: OrderAction | null
+  /** When it was accepted: a party's dispute sent before it still wins (FR-020). */
+  readonly settlementIntentAt?: Date | null
 }
 
 export interface TransitionRequest {
@@ -238,6 +240,24 @@ function isActorOf(order: OrderToMove, actor: OrderActor): boolean {
   return actor.role === "arbiter" ? role === null : role === actor.role
 }
 
+/**
+ * FR-020, research §8.3: a party's dispute that was sent (landed, for a wallet) before the
+ * settlement intent was accepted wins in ledger order, judged as if there were no intent; the move
+ * drops the intent. One sent later is refused by the intent's lock.
+ */
+export function isDisputeBeforeIntent(
+  order: Pick<OrderToMove, "settlementIntent" | "settlementIntentAt">,
+  action: OrderAction,
+  at: Date
+): boolean {
+  return (
+    action === "PARTY_DISPUTE" &&
+    order.settlementIntent !== null &&
+    order.settlementIntentAt != null &&
+    at.getTime() < order.settlementIntentAt.getTime()
+  )
+}
+
 /** The new state, or why the order cannot move. */
 export function checkTransition(
   order: OrderToMove,
@@ -254,7 +274,10 @@ export function checkTransition(
     return { problem: "DECLARATION_MISSING" }
   }
 
-  if (order.settlementIntent !== null) {
+  if (
+    order.settlementIntent !== null &&
+    !isDisputeBeforeIntent(order, action, at)
+  ) {
     // Its time limit was checked when it was accepted.
     return order.settlementIntent === action
       ? { to }
