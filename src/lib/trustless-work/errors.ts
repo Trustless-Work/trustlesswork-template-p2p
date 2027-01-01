@@ -14,6 +14,8 @@ export type EscrowOperation =
   | "buildChangeMilestoneStatus"
   | "buildApproveAndRelease"
   | "buildWithdrawRemainingFunds"
+  | "buildDispute"
+  | "buildResolveDispute"
   | "sendTransaction"
   | "readEscrow"
   | "readEscrowDeposits"

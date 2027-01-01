@@ -30,6 +30,12 @@ import unknownMethod from "./fixtures/problem-unknown-contract-method.json"
 import sendDeployed from "./fixtures/send-deployed.json"
 import sendLagging from "./fixtures/send-indexer-lagging.json"
 import sendSubmitted from "./fixtures/send-submitted.json"
+import alreadyInDispute from "./fixtures/problem-escrow-already-in-dispute.json"
+import notInDispute from "./fixtures/problem-escrow-not-in-dispute.json"
+import alreadyResolved from "./fixtures/problem-escrow-already-resolved.json"
+import disputeAlreadyReleased from "./fixtures/problem-dispute-escrow-already-released.json"
+import openedForResolution from "./fixtures/problem-escrow-opened-for-dispute-resolution.json"
+import amountsNotPositive from "./fixtures/problem-escrow-amounts-to-transfer-should-be-positive.json"
 
 // Fixtures. Recorded from read-only calls to https://beta.api.trustlesswork.com on
 // 2026-12-24: escrow-detail, escrow-deposits, onchain-escrow, escrow-balances and the
@@ -41,7 +47,11 @@ import sendSubmitted from "./fixtures/send-submitted.json"
 // fee-bump-rejected and receiver-trustline-missing. Recorded from builds that sign nothing
 // (2026-12-25, F-05 T001): escrow-already-released and signer-must-be-approver-and-release-signer
 // (approve-and-release on a released testnet escrow, by its seller and by its buyer) and
-// simulation-failed (a status change on that released escrow).
+// simulation-failed (a status change on that released escrow). Recorded from the F-06 runs on
+// testnet (2027-01-01, `specs/012-cancellation-time-limits/research.md` §4–§5): the six dispute
+// problems (already-in-dispute, not-in-dispute, already-resolved, dispute-escrow-already-released,
+// opened-for-dispute-resolution, amounts-to-transfer-should-be-positive); the harness log cut each
+// body inside `extensions`, so its `type` and `method` are written from the other problems.
 
 const BASE = "https://tw.test"
 const KEY = "key-id.key-secret"
@@ -431,6 +441,117 @@ describe("buildFund, buildChangeMilestoneStatus and buildApproveAndRelease", () 
     )
 
     expect(error.kind).toBe("timeout")
+  })
+})
+
+describe("F-06: buildDispute and buildResolveDispute (FR-013, FR-014)", () => {
+  const PLATFORM = "GB7TQW4FBSNVZIWYW5M7DP5Z6JTFTXX7GOWNUGM6JJQ7YX5M2O2GNXEU"
+  const RESOLVER = "GDJSTKZQHENQ3NIR74KKZ666WVHRZXG2XFANKAWUL3VGRFTEEJ6PYGPJ"
+  const REASON = "CANCELLATION 0194f5a2-0000-7000-8000-000000000001"
+  const dispute = (fetchMock: typeof fetch) =>
+    adapter(fetchMock).buildDispute({
+      contractId: CONTRACT,
+      signer: PLATFORM,
+      reason: REASON,
+    })
+  const resolve = (
+    fetchMock: typeof fetch,
+    distributions = [{ address: SELLER, amount: "1.2440206" as DecimalAmount }]
+  ) =>
+    adapter(fetchMock).buildResolveDispute({
+      contractId: CONTRACT,
+      disputeResolver: RESOLVER,
+      distributions,
+    })
+
+  it("disputes on the single-release v2 path, signed by the platform wallet, with the reason", async () => {
+    const fetchMock = recorded({ status: 200, body: buildFixture })
+
+    await expect(dispute(fetchMock)).resolves.toEqual(buildFixture)
+    expect(request(fetchMock)).toEqual({
+      url: `${BASE}/escrow/single-release/v2/dispute`,
+      method: "POST",
+      apiKey: KEY,
+      hasTimeout: true,
+      body: { contractId: CONTRACT, signer: PLATFORM, reason: REASON },
+    })
+  })
+
+  it("resolves on the single-release v2 path, by the resolver, amounts as numbers", async () => {
+    const fetchMock = recorded({ status: 200, body: buildFixture })
+
+    await expect(resolve(fetchMock)).resolves.toEqual(buildFixture)
+    expect(request(fetchMock)).toEqual({
+      url: `${BASE}/escrow/single-release/v2/resolve-dispute`,
+      method: "POST",
+      apiKey: KEY,
+      hasTimeout: true,
+      body: {
+        contractId: CONTRACT,
+        disputeResolver: RESOLVER,
+        distributions: [{ address: SELLER, amount: 1.2440206 }],
+      },
+    })
+  })
+
+  it("refuses an empty distributions list, or an amount it cannot send, before any call", async () => {
+    const fetchMock = recorded({ status: 200, body: buildFixture })
+
+    await expect(resolve(fetchMock, [])).rejects.toThrow(RangeError)
+    await expect(
+      resolve(fetchMock, [
+        { address: SELLER, amount: "100000000" as DecimalAmount },
+      ])
+    ).rejects.toThrow(RangeError)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["dispute", alreadyInDispute, 409],
+    ["dispute", alreadyResolved, 409],
+    ["dispute", disputeAlreadyReleased, 409],
+    ["resolve", notInDispute, 409],
+    ["resolve", amountsNotPositive, 422],
+    ["dispute", openedForResolution, 409],
+  ] as const)(
+    "a %s refused with %s: rejected, with its operation, code and trace",
+    async (step, problem, status) => {
+      const fetchMock = recorded({ status, body: problem })
+      const error = await failure(
+        step === "dispute" ? dispute(fetchMock) : resolve(fetchMock)
+      )
+
+      expect(error).toMatchObject({
+        kind: "rejected",
+        operation: step === "dispute" ? "buildDispute" : "buildResolveDispute",
+        status,
+        code: problem.code,
+        traceId: problem.traceId,
+      })
+      expect(error.message).not.toContain(problem.detail)
+    }
+  )
+
+  it("fails safely on a build answer of the wrong shape", async () => {
+    const error = await failure(
+      dispute(recorded({ status: 200, body: { unsignedXdr: "AAAA" } }))
+    )
+
+    expect(error).toMatchObject({ kind: "unexpected", operation: "buildDispute" })
+  })
+
+  it("without an API key: nothing is built", async () => {
+    const fetchMock = recorded({ status: 200, body: buildFixture })
+    const error = await failure(
+      adapter(fetchMock, { apiKey: undefined }).buildResolveDispute({
+        contractId: CONTRACT,
+        disputeResolver: RESOLVER,
+        distributions: [{ address: SELLER, amount: "1" as DecimalAmount }],
+      })
+    )
+
+    expect(error).toMatchObject({ kind: "unavailable" })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
 
