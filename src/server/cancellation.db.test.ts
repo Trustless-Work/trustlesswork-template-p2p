@@ -19,7 +19,9 @@ import type { AuthSession } from "@/lib/auth/session"
 import { createSession } from "@/lib/auth/testing/sign-in"
 import { db } from "@/lib/db"
 import { createEscrowTransaction, createOrder } from "@/lib/db/testing/records"
+import { serverEnv } from "@/lib/env/server"
 import { findTransaction } from "@/lib/stellar-network"
+import type { StellarAccountAddress } from "@/types"
 
 import { cancelOrder } from "./cancellation"
 import { prepareDeposit } from "./deposit"
@@ -823,6 +825,14 @@ describe("while it settles, every other action is refused (T018, FR-011)", () =>
   })
 
   it("in CREATED: the deposit and the other party's cancel", async () => {
+    // The escrow settings, as the deposit tests set them: the refusal is the settlement's, not theirs.
+    const address = () => Keypair.random().publicKey() as StellarAccountAddress
+    vi.spyOn(serverEnv.escrow, "platformAddresses", "get").mockReturnValue({
+      platform: address(),
+      settlementResolver: address(),
+      admin: address(),
+      arbiter: address(),
+    })
     await orderIn("CREATED")
     await withEscrow()
     await cancelAsBuyer()
