@@ -1,0 +1,14 @@
+{
+  "type": "https://docs.trustlesswork.com/trustless-work/v2-en/api-rest/errors/escrow-opened-for-dispute-resolution",
+  "title": "Conflict",
+  "status": 409,
+  "code": "ESCROW_OPENED_FOR_DISPUTE_RESOLUTION",
+  "detail": "Escrow is opened for dispute resolution; action blocked.",
+  "instance": "/escrow/single-release/v2/approve-and-release-milestones",
+  "traceId": "e6eb7da0-8739-45c8-b6ea-f623483813ff",
+  "extensions": {
+    "contractId": "CCXZXNRRBKGAZGGBI6EHIG4WGAG4U2S6SQM3NSJ7D4II4MQCBOL2NJ7R",
+    "type": "single-release",
+    "method": "approve_and_release_milestones"
+  }
+}

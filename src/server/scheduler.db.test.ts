@@ -21,6 +21,8 @@ import type { StellarAccountAddress, StellarContractAddress } from "@/types"
 import type { ExcessOutcome } from "./excess"
 import {
   type ItemResult,
+  LIMITS_CALLS,
+  type LimitOutcome,
   newSchedulerMemory,
   runTick,
   type SchedulerMemory,
@@ -367,7 +369,9 @@ describe("runTick with the real server functions", () => {
 
 /**
  * Fakes behind the steps: each reconciliation spends `calls` real requests on the adapter, and each
- * excess return `excessCalls` (when `excess` says one is sent).
+ * excess return `excessCalls` (when `excess` says one is sent). F-06: `due` is the limits queue
+ * (by id, rotated after the cursor like the real one), each visit spends `limitCalls`; the orders in
+ * `noEscrow` need no key, every other one does.
  */
 function fakes({
   calls = 0,
@@ -377,14 +381,24 @@ function fakes({
   excess = () => "sent",
   hasExcessSigner = true,
   onReconcile = async () => {},
+  due = [],
+  noEscrow = [],
+  limitCalls = 5,
+  advance = () => "waiting",
+  hasSettlementKeys = true,
 }: {
-  calls?: number
+  calls?: number | ((orderId: string) => number)
   answers?: (call: number) => number
   results?: (orderId: string) => ItemResult
   excessCalls?: number
   excess?: (orderId: string) => ExcessOutcome
   hasExcessSigner?: boolean
   onReconcile?: (orderId: string) => Promise<void>
+  due?: readonly string[]
+  noEscrow?: readonly string[]
+  limitCalls?: number
+  advance?: (orderId: string) => LimitOutcome
+  hasSettlementKeys?: boolean
 } = {}) {
   let sent = 0
   const fetch = vi.fn<typeof globalThis.fetch>(async () => {
@@ -408,12 +422,17 @@ function fakes({
   })
   const reconciled: string[] = []
   const returned: string[] = []
+  const advanced: string[] = []
+  /** Every Trustless Work call, in order, by step: what research §7's bound is about. */
+  const spent: string[] = []
   const operations: TickOperations = {
     confirm: vi.fn(async () => "notYet" as const),
     process: vi.fn(async () => "confirmed" as const),
     async reconcile(orderId) {
       reconciled.push(orderId)
-      for (let call = 0; call < calls; call += 1) {
+      const count = typeof calls === "number" ? calls : calls(orderId)
+      for (let call = 0; call < count; call += 1) {
+        spent.push("reconcile")
         await adapter.readEscrowEvents(contractId as StellarContractAddress)
       }
       await onReconcile(orderId)
@@ -423,14 +442,36 @@ function fakes({
       const outcome = excess(orderId)
       if (outcome !== "sent") return outcome
       for (let call = 0; call < excessCalls; call += 1) {
+        spent.push("excess")
         await adapter.readEscrowEvents(contractId as StellarContractAddress)
       }
       returned.push(orderId)
       return outcome
     }),
     hasExcessSigner: () => hasExcessSigner,
+    dueLimits: vi.fn(async (_now: Date, { take, after, hasKeys }) => {
+      const mayStart = (id: string) => hasKeys || noEscrow.includes(id)
+      const sorted = [...due].sort().filter(mayStart)
+      const next = sorted.filter((id) => after === undefined || id > after)
+      return {
+        due: [...next, ...sorted.filter((id) => !next.includes(id))].slice(
+          0,
+          take
+        ),
+        needKeys: due.filter((id) => !mayStart(id)).length,
+      }
+    }),
+    advanceLimit: vi.fn(async (orderId: string) => {
+      advanced.push(orderId)
+      for (let call = 0; call < limitCalls; call += 1) {
+        spent.push("limits")
+        await adapter.readEscrowEvents(contractId as StellarContractAddress)
+      }
+      return advance(orderId)
+    }),
+    hasSettlementKeys: () => hasSettlementKeys,
   }
-  return { operations, reconciled, returned, fetch }
+  return { operations, reconciled, returned, advanced, spent, fetch }
 }
 
 describe("runTick: which orders, and how many", () => {
@@ -815,5 +856,232 @@ describe("runTick: the excess return of closed orders (#71)", () => {
     expect(
       lines.filter((line) => line.includes('"cron.excess_off"'))
     ).toHaveLength(1)
+  })
+})
+
+describe("runTick: the time limits step (F-06 T008, research §7)", () => {
+  const HOUR = 3600_000
+
+  beforeEach(async () => {
+    await parkOpenWork()
+  })
+
+  const ids = (count: number): string[] =>
+    Array.from({ length: count }, () => randomUUID()).sort()
+
+  async function completed() {
+    const id = await openOrder()
+    await db.order.update({
+      where: { id },
+      data: { state: "COMPLETED", closedAt: new Date() },
+    })
+    await db.escrow.update({
+      where: { orderId: id },
+      data: { reconciledAt: new Date(Date.now() - 2 * HOUR) },
+    })
+    return id
+  }
+
+  const logged = () =>
+    lines.map((line) => JSON.parse(line) as Record<string, unknown>)
+
+  it("the worst case: 15 for the limits, 3 + 4 for the closed share, 5 for one open order → 27 of 30, in that order", async () => {
+    await Promise.all(Array.from({ length: 12 }, () => openOrder()))
+    const closed = await completed()
+    // A closed order's visit is 3 reads; an open one's the 5 the budget allows (MIN_CALLS_TO_START).
+    const { operations, reconciled, returned, advanced, spent, fetch } = fakes({
+      calls: (orderId) => (orderId === closed ? 3 : 5),
+      due: ids(10),
+    })
+
+    const summary = await tick({ operations })
+
+    expect(advanced).toHaveLength(3)
+    expect(spent).toEqual([
+      ...Array<string>(LIMITS_CALLS).fill("limits"),
+      ...Array<string>(3).fill("reconcile"),
+      ...Array<string>(4).fill("excess"),
+      ...Array<string>(5).fill("reconcile"),
+    ])
+    expect(reconciled[0]).toBe(closed)
+    expect(returned).toEqual([closed])
+    expect(summary).toMatchObject({
+      twCalls: 27,
+      limits: { visited: 3, decided: 0, settled: 0, deferred: 7 },
+    })
+    expect(fetch).toHaveBeenCalledTimes(27)
+  })
+
+  it("the closed share and its return always run next to a full limits step", async () => {
+    const closed = await completed()
+    const { operations, returned, advanced } = fakes({
+      calls: 3,
+      due: ids(40),
+    })
+
+    const summary = await tick({ operations })
+
+    expect(advanced).toHaveLength(3)
+    expect(returned).toEqual([closed])
+    expect(summary.twCalls).toBeLessThanOrEqual(30)
+  })
+
+  it("visits that spend nothing never stop the others; the step is bounded by the batch", async () => {
+    const { operations, advanced } = fakes({ due: ids(40), limitCalls: 0 })
+
+    const summary = await tick({ operations })
+
+    expect(advanced).toHaveLength(25)
+    expect(summary.limits).toMatchObject({ visited: 25, deferred: 0 })
+    expect(summary.twCalls).toBe(0)
+  })
+
+  it("its own rotation: the next run starts after the last order visited", async () => {
+    const due = ids(7)
+    const { operations, advanced } = fakes({ due })
+
+    await tick({ operations })
+    await tick({ operations })
+    await tick({ operations })
+
+    expect(advanced).toEqual([...due, ...due.slice(0, 2)])
+  })
+
+  it("counts what the visits came to", async () => {
+    const due = ids(3)
+    const outcomes: LimitOutcome[] = ["decided", "settled", "waiting"]
+    const { operations } = fakes({
+      due,
+      advance: (orderId) => outcomes[due.indexOf(orderId)],
+    })
+
+    const summary = await tick({ operations })
+
+    expect(summary.limits).toEqual({
+      visited: 3,
+      decided: 1,
+      settled: 1,
+      deferred: 0,
+    })
+    expect(logged().find(({ event }) => event === "cron.tick")).toMatchObject({
+      limits: summary.limits,
+    })
+  })
+
+  it("an error on one order is counted and the others still run", async () => {
+    const due = ids(3)
+    const { operations, advanced } = fakes({ due, limitCalls: 1 })
+    const advance = operations.advanceLimit
+    operations.advanceLimit = async (orderId, options) => {
+      if (orderId === due[1]) throw new Error("boom")
+      return advance(orderId, options)
+    }
+
+    const summary = await tick({ operations })
+
+    expect(advanced).toEqual([due[0], due[2]])
+    expect(summary.limits.visited).toBe(3)
+    expect(logged().find(({ event }) => event === "cron.tick")).toMatchObject({
+      errors: 1,
+    })
+  })
+
+  it("a 429 stops the limits step and every later key call", async () => {
+    const due = ids(3)
+    const { operations, advanced, reconciled } = fakes({
+      due,
+      limitCalls: 1,
+      answers: (call) => (call === 1 ? 429 : 200),
+    })
+    await openOrder()
+
+    const summary = await tick({ operations })
+
+    expect(advanced).toEqual([due[0]])
+    expect(reconciled).toEqual([])
+    expect(summary).toMatchObject({
+      rateLimited: true,
+      limits: { visited: 1, deferred: 2 },
+    })
+  })
+
+  it("without both platform keys: no order with an escrow starts, the rest of the run goes on, logged once per run (FR-029)", async () => {
+    const open = await openOrder()
+    const { operations, advanced, reconciled } = fakes({
+      due: ids(4),
+      hasSettlementKeys: false,
+    })
+
+    const summary = await tick({ operations })
+    const offs = lines.filter((line) => line.includes('"cron.limits_off"'))
+
+    expect(advanced).toEqual([])
+    expect(reconciled).toEqual([open])
+    expect(summary.limits).toMatchObject({ visited: 0, deferred: 4 })
+    expect(offs).toHaveLength(1)
+  })
+
+  it("without the keys, a deposit timeout with no escrow still goes on; the others are put off, logged once", async () => {
+    const [bare, other, funded] = ids(3)
+    const { operations, advanced } = fakes({
+      due: [bare, other, funded],
+      noEscrow: [bare, other],
+      limitCalls: 0,
+      hasSettlementKeys: false,
+    })
+
+    const summary = await tick({ operations })
+
+    expect(advanced.sort()).toEqual([bare, other].sort())
+    expect(summary.limits).toMatchObject({ visited: 2, deferred: 1 })
+    expect(operations.dueLimits).toHaveBeenCalledWith(
+      expect.any(Date),
+      expect.objectContaining({ hasKeys: false })
+    )
+    expect(
+      lines.filter((line) => line.includes('"cron.limits_off"'))
+    ).toHaveLength(1)
+  })
+
+  it("without the keys and only orders with no escrow due: no cron.limits_off", async () => {
+    const due = ids(2)
+    const { operations, advanced } = fakes({
+      due,
+      noEscrow: due,
+      limitCalls: 0,
+      hasSettlementKeys: false,
+    })
+
+    await tick({ operations })
+
+    expect(advanced).toEqual(due)
+    expect(lines.some((line) => line.includes("cron.limits_off"))).toBe(false)
+  })
+
+  it("with the keys, every due order goes on and dueLimits is told so", async () => {
+    const due = ids(2)
+    const { operations, advanced } = fakes({ due, limitCalls: 0 })
+
+    await tick({ operations })
+
+    expect(advanced).toEqual(due)
+    expect(operations.dueLimits).toHaveBeenCalledWith(
+      expect.any(Date),
+      expect.objectContaining({ hasKeys: true })
+    )
+  })
+
+  it("nothing due: no log line, nothing spent", async () => {
+    const { operations } = fakes({ hasSettlementKeys: false })
+
+    const summary = await tick({ operations })
+
+    expect(summary.limits).toEqual({
+      visited: 0,
+      decided: 0,
+      settled: 0,
+      deferred: 0,
+    })
+    expect(lines.some((line) => line.includes("cron.limits_off"))).toBe(false)
   })
 })

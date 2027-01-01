@@ -1,0 +1,14 @@
+{
+  "type": "https://docs.trustlesswork.com/trustless-work/v2-en/api-rest/errors/escrow-already-resolved",
+  "title": "Conflict",
+  "status": 409,
+  "code": "ESCROW_ALREADY_RESOLVED",
+  "detail": "Escrow dispute is already resolved.",
+  "instance": "/escrow/single-release/v2/dispute",
+  "traceId": "ff086bf7-78b3-4c2a-a5e0-2bd8efb8ed48",
+  "extensions": {
+    "contractId": "CDIRELCT2LJWCEB5MW5RUPSNOIXM7LBWJ5XPU23DMYLKRQXV6COMJML4",
+    "type": "single-release",
+    "method": "dispute_escrow"
+  }
+}

@@ -21,39 +21,39 @@ One PR. Files: `src/lib/trustless-work/client.ts`, `schemas.ts`, `fixtures/`, `s
 `src/server/platform-signer.ts`, `src/server/escrow-transactions.ts`, `src/server/settlement-intent.ts`,
 `src/server/scheduler.ts`.
 
-- [ ] T001 [P] Adapter `buildDispute` and `buildResolveDispute`, single-release v2 REST paths, zod schemas, fixture tests
+- [x] T001 [P] Adapter `buildDispute` and `buildResolveDispute`, single-release v2 REST paths, zod schemas, fixture tests
   incl. the six dispute codes of research §4 mapped to `EscrowServiceError`, an empty distributions list refused before
   the call (FR-013, FR-014, FR-040)
-- [ ] T002 [P] `src/domain/settlement.ts`: `disputeReason`, `isPlatformDisputeInvocation`, `isResolveToSellerInvocation`
+- [x] T002 [P] `src/domain/settlement.ts`: `disputeReason`, `isPlatformDisputeInvocation`, `isResolveToSellerInvocation`
   (argument 1 pinned to `TRUSTLESS_WORK_FEE_ADDRESS`); unit tests on decoded calls of the real E1/E5 transactions: refuses
   another address, amount, function, signer, contract, reason, a second entry (FR-015, FR-016, SC-005, #77 Done when 2)
-- [ ] T003 [P] `nextSettlementStep(facts)` pure, in the same file: one test per row of plan #77 steps 1–7 (held, open
+- [x] T003 [P] `nextSettlementStep(facts)` pure, in the same file: one test per row of plan #77 steps 1–7 (held, open
   row, live build, released, party dispute before intent, balance < 0.01, not disputed, disputed, resolve confirmed)
   (FR-006, FR-007, FR-017, FR-020, `OD-B26`)
-- [ ] T004 [P] `platform-signer.ts`: `PLATFORM_KEYS` adds `PLATFORM_WALLET_SECRET_KEY`; `hasSettlementKeys()`; tests: a
+- [x] T004 [P] `platform-signer.ts`: `PLATFORM_KEYS` adds `PLATFORM_WALLET_SECRET_KEY`; `hasSettlementKeys()`; tests: a
   platform-wallet row is signed, a party row refused (`NOT_PLATFORM`), an unknown address `NO_KEY`, the key never in a
   log line (FR-039)
-- [ ] T005 [P] State machine: time rule per state; `PARTY_DISPUTE` "before deadline" in `IN_CUSTODY` only;
+- [x] T005 [P] State machine: time rule per state; `PARTY_DISPUTE` "before deadline" in `IN_CUSTODY` only;
   `BUYER_CANCELLATION` and `SELLER_CANCELLATION` "before deadline"; `actionsOf` hides them from the deadline on; tests at
   deadline −1 ms, =, +1 ms; `PARTY_DISPUTE` in `PAYMENT_MARKED` still allowed after the confirmation deadline (FR-028,
   BR-09, BR-13, `OD-B25`)
-- [ ] T006 `escrow-transactions.ts` effects of platform rows: cancellation `DISPUTE` → no move and no `Dispute` row;
+- [x] T006 `escrow-transactions.ts` effects of platform rows: cancellation `DISPUTE` → no move and no `Dispute` row;
   confirmation `DISPUTE` → `moveOrder(CONFIRMATION_TIMEOUT)` + one `Dispute` row (`PLATFORM`); `RESOLVE_DISPUTE` proven by
-  its hash and a chain read `resolved` → `movementsOf` rows, then `moveOrder(<intent>)` when not final (actor platform,
-  reason = intent); db tests: rows add up to the balance with E1's
+  its hash and a chain read `resolved` → `movementsOf` rows, then `moveOrder(<intent>)` when not final (actor: the
+  intent's starter, reason = intent); db tests: rows add up to the balance with E1's
   1.2440206 (0.0037320 / 0.0124402 / 1.2278484); a late resolve on a `CANCELLED` order writes rows only; history never has
   `IN_DISPUTE` for a cancellation; a resolve landed but the read not `resolved` yet stays pending (FR-018, FR-019,
   FR-026, FR-038, #77 Done when 3)
-- [ ] T007 `settlement-intent.ts` `acceptSettlement`: db tests per action × actor × state; declaration row (buyer, `v1`, time) in
+- [x] T007 `settlement-intent.ts` `acceptSettlement`: db tests per action × actor × state; declaration row (buyer, `v1`, time) in
   the same transaction (FR-003); `TRANSACTION_IN_FLIGHT` with a `SUBMITTED` row; `ORDER_ON_HOLD`; same action twice → one intent, one
   declaration; another action while set → `SETTLEMENT_PENDING` (FR-009, FR-011, #76 Done when 3)
-- [ ] T008 `scheduler.ts`: `limits` step (share `LIMITS_CALLS` 15, own cursor, one step per order per visit, start only
+- [x] T008 `scheduler.ts`: `limits` step (share `LIMITS_CALLS` 15, own cursor, one step per order per visit, start only
   with ≥ 5 left in share and run); closed share moved right after it; `TickOperations.advanceLimit` and `dueLimits`;
   unit tests with fakes: worst-case run uses 27 of 30 in the order of research §7; closed share and its return (7) always
   run; a 429 stops `limits` too; missing keys log `cron.limits_off` once per run (FR-029, FR-030)
-- [ ] T009 Concurrency test: two `runTick` at once on the same db with a fake Trustless Work → one `DISPUTE`, one
+- [x] T009 Concurrency test: two `runTick` at once on the same db with a fake Trustless Work → one `DISPUTE`, one
   `RESOLVE_DISPUTE`, one transition per order (partial unique index) (FR-037)
-- [ ] T010 Gate
+- [x] T010 Gate
 
 ## #75 Cancel before deposit
 

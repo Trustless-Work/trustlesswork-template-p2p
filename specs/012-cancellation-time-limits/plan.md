@@ -61,12 +61,12 @@ One developer, one PR. Files owned only here:
 | File | Change |
 | --- | --- |
 | `src/lib/trustless-work/client.ts`, `schemas.ts`, `fixtures/` | `buildDispute({ contractId, signer, reason })` → `POST /escrow/single-release/v2/dispute`; `buildResolveDispute({ contractId, disputeResolver, distributions })` → `POST …/resolve-dispute`. The four new codes map to `EscrowServiceError` kinds (`ESCROW_NOT_IN_DISPUTE`, `ESCROW_ALREADY_RESOLVED`, `ESCROW_OPENED_FOR_DISPUTE_RESOLUTION`, `ESCROW_AMOUNTS_TO_TRANSFER_SHOULD_BE_POSITIVE`). |
-| `src/domain/settlement.ts` (new) | Pure. `disputeReason(kind, orderId)`; `isPlatformDisputeInvocation(call, { contractId, platformAddress, reason })` = exactly `dispute_escrow(platform, reason)`; `isResolveToSellerInvocation(call, { contractId, resolverAddress, sellerAddress, amount, trustlessWorkAddress })` = exactly `resolve_dispute(resolver, twAddress, { seller: stroops })`, one entry, the exact balance. Argument 1 is pinned to the Trustless Work address measured (research §2). `nextSettlementStep(facts)`: from the rows and the chain, the one next step (`wait_builds`, `dispute`, `resolve`, `move`, `cancel_without_return`, `party_dispute_wins`, `wait`). |
+| `src/domain/settlement.ts` (new) | Pure. `disputeReason(kind, orderId)`; `isPlatformDisputeInvocation(call, { contractId, platformAddress, reason })` = exactly `dispute_escrow(platform, reason)`; `isResolveToSellerInvocation(call, { contractId, resolverAddress, sellerAddress, amount, trustlessWorkAddress })` = exactly `resolve_dispute(resolver, twAddress, { seller: stroops })`, one entry, the exact balance. Argument 1 is pinned to the Trustless Work address measured (research §2). `nextSettlementStep(facts)`: from the rows and the chain, the one next step (`wait_builds`, `dispute`, `resolve`, `move`, `cancel_without_return` (only in `CREATED`), `unexpected_balance` (`IN_CUSTODY` with no escrow read or a balance below 0.01), `resolved_elsewhere` (resolved without our confirmed resolve), `party_dispute_wins`, `wait`). |
 | `src/server/platform-signer.ts` | `PLATFORM_KEYS` gains `PLATFORM_WALLET_SECRET_KEY`; `hasSettlementKeys()` is true only when both keys parse. `platformSubmit` unchanged. |
 | `src/domain/order-state-machine.ts` | A rule may limit its time to some states: `PARTY_DISPUTE` gets `time: "before deadline"` in `IN_CUSTODY` only (`OD-B25`); `BUYER_CANCELLATION` and `SELLER_CANCELLATION` get `time: "before deadline"` (FR-028). `actionsOf` follows. |
-| `src/server/escrow-transactions.ts` | `applyStepEffect` for platform rows: a `DISPUTE` under a settlement intent → no move (FR-019); a `DISPUTE` in `PAYMENT_MARKED` without intent → `moveOrder(CONFIRMATION_TIMEOUT)` and one `Dispute` row (`openedByRole` `PLATFORM`, reason `CONFIRMATION_TIMEOUT`); a `RESOLVE_DISPUTE` by the resolver, proven by its hash and a chain read `resolved` (1 call, FR-018) → `movementsOf` rows (`RETURN_TO_SELLER` + both fees, from Horizon), then `moveOrder(<intent>)` when the order is not final yet (a late return on a `CANCELLED` order writes rows only). `partyOf` still refuses `PLATFORM` for party steps. `ORDER_ACTION_OF` adds the two platform rows. |
+| `src/server/escrow-transactions.ts` | `applyStepEffect` for platform rows: a `DISPUTE` under a settlement intent → no move (FR-019); a `DISPUTE` in `PAYMENT_MARKED` without intent → `moveOrder(CONFIRMATION_TIMEOUT)` and one `Dispute` row (`openedByRole` `PLATFORM`, reason `CONFIRMATION_TIMEOUT`); a `RESOLVE_DISPUTE` by the resolver, proven by its hash and a chain read `resolved` (1 call, FR-018) → `movementsOf` rows (`RETURN_TO_SELLER` + both fees, from Horizon), then `moveOrder(<intent>)` when the order is not final yet (a late return on a `CANCELLED` order writes rows only). `partyOf` still refuses `PLATFORM` for party steps. The move's actor is the intent's starter (buyer, seller, or platform for the timeouts). `ORDER_ACTION_OF` needs no platform rows: they never go through `assertCanSubmit`. |
 | `src/server/settlement-intent.ts` (new) | `acceptSettlement(orderId, action, actor, { declaration, now })` under the order lock: `checkTransition`, `ORDER_ON_HOLD`, `TRANSACTION_IN_FLIGHT` when a row is `SUBMITTED`, writes `settlementIntent`, `settlementIntentAt` and, for the buyer, the `CancellationDeclaration` (text version `v1`). Same action again → the same settlement (idempotent). Used by #75, #76 and #78. |
-| `src/server/scheduler.ts` | New `limits` step after transactions with its own rotation cursor and share `LIMITS_CALLS` = 15; the closed share (`CLOSED_SHARE`) moves right after it, before events. `TickOperations` gains `advanceLimit(orderId)` and `dueLimits(now, take)`. Fakes in tests. |
+| `src/server/scheduler.ts` | New `limits` step after transactions with its own rotation cursor and share `LIMITS_CALLS` = 15; the closed share (`CLOSED_SHARE`) moves right after it, before events. `TickOperations` gains `advanceLimit(orderId)`, `dueLimits(now, { take, after, hasKeys })` → `{ due, needKeys }` and `hasSettlementKeys()`. Fakes in tests. |
 
 ### #75 Cancel before deposit — `src/server/cancellation.ts`, `src/app/api/orders/[id]/cancel/route.ts`
 
@@ -102,7 +102,9 @@ query on indexed columns (`Order.buyerId`, `OrderTransition.orderId`), last 48 h
    (`confirmEscrowTransaction`'s repair path, existing).
 4. Read the escrow (1 call): released → nothing (a release won; reconciliation adopts it); disputed by a party with a send
    time before `settlementIntentAt` → `reconcileOrder` applies `PARTY_DISPUTE` and drops the intent (FR-020);
-   balance < 0.01 and never disputed → `moveOrder` without an on-chain step.
+   resolved without our confirmed resolve → `resolved_elsewhere`: look for the landed resolve, else one integrity alert
+   and a wait; balance < 0.01 (or no escrow) in `CREATED` → `moveOrder` without an on-chain step; the same in
+   `IN_CUSTODY` → `unexpected_balance`: one integrity alert and a wait, never a move nor a signature.
 5. Not disputed → `buildDispute` + `storeBuilt(DISPUTE, serves: the intent)` + `platformSubmit` with
    `isPlatformDisputeInvocation` (2 calls).
 6. Disputed (ours, or a party's after the intent) → `buildResolveDispute` for the balance just read + `storeBuilt` +
@@ -119,9 +121,11 @@ the seller the rule covers cancelled orders too.
 
 ### #78 Time limits — `src/server/time-limits.ts`
 
-`dueLimits(now, take)`: orders not held, not final, with `settlementIntent` set, or past their state's deadline
-(`CREATED`/`depositDeadlineAt`, `IN_CUSTODY`/`paymentDeadlineAt`, `PAYMENT_MARKED`/`confirmationDeadlineAt`), in id
-rotation; `CREATED` without an escrow included (they are not in the open queue). Existing deadline indexes.
+`dueLimits(now, { take, after, hasKeys })` → `{ due, needKeys }`: orders not held, not final, with `settlementIntent`
+set, or past their state's deadline (`CREATED`/`depositDeadlineAt`, `IN_CUSTODY`/`paymentDeadlineAt`,
+`PAYMENT_MARKED`/`confirmationDeadlineAt`), in id rotation after `after`; `CREATED` without an escrow included (they are
+not in the open queue). Without the keys (`hasKeys` false) only orders with no escrow are returned; `needKeys` counts the
+due orders left out. Existing deadline indexes.
 
 `advanceLimit(orderId)`: with an intent → `advanceSettlement`. Otherwise by state:
 
@@ -134,7 +138,8 @@ rotation; `CREATED` without an escrow included (they are not in the open queue).
 - `PAYMENT_MARKED`: `confirmOpenSteps(orderId, "APPROVE_AND_RELEASE")`; released → nothing; disputed → reconcile (no own
   dispute); else `buildDispute(CONFIRMATION_TIMEOUT)` + `platformSubmit`. The Shared effect moves it to `IN_DISPUTE`.
 
-Missing keys → nothing starts; one `cron.limits_off` log per run (FR-029). A send refused for lack of XLM stays
+Missing keys → only deposit timeouts with no escrow start (no key, no call); the others are put off with one
+`cron.limits_off` log per run (FR-029). A send refused for lack of XLM stays
 `SUBMITTED` until the network ends it, then is rebuilt; logged `settlement.no_xlm`.
 
 ### #79 Screens — `src/features/cancellation/` (new), `src/features/orders/`, `src/features/payment/`

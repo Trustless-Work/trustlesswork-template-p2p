@@ -15,7 +15,7 @@ import { isEscrowServiceError } from "@/lib/trustless-work/errors"
 import { confirmEscrowTransaction } from "./escrow-transactions"
 import { EXCESS_CALLS, type ExcessOutcome, returnExcess } from "./excess"
 import { ALERT } from "./hold"
-import { hasSettlementResolverKey } from "./platform-signer"
+import { hasSettlementKeys, hasSettlementResolverKey } from "./platform-signer"
 import { reconcileOrder } from "./reconciliation"
 import { MAX_ATTEMPTS, processEvent } from "./webhook-inbox"
 
@@ -30,6 +30,12 @@ export const MIN_CALLS_TO_START = 5
  * busy open orders never starve the excess watch. Open orders keep the rest of the run.
  */
 export const CLOSED_SHARE = 1
+/**
+ * F-06 (research §7): the limits step's own share of the run's calls, at most half. With visits of
+ * at most `MIN_CALLS_TO_START` calls it never passes it, and the closed share (3 + `EXCESS_CALLS`)
+ * and one more reconciliation always fit next to it: 15 + 7 + 5 = 27 of 30.
+ */
+export const LIMITS_CALLS = 15
 const SETTLE_MS = 30_000
 const CLOSED_WINDOW_MS = 7 * 24 * 3600_000
 const CLOSED_EVERY_MS = 3600_000
@@ -42,6 +48,13 @@ const FINAL = ORDER_STATES.filter(isFinalState)
 
 /** What one item of a step came to. */
 export type ItemResult = "confirmed" | "failed" | "notYet"
+
+/**
+ * What one visit of the limits step came to (contract §5): `decided` (an intent accepted, or the
+ * confirmation timeout's dispute sent), `settled` (the order reached `CANCELLED` or `IN_DISPUTE`),
+ * `waiting` (a step taken, or nothing to do yet).
+ */
+export type LimitOutcome = "decided" | "settled" | "waiting"
 
 /** The server functions behind the steps: the real ones, or fakes in a test. */
 export interface TickOperations {
@@ -58,6 +71,29 @@ export interface TickOperations {
   ): Promise<ExcessOutcome>
   /** Whether the excess return can be signed (the settlement resolver key). */
   hasExcessSigner(): boolean
+  /**
+   * F-06 (#78 implements it): up to `take` orders whose time limit or settlement needs a step (not
+   * held, not final; an intent set, or past the deadline of their state), by id, starting after
+   * `after` and wrapping around. Database only: no Trustless Work call. Without the platform keys
+   * (`hasKeys` false) only orders with no escrow are due (a deposit timeout needs no key and no
+   * call, and frees the offer's liquidity); `needKeys` counts the due orders left out for that
+   * (0 with the keys).
+   */
+  dueLimits(
+    now: Date,
+    options: {
+      readonly take: number
+      readonly after?: string
+      readonly hasKeys: boolean
+    }
+  ): Promise<{ due: string[]; needKeys: number }>
+  /** F-06 (#77, #78): one step of a due order, at most `MIN_CALLS_TO_START` Trustless Work calls. */
+  advanceLimit(
+    orderId: string,
+    options: { requestId: string; now: Date }
+  ): Promise<LimitOutcome>
+  /** Whether a settlement can be signed: the platform wallet and the settlement resolver (FR-029). */
+  hasSettlementKeys(): boolean
 }
 
 export const realOperations: TickOperations = {
@@ -85,6 +121,11 @@ export const realOperations: TickOperations = {
   },
   returnExcess: (orderId, options) => returnExcess(orderId, options),
   hasExcessSigner: hasSettlementResolverKey,
+  // F-06 Shared: the limits step runs, but nothing is due until #78 wires `dueLimits` and
+  // `advanceLimit` to `src/server/time-limits.ts` here. Until then no order is ever visited.
+  dueLimits: async () => ({ due: [], needKeys: 0 }),
+  advanceLimit: async () => "waiting",
+  hasSettlementKeys,
 }
 
 /**
@@ -95,7 +136,7 @@ export interface SchedulerMemory {
   /** Epoch ms until which the steps that use the Trustless Work key are skipped. */
   keyPausedUntil: number
   /** The last order visited in each queue: the next tick starts after it. */
-  readonly cursors: { open?: string; closed?: string }
+  readonly cursors: { open?: string; closed?: string; limits?: string }
 }
 
 export function newSchedulerMemory(): SchedulerMemory {
@@ -117,8 +158,17 @@ export interface TickOptions {
   readonly random?: () => number
 }
 
+/** The limits step of one run (contract §5). `deferred`: due orders left for a later run. */
+export interface LimitsSummary {
+  visited: number
+  decided: number
+  settled: number
+  deferred: number
+}
+
 export interface TickSummary {
   readonly transactions: number
+  readonly limits: Readonly<LimitsSummary>
   readonly events: number
   readonly orders: number
   readonly challengesDeleted: number
@@ -143,6 +193,7 @@ interface Run {
   readonly log: ReturnType<typeof createLogger>
   /** Orders already reconciled in this run, by an event or by the orders step. */
   readonly visited: Set<string>
+  readonly limits: LimitsSummary
   /** The excess step this run: returns sent, and looks put off for lack of calls. */
   readonly excess: {
     returned: number
@@ -210,7 +261,63 @@ async function transactionsStep(run: Run): Promise<number> {
   return count
 }
 
-/** Step 2: events left over by `after()`, oldest first. Each one reconciles its order. */
+/**
+ * Step 2 (F-06, research §7): the time limits and the settlements, with their own share
+ * (`LIMITS_CALLS`) and their own rotation. One step per order per visit; a visit starts only with at
+ * least `MIN_CALLS_TO_START` calls left in the share and in the run, so a visit of 0 calls (a
+ * deposit timeout without an escrow) never stops the others. Without both platform keys only those
+ * start; the others are put off, logged once per run (FR-029). An error is counted and the next
+ * order goes on.
+ */
+async function limitsStep(run: Run): Promise<void> {
+  const { due, needKeys } = await run.operations.dueLimits(run.now, {
+    take: run.batch,
+    after: run.memory.cursors.limits,
+    hasKeys: run.operations.hasSettlementKeys(),
+  })
+  if (needKeys > 0) {
+    run.limits.deferred += needKeys
+    run.log.warn("cron.limits_off", { reason: "NO_SETTLEMENT_KEYS" })
+  }
+  const start = run.meter.calls
+  for (const [index, orderId] of due.entries()) {
+    const shareLeft = LIMITS_CALLS - (run.meter.calls - start)
+    if (run.isOutOfTime() || !mayUseKey(run)) run.stoppedEarly = true
+    if (run.stoppedEarly || shareLeft < MIN_CALLS_TO_START) {
+      run.limits.deferred += due.length - index
+      return
+    }
+    run.memory.cursors.limits = orderId
+    run.limits.visited += 1
+    await attempt(run, "limits", orderId, async () => {
+      const outcome = await run.operations.advanceLimit(orderId, {
+        requestId: run.requestId,
+        now: run.now,
+      })
+      if (outcome !== "waiting") run.limits[outcome] += 1
+      return outcome === "waiting" ? "notYet" : "confirmed"
+    })
+  }
+}
+
+/**
+ * Step 3 (#71, moved by F-06): the closed queue's guaranteed share, right after the limits and
+ * before the events, so neither can spend it first (research §7).
+ */
+async function closedShareStep(run: Run): Promise<number> {
+  if (!mayUseKey(run)) return 0
+  let count = 0
+  for (const orderId of await nextOrders(run, "closed", CLOSED_SHARE)) {
+    if (run.isOutOfTime() || !mayUseKey(run)) {
+      run.stoppedEarly = true
+      break
+    }
+    if (await visitOrder(run, "closed", orderId)) count += 1
+  }
+  return count
+}
+
+/** Step 4: events left over by `after()`, oldest first. Each one reconciles its order. */
 async function eventsStep(run: Run): Promise<number> {
   if (!mayUseKey(run)) return 0
   const due = await db.webhookEvent.findMany({
@@ -380,19 +487,15 @@ async function visitOrder(
 }
 
 /**
- * Step 3: the closed queue's share first (`CLOSED_SHARE`), then the open orders, then more closed
- * ones of the last 7 days, each at most hourly, with what is left.
+ * Step 5: the open orders, then more closed ones of the last 7 days, each at most hourly, with what
+ * is left. `count` starts with the closed share's visits: one batch for both.
  */
-async function ordersStep(run: Run): Promise<number> {
-  let count = 0
-  const plan: [Queue, number | null][] = [
-    ["closed", CLOSED_SHARE],
-    ["open", null],
-    ["closed", null],
-  ]
-  for (const [queue, share] of plan) {
+async function ordersStep(run: Run, visited: number): Promise<number> {
+  let count = visited
+  const queues: Queue[] = ["open", "closed"]
+  for (const queue of queues) {
     if (!mayUseKey(run)) break
-    const ids = await nextOrders(run, queue, share ?? run.batch - count)
+    const ids = await nextOrders(run, queue, run.batch - count)
     for (const orderId of ids) {
       if (run.isOutOfTime() || !mayUseKey(run)) {
         run.stoppedEarly = true
@@ -404,7 +507,7 @@ async function ordersStep(run: Run): Promise<number> {
   return count
 }
 
-/** Step 4: sign-in challenges expired for more than a day. Needs no key. */
+/** Step 6: sign-in challenges expired for more than a day. Needs no key. */
 async function challengesStep(run: Run): Promise<number> {
   const { count } = await db.authChallenge.deleteMany({
     where: {
@@ -415,7 +518,8 @@ async function challengesStep(run: Run): Promise<number> {
 }
 
 /**
- * One scheduler run (contracts/webhooks-api.md). F-06 and F-07 add their steps before "orders".
+ * One scheduler run (contracts/webhooks-api.md): transactions → limits (F-06) → closed share →
+ * events → open orders → more closed orders → challenges. F-07 adds its steps before "orders".
  * Every Trustless Work call inside is counted at the fetch; the first 429 stops the key steps
  * for this run and, until `Retry-After` ends, for the next ones.
  */
@@ -445,6 +549,7 @@ export async function runTick({
     results: { confirmed: 0, failed: 0, notYet: 0, errors: 0 },
     log: createLogger({ requestId, action: "cron.tick" }),
     visited: new Set(),
+    limits: { visited: 0, decided: 0, settled: 0, deferred: 0 },
     excess: { returned: 0, deferred: 0, signerMissing: false },
     isOutOfTime: () => clock() - startedAt >= budgetMs,
     stoppedEarly: false,
@@ -455,8 +560,10 @@ export async function runTick({
     async () => {
       // In order: each step sees what the one before it settled.
       const transactions = await transactionsStep(run)
+      await limitsStep(run)
+      const closed = await closedShareStep(run)
       const events = await eventsStep(run)
-      const orders = await ordersStep(run)
+      const orders = await ordersStep(run, closed)
       return { transactions, events, orders }
     }
   )
@@ -479,6 +586,7 @@ export async function runTick({
 
   const summary: TickSummary = {
     transactions,
+    limits: { ...run.limits },
     events,
     orders,
     challengesDeleted,

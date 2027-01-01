@@ -38,6 +38,8 @@ interface ActionRule {
   readonly escrowStep: EscrowStep
   /** With respect to the deadline of the state the order is in. */
   readonly time?: "before deadline" | "after deadline"
+  /** The states where `time` applies; every `from` state when absent. */
+  readonly timeIn?: readonly OrderState[]
 }
 
 /** business-context.md §5 and domain-model.md §4. Nothing outside this table can happen. */
@@ -63,17 +65,20 @@ const RULES: Readonly<Record<OrderAction, ActionRule>> = {
     escrowStep: "APPROVE_AND_RELEASE",
     time: "before deadline",
   },
+  // FR-028 (OD-T05): from the deadline on, the timeout decides, not a person.
   BUYER_CANCELLATION: {
     from: ["CREATED", "IN_CUSTODY"],
     to: "CANCELLED",
     by: ["buyer"],
     escrowStep: "RESOLVE_DISPUTE",
+    time: "before deadline",
   },
   SELLER_CANCELLATION: {
     from: ["CREATED"],
     to: "CANCELLED",
     by: ["seller"],
     escrowStep: "RESOLVE_DISPUTE",
+    time: "before deadline",
   },
   DEPOSIT_TIMEOUT: {
     from: ["CREATED"],
@@ -96,11 +101,14 @@ const RULES: Readonly<Record<OrderAction, ActionRule>> = {
     escrowStep: "DISPUTE",
     time: "after deadline",
   },
+  // OD-B25: in custody, no dispute from the payment deadline on; after the notice, any time (BR-13).
   PARTY_DISPUTE: {
     from: ["IN_CUSTODY", "PAYMENT_MARKED"],
     to: "IN_DISPUTE",
     by: ["buyer", "seller"],
     escrowStep: "DISPUTE",
+    time: "before deadline",
+    timeIn: ["IN_CUSTODY"],
   },
   ARBITER_FOR_BUYER: {
     from: ["IN_DISPUTE"],
@@ -235,7 +243,7 @@ export function checkTransition(
   order: OrderToMove,
   { action, actor, at, hasDeclaration }: TransitionRequest
 ): TransitionResult {
-  const { from, to, by, time } = RULES[action]
+  const { from, to, by, time, timeIn = from } = RULES[action]
 
   if (!from.includes(order.state)) return { problem: "TRANSITION_NOT_ALLOWED" }
   if (!by.includes(actor.role) || !isActorOf(order, actor)) {
@@ -253,7 +261,7 @@ export function checkTransition(
       : { problem: "SETTLEMENT_PENDING" }
   }
 
-  if (time) {
+  if (time && timeIn.includes(order.state)) {
     const deadline = deadlineOf(order)
     if (!deadline) throw new Error("An order that waits has no deadline")
     const isOver = at.getTime() >= deadline.getTime()
