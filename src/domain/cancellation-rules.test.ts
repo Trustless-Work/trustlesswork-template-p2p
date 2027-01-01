@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest"
 
 import { DECLARATION_TEXT, DECLARATION_VERSION } from "./cancellation"
-import { isDeclared, mayStillGiveCustody } from "./cancellation-rules"
+import {
+  isDeclared,
+  mayNoticeStillMove,
+  mayStillGiveCustody,
+  type PendingNotice,
+} from "./cancellation-rules"
+import type { OrderToMove } from "./order-state-machine"
 
 describe("the declaration (FR-031)", () => {
   it("is the v1 text", () => {
@@ -50,5 +56,72 @@ describe("mayStillGiveCustody (FR-004, FR-008)", () => {
     ["a failed check", { result: "failed", reason: "CONFIG_MISMATCH" }, false],
   ] as const)("%s → %s", (_, check, expected) => {
     expect(mayStillGiveCustody(check)).toBe(expected)
+  })
+})
+
+describe("mayNoticeStillMove (FR-010)", () => {
+  const deadline = new Date("2027-01-01T12:00:00Z")
+  const order: OrderToMove = {
+    state: "IN_CUSTODY",
+    buyerId: "buyer",
+    sellerId: "seller",
+    depositDeadlineAt: new Date("2027-01-01T11:00:00Z"),
+    paymentDeadlineAt: deadline,
+    confirmationDeadlineAt: null,
+    settlementIntent: null,
+  }
+  const before = new Date(deadline.getTime() - 1)
+  const notice: PendingNotice = {
+    signerRole: "BUYER",
+    submittedAt: before,
+    ledgerSeq: 100,
+  }
+
+  it("the buyer's, sent before the deadline, after custody: may still move", () => {
+    expect(mayNoticeStillMove(order, notice, 90, before)).toBe(true)
+  })
+
+  it("also once the deadline passed, when it was sent in time (the timeout waits)", () => {
+    const later = new Date(deadline.getTime() + 60_000)
+    expect(mayNoticeStillMove(order, notice, 90, later)).toBe(true)
+  })
+
+  it("also under an accepted settlement: judged as if none were", () => {
+    const settling = { ...order, settlementIntent: "PAYMENT_TIMEOUT" as const }
+    expect(mayNoticeStillMove(settling, notice, 90, before)).toBe(true)
+  })
+
+  it.each([
+    ["in custody's ledger (the network's order is not stored)", 100],
+    ["with no custody proof recorded", null],
+  ])("%s: may still move", (_, custody) => {
+    expect(mayNoticeStillMove(order, notice, custody, before)).toBe(true)
+  })
+
+  it.each<[string, Partial<PendingNotice>, Date]>([
+    ["sent at the deadline", { submittedAt: deadline }, before],
+    [
+      "sent after the deadline",
+      { submittedAt: new Date(deadline.getTime() + 1) },
+      before,
+    ],
+    [
+      "adopted (no send time) once the deadline passed",
+      { submittedAt: null },
+      deadline,
+    ],
+    ["signed by the seller", { signerRole: "SELLER" }, before],
+    ["signed by the platform", { signerRole: "PLATFORM" }, before],
+    ["landed before custody's ledger", { ledgerSeq: 89 }, before],
+  ])("%s: refused for good", (_, change, now) => {
+    expect(mayNoticeStillMove(order, { ...notice, ...change }, 90, now)).toBe(
+      false
+    )
+  })
+
+  it("adopted (no send time) before the deadline: may still move", () => {
+    expect(
+      mayNoticeStillMove(order, { ...notice, submittedAt: null }, 90, before)
+    ).toBe(true)
   })
 })

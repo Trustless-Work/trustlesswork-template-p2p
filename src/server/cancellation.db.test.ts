@@ -25,7 +25,7 @@ import { cancelOrder } from "./cancellation"
 import { prepareDeposit } from "./deposit"
 import { recheckDeposit } from "./deposit-verification"
 import { submitEscrowTransaction } from "./escrow-transactions"
-import { preparePaymentNotice } from "./payment-notice"
+import { confirmOpenSteps, preparePaymentNotice } from "./payment-notice"
 import { hasSettlementKeys } from "./platform-signer"
 import { prepareRelease } from "./release"
 import { acceptSettlement } from "./settlement-intent"
@@ -41,6 +41,22 @@ vi.mock("@/lib/trustless-work/client", () => ({
 }))
 vi.mock("./deposit-verification", () => ({ recheckDeposit: vi.fn() }))
 vi.mock("./platform-signer", () => ({ hasSettlementKeys: vi.fn() }))
+// A pause between the route's own checks and `acceptSettlement`, to land a step right there.
+const pause = vi.hoisted(() => ({
+  beforeAccept: null as (() => Promise<unknown>) | null,
+}))
+vi.mock("./settlement-intent", async (original) => {
+  const actual = await original<typeof import("./settlement-intent")>()
+  return {
+    ...actual,
+    acceptSettlement: async (
+      ...args: Parameters<typeof actual.acceptSettlement>
+    ) => {
+      await pause.beforeAccept?.()
+      return actual.acceptSettlement(...args)
+    },
+  }
+})
 
 const MINUTE = 60_000
 const OPTIONS = { requestId: "e2e-cancel-order-db" }
@@ -134,6 +150,32 @@ const withEscrow = () =>
     },
   })
 
+/** Custody began in `ledgerSeq`: the proof's fund, with no deposit rows. */
+async function custodyAtLedger(ledgerSeq: number) {
+  const fund = await createEscrowTransaction(order, {
+    action: "FUND",
+    status: "CONFIRMED",
+    signerRole: "SELLER",
+    signerAddress: order.sellerAddress,
+    submittedAt: now,
+    confirmedAt: now,
+    ledgerSeq,
+  })
+  await db.orderTransition.create({
+    data: {
+      orderId: order.id,
+      sequence: 1,
+      fromState: "CREATED",
+      toState: "IN_CUSTODY",
+      actorRole: "SELLER",
+      actorId: order.sellerId,
+      reason: "DEPOSIT_VERIFIED",
+      escrowTransactionId: fund.id,
+      requestId: "test",
+    },
+  })
+}
+
 /** A transaction built for `signer`, signed in their wallet, ready to send. */
 async function signed(
   action: EscrowAction,
@@ -193,6 +235,7 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  pause.beforeAccept = null
   vi.restoreAllMocks()
   sendTransaction.mockReset()
   vi.mocked(findTransaction).mockReset()
@@ -649,9 +692,8 @@ describe("in IN_CUSTODY (T016, T017, T019)", () => {
     expect(await declarations()).toEqual([])
   })
 
-  it("a notice confirmed whose move does not apply now: 409 TRANSACTION_IN_FLIGHT", async () => {
+  it("a notice confirmed whose move is refused for good (not the buyer's signature): it does not block", async () => {
     await orderIn("IN_CUSTODY")
-    // Its effect is refused now (not the buyer's signature): still confirmed without a move.
     await createEscrowTransaction(order, {
       action: "MARK_PAID",
       status: "CONFIRMED",
@@ -661,8 +703,96 @@ describe("in IN_CUSTODY (T016, T017, T019)", () => {
       confirmedAt: now,
     })
 
+    expect(await cancelAsBuyer()).toEqual({
+      state: "IN_CUSTODY",
+      isSettling: true,
+    })
+  })
+
+  it("a notice confirmed that landed before custody began: it does not block", async () => {
+    await orderIn("IN_CUSTODY")
+    await custodyAtLedger(500)
+    await createEscrowTransaction(order, {
+      action: "MARK_PAID",
+      status: "CONFIRMED",
+      signerRole: "BUYER",
+      signerAddress: order.buyerAddress,
+      submittedAt: now,
+      confirmedAt: now,
+      ledgerSeq: 499,
+    })
+
+    expect(await cancelAsBuyer()).toEqual({
+      state: "IN_CUSTODY",
+      isSettling: true,
+    })
+  })
+
+  it("a notice that lands between the route's checks and the lock: 409, nothing written, the notice moves the order", async () => {
+    await orderIn("IN_CUSTODY")
+    pause.beforeAccept = () =>
+      createEscrowTransaction(order, {
+        action: "MARK_PAID",
+        status: "CONFIRMED",
+        signerRole: "BUYER",
+        signerAddress: order.buyerAddress,
+        requestedById: buyer.session.userId,
+        submittedAt: now,
+        confirmedAt: now,
+      })
+
     expect(await refusal(cancelAsBuyer())).toBe("409 TRANSACTION_IN_FLIGHT")
     await expectUntouched("IN_CUSTODY")
+
+    pause.beforeAccept = null
+    await confirmOpenSteps(order.id, "MARK_PAID", OPTIONS)
+    expect(await current()).toMatchObject({
+      state: "PAYMENT_MARKED",
+      settlementIntent: null,
+    })
+  })
+})
+
+describe("the payment timeout and a notice confirmed without its move (FR-010, FR-025)", () => {
+  const timeout = () =>
+    acceptSettlement(
+      order.id,
+      "PAYMENT_TIMEOUT",
+      { role: "platform" },
+      { ...OPTIONS, now }
+    )
+
+  async function noticeSentAt(submittedAt: Date | null) {
+    await createEscrowTransaction(order, {
+      action: "MARK_PAID",
+      status: "CONFIRMED",
+      signerRole: "BUYER",
+      signerAddress: order.buyerAddress,
+      requestedById: submittedAt ? buyer.session.userId : null,
+      submittedAt,
+      confirmedAt: now,
+    })
+  }
+
+  it("sent before the deadline: the timeout waits (409 TRANSACTION_IN_FLIGHT)", async () => {
+    await orderIn("IN_CUSTODY", -MINUTE)
+    await noticeSentAt(new Date(now.getTime() - 2 * MINUTE))
+
+    expect(await refusal(timeout())).toBe("409 TRANSACTION_IN_FLIGHT")
+    expect(await current()).toMatchObject({ settlementIntent: null })
+  })
+
+  it.each([
+    ["sent after the deadline", () => new Date(now.getTime() - MINUTE / 2)],
+    ["adopted with no send time, judged now, after the deadline", () => null],
+  ])("%s: refused for good, the timeout is accepted", async (_, sentAt) => {
+    await orderIn("IN_CUSTODY", -MINUTE)
+    await noticeSentAt(sentAt())
+
+    const accepted = await timeout()
+
+    expect(accepted.isNew).toBe(true)
+    expect(accepted.order.settlementIntent).toBe("PAYMENT_TIMEOUT")
   })
 })
 

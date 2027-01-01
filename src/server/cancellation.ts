@@ -20,7 +20,7 @@ import { confirmEscrowTransaction } from "./escrow-transactions"
 import { moveOrder, onHoldError, transitionError } from "./order-transitions"
 import { confirmOpenSteps } from "./payment-notice"
 import { hasSettlementKeys } from "./platform-signer"
-import { acceptSettlement } from "./settlement-intent"
+import { acceptSettlement, hasOpenNotice } from "./settlement-intent"
 
 /** The answer of `POST /api/orders/[id]/cancel` (contract §1). */
 export interface CancelResult {
@@ -124,22 +124,19 @@ async function settleDeposit(
 
 /**
  * FR-010: the buyer's notice is settled first (`confirmOpenSteps`, F-05); one still sent, or
- * confirmed without its move, refuses the cancellation.
+ * confirmed with a move that may still apply (`hasOpenNotice`), refuses the cancellation. One
+ * refused for good does not. `acceptSettlement` checks it again under the lock.
  */
-async function settleNotice(orderId: string, requestId: string): Promise<void> {
+async function settleNotice(
+  orderId: string,
+  requestId: string,
+  now: Date
+): Promise<void> {
   await confirmOpenSteps(orderId, "MARK_PAID", { requestId })
-  const open = await db.escrowTransaction.findFirst({
-    where: {
-      orderId,
-      action: "MARK_PAID",
-      OR: [
-        { status: "SUBMITTED" },
-        { status: "CONFIRMED", transitions: { none: {} } },
-      ],
-    },
-    select: { id: true },
-  })
-  if (open) throw inFlight()
+  const order = await readOrder(orderId)
+  if (order?.state === "IN_CUSTODY" && (await hasOpenNotice(db, order, now))) {
+    throw inFlight()
+  }
 }
 
 /**
@@ -240,7 +237,7 @@ export async function cancelOrder(
           "Cancellation is unavailable right now. Try again later"
         )
       }
-      await settleNotice(orderId, requestId)
+      await settleNotice(orderId, requestId, now)
     }
   }
 

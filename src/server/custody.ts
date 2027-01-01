@@ -101,3 +101,8 @@ export async function placeAgainstCustody(
     return "unknown"
   }
 }
+
+/** The ledger where custody began, from what is recorded; null with no custody proof yet. */
+export async function custodyLedgerOf(orderId: string): Promise<number | null> {
+  return (await custodyOf(orderId))?.ledgerSeq ?? null
+}
