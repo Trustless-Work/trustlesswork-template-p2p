@@ -9,6 +9,8 @@ interface NoticeProps {
   children?: React.ReactNode
   /** One button or link. */
   action?: React.ReactNode
+  /** False for a notice that a live region elsewhere already announces once. */
+  live?: boolean
   className?: string
 }
 
@@ -17,6 +19,7 @@ const Notice = ({
   title,
   children,
   action,
+  live = true,
   className,
 }: NoticeProps) => {
   const isError = variant === "error"
@@ -24,7 +27,7 @@ const Notice = ({
   return (
     <div
       data-slot="notice"
-      role={isError ? "alert" : "status"}
+      role={live ? (isError ? "alert" : "status") : undefined}
       className={cn(
         "flex items-start gap-3 rounded-control border bg-card p-4 text-sm text-card-foreground",
         className

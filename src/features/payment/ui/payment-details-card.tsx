@@ -51,6 +51,8 @@ interface PaymentDetailsCardProps {
   clockOffset: number
   /** Only while the buyer can still pay. */
   showsTimeLeft: boolean
+  /** False while funds return or after the time to pay: the details stay readable (OD-B21). */
+  isPayable?: boolean
 }
 
 /**
@@ -61,15 +63,30 @@ export const PaymentDetailsCard = ({
   details,
   clockOffset,
   showsTimeLeft,
+  isPayable = true,
 }: PaymentDetailsCardProps) => (
   <div className="flex flex-col gap-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex flex-col gap-1">
-        <h3 className="font-medium">Pay by {details.methodLabel}</h3>
-        <p className="text-sm text-muted-foreground">
-          Outside this app, from your own account. Write the reference in the
-          transfer so the seller can find it.
-        </p>
+        {isPayable ? (
+          <>
+            <h3 className="font-medium">Pay by {details.methodLabel}</h3>
+            <p className="text-sm text-muted-foreground">
+              Outside this app, from your own account. Write the reference in
+              the transfer so the seller can find it.
+            </p>
+          </>
+        ) : (
+          <>
+            <h3 className="font-medium">
+              The seller&apos;s {details.methodLabel} details
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              Do not pay now: the order is being closed. They stay here for
+              reference only.
+            </p>
+          </>
+        )}
       </div>
       {showsTimeLeft && details.paymentDeadlineAt && (
         <p className="text-sm">

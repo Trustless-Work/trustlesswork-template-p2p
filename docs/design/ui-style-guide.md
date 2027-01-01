@@ -184,6 +184,8 @@ Rule: **one single primary button per view.**
 
 - For errors, warnings and what the person has to do. `card` surface, 1 px border, `rounded-control`, an icon, a short title, one sentence and at most one action (`outline`).
 - `error`: only the icon and the title are `destructive`. It is announced to screen readers.
+- A notice that appears on a timer, such as the last-minutes warning of a countdown, is not a live region of its own
+  (`live={false}`): one live region announces it once, so a screen reader never hears it twice or on every reload.
 
 ### 5.10 Steps
 

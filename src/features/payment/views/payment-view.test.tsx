@@ -78,7 +78,11 @@ function show(overrides: Record<string, unknown>) {
   setOrder(overrides)
   render(
     <QueryClientProvider client={client}>
-      <PaymentView orderId="o1" receipts={<p>receipts slot</p>} />
+      <PaymentView
+        orderId="o1"
+        receipts={<p>receipts slot</p>}
+        warning={<p>warning slot</p>}
+      />
     </QueryClientProvider>
   )
   return { invalidate }
@@ -341,8 +345,182 @@ describe("I have paid (#69)", () => {
     ],
   ])("offers no notice when %s", async (_, overrides) => {
     show({ ...PAYING, ...overrides })
-    await screen.findByText("Pay by SEPA transfer")
+    await screen.findByText("Reference")
     expect(screen.queryByRole("button", { name: "I have paid" })).toBeNull()
+  })
+})
+
+describe("last minutes to pay (F-06)", () => {
+  it("FR-042: the warning sits right above I have paid", async () => {
+    show(PAYING)
+    const paid = await screen.findByRole("button", { name: "I have paid" })
+    expect(paid.previousElementSibling?.textContent).toBe("warning slot")
+  })
+
+  it.each([
+    ["the order is held", { isHeld: true, actions: [] }],
+    ["the order is being cancelled", { isSettling: true, actions: [] }],
+    [
+      "the notice is on its way",
+      { inFlight: { id: "tx-1", action: "MARK_PAID" } },
+    ],
+  ])("FR-042: no warning when %s", async (_, overrides) => {
+    post.mockImplementation(async (path) =>
+      path === CONFIRM ? transactionStatus() : null
+    )
+    show({ ...PAYING, ...overrides })
+    await screen.findByText("Reference")
+    expect(text()).not.toContain("warning slot")
+  })
+
+  it("FR-035: while funds return the seller is not told to wait for the payment", async () => {
+    show({ state: "IN_CUSTODY", role: "seller", isSettling: true, actions: [] })
+    await screen.findByText("DE89370400440532013000")
+    expect(text()).not.toContain("The buyer pays you outside this app")
+    cleanup()
+    show({ state: "IN_CUSTODY", role: "seller", actions: [] })
+    await screen.findByText("DE89370400440532013000")
+    expect(text()).toContain("The buyer pays you outside this app")
+  })
+
+  it.each([
+    ["funds return", { isSettling: true, actions: [] }],
+    [
+      "the time to pay is over",
+      { deadlineAt: new Date(Date.now() - 1_000).toISOString() },
+    ],
+  ])(
+    "FR-035, OD-B21: when %s the buyer reads the seller's details, not to pay",
+    async (_, overrides) => {
+      show({ ...PAYING, ...overrides })
+      await screen.findByText("The seller's SEPA transfer details")
+      expect(text()).toContain("Do not pay now: the order is being closed.")
+      expect(text()).not.toContain("Pay by SEPA transfer")
+      expect(text()).not.toContain("Write the reference")
+      // Still readable.
+      expect(text()).toContain("DE89370400440532013000")
+    }
+  )
+
+  it.each([
+    ["the buyer", PAYING],
+    ["the seller", { state: "IN_CUSTODY", role: "seller", actions: [] }],
+  ])("a held order keeps the usual text for %s", async (_, order) => {
+    show({ ...order, isHeld: true, actions: [] })
+    await screen.findByText("Reference")
+    expect(text()).not.toContain("Do not pay now")
+  })
+
+  it("FR-035: while funds return the buyer sees no time left to pay", async () => {
+    show({ ...PAYING, isSettling: true, actions: [] })
+    await screen.findByText("Reference")
+    expect(text()).not.toContain("Time left to pay")
+    expect(screen.queryByRole("timer")).toBeNull()
+    cleanup()
+    show(PAYING)
+    await screen.findByText("Pay by SEPA transfer")
+    expect(text()).toContain("Time left to pay")
+  })
+})
+
+describe("the result of a cancelled order (F-06)", () => {
+  const RETURNED = {
+    state: "CANCELLED",
+    deadlineAt: null,
+    actions: [],
+    history: [
+      {
+        sequence: 0,
+        toState: "CREATED",
+        actorRole: "BUYER",
+        reason: "OFFER_ACCEPTED",
+        createdAt: "2026-12-23T10:00:00.000Z",
+        txHash: null,
+      },
+      {
+        sequence: 1,
+        toState: "CANCELLED",
+        actorRole: "BUYER",
+        reason: "BUYER_CANCELLATION",
+        createdAt: "2026-12-23T10:10:00.000Z",
+        txHash: "cd".repeat(32),
+      },
+    ],
+  }
+
+  it.each(["buyer", "seller"])(
+    "FR-036: the %s sees what returned to the seller, from the rows, with the hashes to copy",
+    async (role) => {
+      get.mockResolvedValue(
+        orderDetailResponse({
+          ...RETURNED,
+          role,
+          result: {
+            gross: "50",
+            protocolFee: "0.15",
+            platformFee: "0.5",
+            net: "49.35",
+            excessReturned: "0",
+            // What the server lists: every confirmed transaction of the order, then the return.
+            transactions: [
+              { action: "DEPLOY", txHash: "01".repeat(32) },
+              { action: "FUND", txHash: "02".repeat(32) },
+              { action: "DISPUTE", txHash: "ab".repeat(32) },
+              { action: "RESOLVE_DISPUTE", txHash: "cd".repeat(32) },
+            ],
+          },
+        })
+      )
+      show({ ...RETURNED, role })
+      await screen.findByText("Returned from escrow")
+      for (const part of [
+        "Returned from escrow50.00 USDC",
+        "Trustless Work fee, 0.3 %0.15 USDC",
+        "Platform fee, 1 %0.50 USDC",
+        "The seller received49.35 USDC",
+        `The escrow created${"01".repeat(32)}`,
+        `The deposit${"02".repeat(32)}`,
+        `The dispute${"ab".repeat(32)}`,
+        `The return${"cd".repeat(32)}`,
+      ]) {
+        expect(text()).toContain(part)
+      }
+      expect(screen.getByRole("button", { name: /The return/ })).toBeTruthy()
+      expect(text()).not.toContain("The buyer received")
+    }
+  )
+
+  it("waits for the rows of a return, asking again like a completed order", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    get.mockResolvedValue(orderDetailResponse({ ...RETURNED, result: null }))
+    show(RETURNED)
+    await screen.findByText("The amounts are being recorded")
+    const reads = get.mock.calls.length
+    await act(() => vi.advanceTimersByTimeAsync(10_100))
+    expect(get.mock.calls.length).toBeGreaterThan(reads)
+  })
+
+  it("an order that never had a return shows no result and never asks for one", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const [created, cancelled] = RETURNED.history
+    // The server still answers a result with no amounts for it.
+    get.mockResolvedValue(
+      orderDetailResponse({
+        ...RETURNED,
+        result: {
+          gross: null,
+          protocolFee: null,
+          platformFee: null,
+          net: null,
+          excessReturned: "0",
+          transactions: [{ action: "DEPLOY", txHash: "01".repeat(32) }],
+        },
+      })
+    )
+    show({ ...RETURNED, history: [created, { ...cancelled, txHash: null }] })
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    expect(text()).toBe("")
+    expect(get).not.toHaveBeenCalled()
   })
 })
 

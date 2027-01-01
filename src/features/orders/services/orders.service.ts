@@ -5,6 +5,7 @@ import { http } from "@/lib/http"
 import type { newOrderSchema } from "@/lib/schemas/new-order.schema"
 import type { OrderFilters } from "@/lib/schemas/order-filters.schema"
 
+import { buyerPauseSchema } from "../schemas/buyer-pause.schema"
 import {
   createdOrderSchema,
   type OrderDetail,
@@ -53,4 +54,12 @@ export async function createOrder(
 ): Promise<string> {
   const response = await http.post(`/api/offers/${offerId}/orders`, order)
   return createdOrderSchema.parse(response).id
+}
+
+/** Until when the user cannot buy (OD-B24), or null. */
+export async function readBuyerPause(
+  signal?: AbortSignal
+): Promise<string | null> {
+  const me = buyerPauseSchema.parse(await http.get("/api/me", { signal }))
+  return me.buyerPausedUntil ?? null
 }

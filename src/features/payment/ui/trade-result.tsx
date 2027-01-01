@@ -16,6 +16,7 @@ import { paymentKeys } from "../hooks/use-payment-details"
 import type { TradeResult as Result } from "../schemas/payment.schema"
 import { readResult } from "../services/payment.service"
 import { TRANSACTION_LABELS } from "../utils/payment-text"
+import { CopyRows } from "./payment-details-card"
 
 /** While the rows of the release are not read yet, the result is asked for again. */
 export const RESULT_WAIT_MS = 10_000
@@ -45,17 +46,42 @@ const ResultSkeleton = () => (
 const amount = (value: string | null, code: string) =>
   amountText(value as DecimalAmount | null, code)
 
+/** What a release and a return to the seller (F-06) call each figure and transaction. */
+const TEXTS = {
+  release: {
+    gross: "Released from escrow",
+    net: "The buyer received",
+    excess: "Returned to the seller above the order",
+    pending:
+      "The figures show here once the payout is read on the network and adds up to the order. Nothing to do.",
+    labels: TRANSACTION_LABELS,
+  },
+  return: {
+    gross: "Returned from escrow",
+    net: "The seller received",
+    excess: "Returned to the seller later",
+    pending:
+      "The figures show here once the return is read on the network and adds up. Nothing to do.",
+    labels: { ...TRANSACTION_LABELS, RESOLVE_DISPUTE: "The return" },
+  },
+} as const
+
 /**
- * The end of a completed trade (FR-030): gross, both fees, net and each transaction, only from the
- * money rows. While those rows are missing or do not add up, it shows no figure.
+ * The end of a completed trade (FR-030), or the return of a cancelled order (FR-036): gross, both
+ * fees, net and each transaction, only from the money rows. While those rows are missing or do not
+ * add up, it shows no figure and asks again.
  */
 export const TradeResult = ({
   orderId,
   assetCode,
+  kind = "release",
 }: {
   orderId: string
   assetCode: string
+  /** `return`: a cancelled order's USDC back to the seller, with the hashes to copy. */
+  kind?: keyof typeof TEXTS
 }) => {
+  const texts = TEXTS[kind]
   const { data, error, isFetching, refetch } = useQuery({
     queryKey: paymentKeys.result(orderId),
     queryFn: ({ signal }) => readResult(orderId, signal),
@@ -80,15 +106,12 @@ export const TradeResult = ({
   return (
     <div className="flex flex-col gap-6">
       {isPending(result) && (
-        <Notice title="The amounts are being recorded">
-          The figures show here once the payout is read on the network and adds
-          up to the order. Nothing to do.
-        </Notice>
+        <Notice title="The amounts are being recorded">{texts.pending}</Notice>
       )}
       <Figures
         rows={[
           {
-            label: "Released from escrow",
+            label: texts.gross,
             value: amount(result?.gross ?? null, assetCode),
           },
           {
@@ -100,20 +123,32 @@ export const TradeResult = ({
             value: amount(result?.platformFee ?? null, assetCode),
           },
           {
-            label: "The buyer received",
+            label: texts.net,
             value: amount(result?.net ?? null, assetCode),
           },
           ...(hasExcess
             ? [
                 {
-                  label: "Returned to the seller above the order",
+                  label: texts.excess,
                   value: amount(excess, assetCode),
                 },
               ]
             : []),
         ]}
       />
-      {result && result.transactions.length > 0 && (
+      {kind === "return" && result && result.transactions.length > 0 && (
+        <div className="flex flex-col gap-3 border-t pt-4">
+          <h3 className="label-mono text-muted-foreground">Transactions</h3>
+          <CopyRows
+            rows={result.transactions.map(({ action, txHash }) => ({
+              label:
+                texts.labels[action as keyof typeof texts.labels] ?? action,
+              value: txHash,
+            }))}
+          />
+        </div>
+      )}
+      {kind === "release" && result && result.transactions.length > 0 && (
         <div className="flex flex-col gap-2 border-t pt-4">
           <h3 className="label-mono text-muted-foreground">Transactions</h3>
           <ul className="flex flex-col">

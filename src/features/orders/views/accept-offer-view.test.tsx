@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -191,5 +192,111 @@ describe("accepting a buy offer", () => {
     show({ direction: "BUY" })
     await screen.findByText("Add a payment account first")
     expect(screen.queryByRole("radio", { name: /Savings/ })).toBeNull()
+  })
+})
+
+describe("the buyer pause (F-06, OD-B24)", () => {
+  const ME = "/api/me"
+  const until = (ms: number) => new Date(Date.now() + ms).toISOString()
+  const withPause = (buyerPausedUntil: unknown) =>
+    get.mockImplementation(async (path) =>
+      path === ME
+        ? { id: "u1", walletAddress: "GB", isArbiter: false, buyerPausedUntil }
+        : { accounts: [ACCOUNT] }
+    )
+  const localTime = (iso: string) =>
+    new Intl.DateTimeFormat("en", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(iso))
+  const confirmButton = () =>
+    screen.getByRole("button", { name: "Confirm order" }) as HTMLButtonElement
+
+  afterEach(() => vi.useRealTimers())
+
+  it("FR-012: says until when in local time, and the button cannot confirm", async () => {
+    const end = until(3_600_000)
+    withPause(end)
+    show()
+    await screen.findByText("You cannot buy for now")
+    expect(text()).toContain(
+      `You cancelled or let time run out on 3 orders in 24 hours. You can buy again after ${localTime(end)}.`
+    )
+    expect(confirmButton().disabled).toBe(true)
+    fireEvent.click(confirmButton())
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it("FR-012: ends by itself at its time", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    withPause(until(2_000))
+    show()
+    await screen.findByText("You cannot buy for now")
+    await act(() => vi.advanceTimersByTimeAsync(2_000))
+    expect(screen.queryByText("You cannot buy for now")).toBeNull()
+    expect(confirmButton().disabled).toBe(false)
+  })
+
+  it.each([
+    ["no pause", null],
+    ["a server without the field", undefined],
+    ["a pause already over", new Date(Date.now() - 1_000).toISOString()],
+  ])("offers the form with %s", async (_, value) => {
+    withPause(value)
+    show()
+    await waitFor(() =>
+      expect(get.mock.calls.some(([path]) => path === ME)).toBe(true)
+    )
+    await act(async () => {})
+    expect(screen.queryByText("You cannot buy for now")).toBeNull()
+    expect(confirmButton().disabled).toBe(false)
+  })
+
+  it("selling is never paused", async () => {
+    withPause(until(3_600_000))
+    show({ direction: "BUY" })
+    await screen.findByRole("radio", { name: /Savings/ })
+    expect(get.mock.calls.some(([path]) => path === ME)).toBe(false)
+    expect(screen.queryByText("You cannot buy for now")).toBeNull()
+  })
+
+  it("FR-012: a BUYER_PAUSED answer shows the pause the same way", async () => {
+    const end = until(3_600_000)
+    withPause(null)
+    post.mockRejectedValue(
+      new HttpError("planted", {
+        kind: "conflict",
+        status: 409,
+        code: "BUYER_PAUSED",
+      })
+    )
+    show()
+    await waitFor(() =>
+      expect(get.mock.calls.some(([path]) => path === ME)).toBe(true)
+    )
+    withPause(end)
+    type("Amount in USDC", "25")
+    confirm()
+    await screen.findByText("You cannot buy for now")
+    expect(text()).toContain(`You can buy again after ${localTime(end)}.`)
+    expect(confirmButton().disabled).toBe(true)
+  })
+
+  it("a BUYER_PAUSED answer without the end time says so plainly", async () => {
+    withPause(undefined)
+    post.mockRejectedValue(
+      new HttpError("planted", {
+        kind: "conflict",
+        status: 409,
+        code: "BUYER_PAUSED",
+      })
+    )
+    show()
+    type("Amount in USDC", "25")
+    confirm()
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toContain("You cannot buy for now")
+    expect(alert.textContent).toContain("You can buy again later.")
+    expect(alert.textContent).not.toContain("planted")
   })
 })
