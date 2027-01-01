@@ -145,10 +145,10 @@ No dependency to start (against `contracts/cancellation-api.md`); wiring after #
   that changes at most twice per deadline; tests with fake timers (FR-033, FR-034, SC-007, #79 Done when 1 and 2)
 - [x] T040 [P] Buyer warning in `mark-paid-flow.tsx`: shown at 5:00 and 4:59, not at 5:01, not for the seller, not held,
   not settling, not after the deadline; test (FR-042, SC-008, OD-B25)
-- [ ] T041 `describeStep`: *Returning funds* while settling with the buyer's do-not-pay warning; cancelled texts per
+- [x] T041 `describeStep`: *Returning funds* while settling with the buyer's do-not-pay warning; cancelled texts per
   reason and actor; "In dispute: not confirmed in time"; amounts, fees and `CopyRows` hashes; `ACTIONS` cancel wired to
   the dialog; tests per text (FR-035, FR-036)
-- [ ] T042 Accept page: `buyerPausedUntil` → text in local time, button disabled; `BUYER_PAUSED` answer shown the same
+- [x] T042 Accept page: `buyerPausedUntil` → text in local time, button disabled; `BUYER_PAUSED` answer shown the same
   way; tests (FR-012)
 - [x] T043 Review against `DESIGN_SYSTEM`, `web-design-guidelines`, `vercel-react-best-practices`; screenshots 1280/390,
   light/dark (quickstart Part B)

@@ -54,12 +54,14 @@ Changes (#76):
 
 - `result` is also returned for `CANCELLED` orders, with the same shape as for `COMPLETED` (`tradeResultSchema`), from the
   money rows only: `gross` = what left the escrow, `protocolFee`, `platformFee`, `net` = what the seller received,
-  `excessReturned`, `transactions` (`DISPUTE`, `RESOLVE_DISPUTE`, …, with `txHash`). The amounts are `null` when nothing was
-  returned or the rows do not add up; `result` may be `null`. Before this, `result` was returned only for `COMPLETED`.
+  `excessReturned`, `transactions` (every confirmed one of the order, such as `DEPLOY`, `FUND`, `DISPUTE`, then the return
+  `RESOLVE_DISPUTE`, with `txHash`). The amounts are `null` when nothing was returned or the rows do not add up: a
+  cancellation with no return also gets a `result`, with `null` amounts. Before this, `result` was returned only for
+  `COMPLETED`.
 - `isSettling` is `false` on a final order, even when `settlementIntent` is kept.
 
-The screen shows the result only when the last transition has a `txHash`, and asks again while the amounts are `null`, as
-for a completed order. A cancellation without a return never waits for rows.
+The screen shows the result only when the move to `CANCELLED` has a `txHash` (the return), and asks again while the amounts
+are `null`, as for a completed order. A cancellation without a return shows no result area and never waits for rows.
 
 ## 5. Scheduler (`GET /api/cron/tick`, existing)
 
