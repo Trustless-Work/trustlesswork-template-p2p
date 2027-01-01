@@ -232,9 +232,21 @@ describe("who can cause what (research §7)", () => {
 describe("classifyOutsideAction", () => {
   it("accepts a party's dispute in custody or after the notice (F-13 verifier)", () => {
     for (const signer of ["buyer", "seller"] as const) {
-      for (const state of ["IN_CUSTODY", "PAYMENT_MARKED"] as const) {
-        expect(classify("DISPUTE", signer, state, { at: AFTER })).toEqual({
-          accept: "PARTY_DISPUTE",
+      expect(classify("DISPUTE", signer, "IN_CUSTODY", { at: BEFORE })).toEqual(
+        { accept: "PARTY_DISPUTE" }
+      )
+      expect(
+        classify("DISPUTE", signer, "PAYMENT_MARKED", { at: AFTER })
+      ).toEqual({ accept: "PARTY_DISPUTE" })
+    }
+  })
+
+  it("OD-B25: a wallet dispute sent in custody at or after the payment deadline → alert, no hold", () => {
+    for (const signer of ["buyer", "seller"] as const) {
+      for (const at of [DEADLINE, AFTER]) {
+        expect(classify("DISPUTE", signer, "IN_CUSTODY", { at })).toEqual({
+          alert: "OUTSIDE_ACTION_NOT_ALLOWED",
+          hold: false,
         })
       }
     }
