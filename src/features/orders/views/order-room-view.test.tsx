@@ -284,6 +284,28 @@ describe("order room", () => {
     }
   )
 
+  it("FR-036: a cancelled order that keeps its intent says who cancelled it, not Returning funds", async () => {
+    await showWith({
+      state: "CANCELLED",
+      isSettling: true,
+      deadlineAt: null,
+      actions: [],
+      history: [
+        historyEntry(),
+        historyEntry({
+          sequence: 1,
+          toState: "CANCELLED",
+          reason: "SELLER_CANCELLATION",
+          actorRole: "SELLER",
+        }),
+      ],
+    })
+    expect(screen.queryByText("Returning funds")).toBeNull()
+    expect(
+      screen.getAllByText("Cancelled by the seller").length
+    ).toBeGreaterThan(0)
+  })
+
   it("FR-035, FR-011: a cancellation accepted before the deposit hides the deposit", async () => {
     const text = await showWith({
       state: "CREATED",

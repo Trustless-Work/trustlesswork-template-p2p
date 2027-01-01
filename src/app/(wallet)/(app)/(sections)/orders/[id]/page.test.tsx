@@ -141,8 +141,10 @@ interface Cell {
   readonly primary: string | null
   /** What only this cell shows. */
   readonly shows: string
-  /** Actions of F-06 and F-07, still marked as not built. */
+  /** Actions of F-07, still marked as not built. */
   readonly pending: readonly string[]
+  /** F-06: *Cancel order* opens the cancellation's dialog, never as the primary action. */
+  readonly cancels?: boolean
 }
 
 const CELLS: readonly Cell[] = [
@@ -152,7 +154,8 @@ const CELLS: readonly Cell[] = [
     actions: ["BUYER_CANCELLATION"],
     primary: null,
     shows: "Do not pay yet",
-    pending: ["Cancel"],
+    pending: [],
+    cancels: true,
   },
   {
     state: "CREATED",
@@ -160,7 +163,8 @@ const CELLS: readonly Cell[] = [
     actions: ["DEPOSIT_VERIFIED", "SELLER_CANCELLATION"],
     primary: "Create the escrow",
     shows: "You approve two transactions",
-    pending: ["Cancel"],
+    pending: [],
+    cancels: true,
   },
   {
     state: "IN_CUSTODY",
@@ -169,7 +173,8 @@ const CELLS: readonly Cell[] = [
     evidence: receiptEvidence,
     primary: "I have paid",
     shows: "Pay by SEPA transfer",
-    pending: ["Cancel", "Open dispute"],
+    pending: ["Open dispute"],
+    cancels: true,
   },
   {
     state: "IN_CUSTODY",
@@ -288,6 +293,10 @@ describe("FR-028: one primary action per state and role (app-flow §5)", () => {
     for (const label of cell.pending) {
       expect(text).toContain(`${label}Not built yet: feature F-0`)
     }
+    expect(text.includes("Not built yet: feature F-06")).toBe(false)
+    expect(
+      screen.queryByRole("button", { name: "Cancel order" }) !== null
+    ).toBe(cell.cancels ?? false)
     // F-05 actions are never listed as pending any more.
     expect(text).not.toContain("I have paidNot built yet")
     expect(text).not.toContain("Confirm and releaseNot built yet")

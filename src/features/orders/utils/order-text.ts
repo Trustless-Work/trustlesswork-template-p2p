@@ -1,5 +1,5 @@
 import type { Actor, OrderState } from "@/domain/order"
-import type { OrderAction } from "@/domain/order-state-machine"
+import { isFinalState, type OrderAction } from "@/domain/order-state-machine"
 import { amountText, methodsText } from "@/helpers/trade-text.helper"
 
 import type { OrderDetail } from "../schemas/order-response.schema"
@@ -119,7 +119,8 @@ export function describeStep(order: OrderDetail, isOverdue: boolean): StepText {
         "An operator is checking this order on the network. Nothing can be done on it meanwhile, and no time limit takes effect while it is held. The clock keeps running: once the hold is lifted, the usual time limits apply again. The chat and the order stay readable.",
     }
   }
-  if (order.isSettling) {
+  // A closed order keeps its intent in the database: it is not returning anything any more.
+  if (order.isSettling && !isFinalState(state)) {
     // Before the deposit is verified there may be nothing, or only part of it, in the escrow.
     const what = state === "CREATED" ? `Any ${assetCode}` : `The ${assetCode}`
     return {
