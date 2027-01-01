@@ -99,12 +99,12 @@ function built(source: string, fn: string, args: xdr.ScVal[]): string {
 
 function disputeXdr({
   source = platform.publicKey(),
-  signer = source,
+  signer = undefined as string | undefined,
   reason = `CANCELLATION ${order.id}`,
   fn = "dispute_escrow",
 } = {}): string {
   return built(source, fn, [
-    scAddress(signer),
+    scAddress(signer ?? source),
     nativeToScVal(reason, { type: "string" }),
   ])
 }

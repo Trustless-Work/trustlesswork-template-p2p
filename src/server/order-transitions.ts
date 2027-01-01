@@ -47,6 +47,8 @@ export interface OrderMove {
   readonly escrowTransactionId?: string
   /** Money rows recorded with the move, or not at all (#57: the verifying deposit). */
   readonly money?: readonly Prisma.MoneyMovementCreateManyInput[]
+  /** The `Dispute` row the move opens, with it or not at all (F-06: the confirmation timeout). */
+  readonly opensDispute?: boolean
 }
 
 interface MovedOrder {
@@ -203,9 +205,15 @@ async function move(
   const { to } = result
   const version = order.version + 1
   // `holdAt` is checked again in the update itself: a hold set after the read, even one waiting on
-  // this row, stops the move.
+  // this row, stops the move. So is the settlement intent: one accepted after the read (F-06,
+  // `acceptSettlement` under the lock) stops any other move.
   const { count } = await tx.order.updateMany({
-    where: { id, version: order.version, holdAt: null },
+    where: {
+      id,
+      version: order.version,
+      holdAt: null,
+      settlementIntent: order.settlementIntent,
+    },
     data: {
       state: to,
       version,
@@ -228,6 +236,20 @@ async function move(
       requestId,
     },
   })
+  if (request.opensDispute) {
+    if (action !== "CONFIRMATION_TIMEOUT" && action !== "PARTY_DISPUTE") {
+      throw new Error(`${action} opens no dispute`)
+    }
+    await tx.dispute.create({
+      data: {
+        orderId: id,
+        reason: action,
+        openedByRole: actorRoleOf(actor.role),
+        openedById: actor.role === "platform" ? null : actor.userId,
+        openedAt: now,
+      },
+    })
+  }
   if (request.money && request.money.length > 0) {
     await tx.moneyMovement.createMany({
       data: [...request.money],
