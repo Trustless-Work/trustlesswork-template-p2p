@@ -60,35 +60,35 @@ One PR. Files: `src/lib/trustless-work/client.ts`, `schemas.ts`, `fixtures/`, `s
 Depends on Shared. Files: `src/server/cancellation.ts`, `src/app/api/orders/[id]/cancel/route.ts`,
 `src/domain/cancellation.ts`.
 
-- [ ] T011 [P] `src/domain/cancellation.ts`: `DECLARATION_TEXT`, `DECLARATION_VERSION`, body schema (strict, version
+- [x] T011 [P] `src/domain/cancellation.ts`: `DECLARATION_TEXT`, `DECLARATION_VERSION`, body schema (strict, version
   `v1`); unit tests (FR-031)
-- [ ] T012 `cancelOrder` in `CREATED`: seller without declaration, buyer with it; no escrow and no live build →
+- [x] T012 `cancelOrder` in `CREATED`: seller without declaration, buyer with it; no escrow and no live build →
   `CANCELLED` at once and the offer's amount back; otherwise `202` settling; db tests per actor, buyer without
   declaration refused (FR-001–FR-005, #75 Done when 1)
-- [ ] T013 Cancel against deposit (FR-004): a `SUBMITTED` `FUND` → `409 TRANSACTION_IN_FLIGHT`; a `BUILT` one → accepted, the
+- [x] T013 Cancel against deposit (FR-004): a `SUBMITTED` `FUND` → `409 TRANSACTION_IN_FLIGHT`; a `BUILT` one → accepted, the
   seller's send refused with `SETTLEMENT_PENDING`; db test racing cancel and `claimAndSend` in parallel: exactly one wins
   (`IN_CUSTODY` without intent, or intent set and the fund refused) (FR-006, FR-008, #75 Done when 2)
-- [ ] T014 Route `POST …/cancel` with `no-store`; route tests per actor and per code of contract §1; the declaration
+- [x] T014 Route `POST …/cancel` with `no-store`; route tests per actor and per code of contract §1; the declaration
   stored only from the body, never from a header or query (SC-006, #75 Done when 1)
-- [ ] T015 Gate (#75 Done when 3)
+- [x] T015 Gate (#75 Done when 3)
 
 ## #76 Cancel in custody with declaration
 
 Depends on Shared and #75 (same files, same developer). Files: `src/server/cancellation.ts`, route,
 `src/domain/buyer-pause.ts`, `src/server/orders.ts`, `src/app/api/me/route.ts`.
 
-- [ ] T016 `cancelOrder` in `IN_CUSTODY`: buyer only, declaration, before the payment deadline; seller → `403`; db tests
+- [x] T016 `cancelOrder` in `IN_CUSTODY`: buyer only, declaration, before the payment deadline; seller → `403`; db tests
   (FR-009, #76 Done when 1 and 2)
-- [ ] T017 `confirmOpenSteps(orderId, "MARK_PAID")` first; a notice `SUBMITTED` or `CONFIRMED` without its move →
+- [x] T017 `confirmOpenSteps(orderId, "MARK_PAID")` first; a notice `SUBMITTED` or `CONFIRMED` without its move →
   `409`; db tests (FR-010)
-- [ ] T018 While it settles every other action is refused: notice prepare, release prepare, deposit, another cancel, a
+- [x] T018 While it settles every other action is refused: notice prepare, release prepare, deposit, another cancel, a
   wallet notice (alert, no hold); db tests (FR-011, #76 Done when 3)
-- [ ] T019 Missing settlement keys → `503 SETTLEMENT_UNAVAILABLE`, nothing written; test (FR-029)
-- [ ] T020 [P] `buyer-pause.ts` `pausedUntil(rows, now)` pure (OD-B24): 3 counted in 24 h → third + 24 h; 2 → null; 3
+- [x] T019 Missing settlement keys → `503 SETTLEMENT_UNAVAILABLE`, nothing written; test (FR-029)
+- [x] T020 [P] `buyer-pause.ts` `pausedUntil(rows, now)` pure (OD-B24): 3 counted in 24 h → third + 24 h; 2 → null; 3
   over 24 h + 1 ms → null; `CREATED`, seller and `DEPOSIT_TIMEOUT` cancellations never counted; unit tests (FR-012)
-- [ ] T021 `takeOffer` refuses `409 BUYER_PAUSED` before taking liquidity; `GET /api/me` adds `buyerPausedUntil`; db
+- [x] T021 `takeOffer` refuses `409 BUYER_PAUSED` before taking liquidity; `GET /api/me` adds `buyerPausedUntil`; db
   tests with a fixed clock: refused at end −1 s, accepted at the end; selling not paused (FR-012, SC-008, OD-B24)
-- [ ] T022 Gate (#76 Done when 4)
+- [x] T022 Gate (#76 Done when 4)
 
 ## #77 Return funds through the settlement resolver
 
