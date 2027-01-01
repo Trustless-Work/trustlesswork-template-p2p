@@ -273,10 +273,10 @@ describe("returnExcess on a CANCELLED order (T029, FR-041, OD-B26)", () => {
   })
 
   it.each([
-    ["closed exactly 7 days ago, 0.01", 7 * DAY, "0.01", "sent"],
-    ["closed 7 days and 1 ms ago", 7 * DAY + 1, "0.02", "none"],
-    ["0.0099999 late", DAY, "0.0099999", "none"],
-  ] as const)("%s → %s", async (_, closedAgo, amount, outcome) => {
+    ["closed exactly 7 days ago, 0.01 → sent", 7 * DAY, "0.01", "sent"],
+    ["closed 7 days and 1 ms ago → none", 7 * DAY + 1, "0.02", "none"],
+    ["0.0099999 late → none", DAY, "0.0099999", "none"],
+  ] as const)("%s", async (_, closedAgo, amount, outcome) => {
     const now = new Date()
     await cancelled({ closedAgo })
     await db.order.update({
