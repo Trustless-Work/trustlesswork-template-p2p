@@ -17,6 +17,7 @@ import { EXCESS_CALLS, type ExcessOutcome, returnExcess } from "./excess"
 import { ALERT } from "./hold"
 import { hasSettlementKeys, hasSettlementResolverKey } from "./platform-signer"
 import { reconcileOrder } from "./reconciliation"
+import { advanceLimit, dueLimits } from "./time-limits"
 import { MAX_ATTEMPTS, processEvent } from "./webhook-inbox"
 
 /** contracts/webhooks-api.md, `GET /api/cron/tick`. */
@@ -121,10 +122,9 @@ export const realOperations: TickOperations = {
   },
   returnExcess: (orderId, options) => returnExcess(orderId, options),
   hasExcessSigner: hasSettlementResolverKey,
-  // F-06 Shared: the limits step runs, but nothing is due until #78 wires `dueLimits` and
-  // `advanceLimit` to `src/server/time-limits.ts` here. Until then no order is ever visited.
-  dueLimits: async () => ({ due: [], needKeys: 0 }),
-  advanceLimit: async () => "waiting",
+  // F-06: accepted settlements (#77); #78 adds the deadlines in `time-limits.ts`.
+  dueLimits,
+  advanceLimit,
   hasSettlementKeys,
 }
 
