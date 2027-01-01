@@ -461,7 +461,10 @@ describe("the result of a cancelled order (F-06)", () => {
             platformFee: "0.5",
             net: "49.35",
             excessReturned: "0",
+            // What the server lists: every confirmed transaction of the order, then the return.
             transactions: [
+              { action: "DEPLOY", txHash: "01".repeat(32) },
+              { action: "FUND", txHash: "02".repeat(32) },
               { action: "DISPUTE", txHash: "ab".repeat(32) },
               { action: "RESOLVE_DISPUTE", txHash: "cd".repeat(32) },
             ],
@@ -475,6 +478,8 @@ describe("the result of a cancelled order (F-06)", () => {
         "Trustless Work fee, 0.3 %0.15 USDC",
         "Platform fee, 1 %0.50 USDC",
         "The seller received49.35 USDC",
+        `The escrow created${"01".repeat(32)}`,
+        `The deposit${"02".repeat(32)}`,
         `The dispute${"ab".repeat(32)}`,
         `The return${"cd".repeat(32)}`,
       ]) {
@@ -497,7 +502,22 @@ describe("the result of a cancelled order (F-06)", () => {
 
   it("an order that never had a return shows no result and never asks for one", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    show({ ...RETURNED, history: [RETURNED.history[0]] })
+    const [created, cancelled] = RETURNED.history
+    // The server still answers a result with no amounts for it.
+    get.mockResolvedValue(
+      orderDetailResponse({
+        ...RETURNED,
+        result: {
+          gross: null,
+          protocolFee: null,
+          platformFee: null,
+          net: null,
+          excessReturned: "0",
+          transactions: [{ action: "DEPLOY", txHash: "01".repeat(32) }],
+        },
+      })
+    )
+    show({ ...RETURNED, history: [created, { ...cancelled, txHash: null }] })
     await act(() => vi.advanceTimersByTimeAsync(30_000))
     expect(text()).toBe("")
     expect(get).not.toHaveBeenCalled()

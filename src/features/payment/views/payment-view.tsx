@@ -22,9 +22,13 @@ export function showsDetails({ role, state }: PaymentOrder): boolean {
   )
 }
 
-/** A cancelled order whose last move is a transaction: the return of its USDC (F-06). */
+/**
+ * A cancelled order whose move to `CANCELLED` has a transaction: the return of its USDC (F-06). The
+ * server also answers a `result`, with no amounts, for one that never had a return.
+ */
 export const hasReturn = ({ history }: PaymentOrder) =>
-  (history.at(-1)?.txHash ?? null) !== null
+  (history.find(({ toState }) => toState === "CANCELLED")?.txHash ?? null) !==
+  null
 
 /** Mirrors the rows of the details (SKELETONS.mdc). */
 const DetailsSkeleton = () => (
