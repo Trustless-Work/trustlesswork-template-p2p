@@ -299,7 +299,7 @@ describe("the fund effect (recheckDeposit)", () => {
     expect(tw.readOnChainEscrow).not.toHaveBeenCalled()
   })
 
-  it("an order settling a cancellation never enters custody", async () => {
+  it("an order settling a cancellation never enters custody, but its deposit is recorded (#77: Σ in = Σ out)", async () => {
     await db.order.update({
       where: { id: order.id },
       data: { settlementIntent: "SELLER_CANCELLATION" },
@@ -309,6 +309,11 @@ describe("the fund effect (recheckDeposit)", () => {
       orderState: "CREATED",
     })
     expect(await stored()).toMatchObject({ state: "CREATED", version: 0 })
+    expect(
+      await db.moneyMovement.findMany({ where: { orderId: order.id } })
+    ).toMatchObject([
+      { kind: "DEPOSIT", fromAddress: seller.keypair.publicKey() },
+    ])
   })
 
   it.each<[string, () => void, string]>([

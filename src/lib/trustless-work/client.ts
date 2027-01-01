@@ -91,6 +91,25 @@ export interface WithdrawRemainingFundsInput {
   }[]
 }
 
+/** F-06: the platform wallet disputes the escrow (`CANCELLATION` or `CONFIRMATION_TIMEOUT`). */
+export interface DisputeInput {
+  readonly contractId: StellarContractAddress
+  /** The platform wallet: the payload's `signer` and the source (research §2). */
+  readonly signer: string
+  readonly reason: string
+}
+
+/** F-06: the settlement resolver resolves the dispute, the whole balance to the seller (OD-T04). */
+export interface ResolveDisputeInput {
+  readonly contractId: StellarContractAddress
+  readonly disputeResolver: string
+  /** At least one; their sum must be the escrow's balance (research §5: `#17` otherwise). */
+  readonly distributions: readonly {
+    readonly address: string
+    readonly amount: DecimalAmount
+  }[]
+}
+
 export interface TrustlessWorkAdapter {
   buildDeploy(input: DeployEscrowInput): Promise<BuiltDeploy>
   buildFund(input: FundEscrowInput): Promise<BuiltTransaction>
@@ -103,6 +122,8 @@ export interface TrustlessWorkAdapter {
   buildWithdrawRemainingFunds(
     input: WithdrawRemainingFundsInput
   ): Promise<BuiltTransaction>
+  buildDispute(input: DisputeInput): Promise<BuiltTransaction>
+  buildResolveDispute(input: ResolveDisputeInput): Promise<BuiltTransaction>
   sendTransaction(signedXdr: string): Promise<SentTransaction>
   readEscrow(contractId: StellarContractAddress): Promise<EscrowDetail>
   readEscrowDeposits(
@@ -333,6 +354,31 @@ export function createTrustlessWorkAdapter({
             })),
           })
         )
+    ),
+    buildDispute: configured("buildDispute", ({ contractId, signer, reason }) =>
+      call("buildDispute", buildTransactionSchema, () =>
+        rest(`${SINGLE_RELEASE}/dispute`, { contractId, signer, reason })
+      )
+    ),
+    // An empty list is a 400 upstream (research §5): our bug, refused before the call.
+    buildResolveDispute: configured(
+      "buildResolveDispute",
+      async ({ contractId, disputeResolver, distributions }) => {
+        if (distributions.length === 0) {
+          throw new RangeError("A resolve needs at least one distribution")
+        }
+        const payload = {
+          contractId,
+          disputeResolver,
+          distributions: distributions.map(({ address, amount }) => ({
+            address,
+            amount: toApiNumber(amount),
+          })),
+        }
+        return call("buildResolveDispute", buildTransactionSchema, () =>
+          rest(`${SINGLE_RELEASE}/resolve-dispute`, payload)
+        )
+      }
     ),
     sendTransaction: configured("sendTransaction", (signedXdr) =>
       call("sendTransaction", sendTransactionSchema, () =>

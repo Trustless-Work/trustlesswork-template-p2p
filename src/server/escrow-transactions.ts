@@ -10,6 +10,7 @@ import {
 import type { OrderRole, OrderState } from "@/domain/order"
 import {
   checkTransition,
+  isFinalState,
   type OrderAction,
   type OrderActor,
   roleIn,
@@ -394,6 +395,16 @@ export async function confirmEscrowTransaction(
   ) {
     await applyStepEffect(transaction.id, { requestId })
   }
+  // F-06: a settlement's resolve. The intent's lock lets no party step between (FR-011), so it waits
+  // for no earlier step; its effect reads the chain (1 call), so the scheduler's settlement applies it.
+  if (
+    !deferSteps &&
+    transaction.status === "CONFIRMED" &&
+    transaction.action === "RESOLVE_DISPUTE" &&
+    transaction.signerRole === "PLATFORM"
+  ) {
+    await applyStepEffect(transaction.id, { requestId })
+  }
   // Read after the effect: the order state it may have changed.
   return toStatus(transaction, check)
 }
@@ -457,6 +468,9 @@ export async function applyStepEffect(
   const transaction = await db.escrowTransaction.findUniqueOrThrow({
     where: { id: txId },
   })
+  if (transaction.signerRole === "PLATFORM") {
+    return applyPlatformEffect(transaction, log, requestId)
+  }
   const action = STEP_MOVE_OF[transaction.action]
   if (transaction.status !== "CONFIRMED" || !action) {
     throw new Error(`${transaction.action} has no confirmed step to apply`)
@@ -552,6 +566,183 @@ export async function applyStepEffect(
     if (error.code === "ORDER_ON_HOLD") return "held"
     return error.code === "ORDER_CHANGED" ? "waiting" : "refused"
   }
+}
+
+/** Who started the settlement (`OrderMove.actor`): the party who cancelled, or the platform. */
+export function intentActor(
+  intent: NonNullable<Order["settlementIntent"]>,
+  order: Pick<Order, "buyerId" | "sellerId">
+): OrderActor {
+  switch (intent) {
+    case "BUYER_CANCELLATION":
+      return { role: "buyer", userId: order.buyerId }
+    case "SELLER_CANCELLATION":
+      return { role: "seller", userId: order.sellerId }
+    default:
+      return { role: "platform" }
+  }
+}
+
+/** A move refused by `moveOrder`, as a step outcome; anything else is thrown again. */
+function outcomeOfRefusal(
+  error: unknown,
+  transaction: Pick<EscrowTransaction, "orderId" | "txHash">,
+  log: Logger
+): StepOutcome {
+  if (!(error instanceof ApiError)) throw error
+  log.warn("escrow_tx.effect_not_applied", {
+    orderId: transaction.orderId,
+    txHash: transaction.txHash,
+    code: error.code,
+  })
+  if (error.code === "ORDER_ON_HOLD") return "held"
+  return error.code === "ORDER_CHANGED" ? "waiting" : "refused"
+}
+
+/**
+ * F-06, the effect of a confirmed platform row (the server signed it, `platformSubmit`):
+ * - the platform wallet's `DISPUTE` under a settlement intent, or on a closed order: no move and no
+ *   `Dispute` row (FR-019, OD-T04); in `PAYMENT_MARKED` without an intent: `CONFIRMATION_TIMEOUT`
+ *   with one `Dispute` row opened by the platform, in the same database transaction (FR-026);
+ * - the settlement resolver's `RESOLVE_DISPUTE`, proven by its hash: its money rows from its own
+ *   Horizon effects, then, once the chain reads the escrow resolved (FR-018), the intent's move; on
+ *   an order already final, the rows only.
+ * A platform row of another signer, or of another action, is refused. Idempotent: a second call
+ * finds the transition, and the money rows are unique.
+ */
+async function applyPlatformEffect(
+  transaction: EscrowTransaction,
+  log: Logger,
+  requestId: string
+): Promise<StepOutcome> {
+  const { id, orderId, txHash, action, signerAddress } = transaction
+  if (transaction.status !== "CONFIRMED") {
+    throw new Error(`${action} has no confirmed step to apply`)
+  }
+  const wallets = serverEnv.escrow.platformAddresses
+  const signer =
+    action === "DISPUTE"
+      ? wallets?.platform
+      : action === "RESOLVE_DISPUTE"
+        ? wallets?.settlementResolver
+        : undefined
+  if (!signer || signer !== signerAddress) {
+    log.warn("escrow_tx.effect_not_applied", {
+      orderId,
+      txHash,
+      code: "NOT_PLATFORM_STEP",
+    })
+    return "refused"
+  }
+  const applied = await db.orderTransition.findFirst({
+    where: { orderId, escrowTransactionId: id },
+    select: { id: true },
+  })
+  if (applied) return "applied"
+  const order = await db.order.findUniqueOrThrow({
+    where: { id: orderId },
+    include: { escrow: true },
+  })
+
+  if (action === "DISPUTE") {
+    const isConfirmationTimeout =
+      order.state === "PAYMENT_MARKED" && order.settlementIntent === null
+    // A cancellation's dispute (or a late return's) is only a step towards the resolve.
+    if (!isConfirmationTimeout) return "applied"
+    if (order.holdAt) return "held"
+    try {
+      await moveOrder({
+        orderId,
+        action: "CONFIRMATION_TIMEOUT",
+        actor: { role: "platform" },
+        requestId,
+        escrowTransactionId: id,
+        opensDispute: true,
+      })
+      return "applied"
+    } catch (error) {
+      return outcomeOfRefusal(error, transaction, log)
+    }
+  }
+
+  const isFinal = isFinalState(order.state)
+  if (!isFinal && order.holdAt) return "held"
+  const money = await resolveMoney(transaction, order, !isFinal, log, requestId)
+  if (money === null) return "waiting"
+  const intent = order.settlementIntent
+  if (isFinal || intent === null) {
+    if (money.length > 0) {
+      await db.moneyMovement.createMany({ data: money, skipDuplicates: true })
+    }
+    if (isFinal) return "applied"
+    log.warn("escrow_tx.effect_not_applied", {
+      orderId,
+      txHash,
+      code: "NO_SETTLEMENT_INTENT",
+    })
+    return "refused"
+  }
+  try {
+    await moveOrder({
+      orderId,
+      action: intent,
+      actor: intentActor(intent, order),
+      requestId,
+      escrowTransactionId: id,
+      money,
+    })
+    return "applied"
+  } catch (error) {
+    return outcomeOfRefusal(error, transaction, log)
+  }
+}
+
+/**
+ * A resolve's money rows (recorded when it settled, else read now from Horizon; none when they
+ * mismatch, with the `MONEY_MISMATCH` alert) and, before a move, the escrow read resolved on the
+ * chain. Null while either is not readable yet: nothing moves on an unverified resolve.
+ */
+async function resolveMoney(
+  transaction: EscrowTransaction,
+  order: Order & { escrow: { contractId: string } | null },
+  needsChain: boolean,
+  log: Logger,
+  requestId: string
+): Promise<Prisma.MoneyMovementCreateManyInput[] | null> {
+  const recorded = await db.moneyMovement.findFirst({
+    where: { orderId: order.id, txHash: transaction.txHash },
+    select: { id: true },
+  })
+  let money: Prisma.MoneyMovementCreateManyInput[] = []
+  if (!recorded) {
+    const rows = await payoutRowsOf(
+      transaction,
+      "RESOLVE_DISPUTE",
+      Number(transaction.ledgerSeq ?? 0),
+      log,
+      requestId
+    )
+    if (rows === null) return null
+    money = rows
+  }
+  if (!needsChain) return money
+  const contractId = order.escrow?.contractId
+  if (!contractId || !isStellarContractAddress(contractId)) return null
+  try {
+    const onChain = await trustlessWork().readOnChainEscrow(contractId)
+    if (onChain.dispute.resolved) return money
+    log.info("escrow_tx.resolve_not_final", {
+      orderId: order.id,
+      txHash: transaction.txHash,
+    })
+  } catch (error) {
+    log.warn("escrow_tx.resolve_unread", {
+      orderId: order.id,
+      txHash: transaction.txHash,
+      ...describeError(error),
+    })
+  }
+  return null
 }
 
 /**

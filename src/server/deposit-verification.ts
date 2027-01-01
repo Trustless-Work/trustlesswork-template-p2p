@@ -313,9 +313,11 @@ export async function recheckDeposit(
   } catch (error) {
     // A cancelled or settling order never enters custody; its balance returns to the seller (F-06).
     if (!(error instanceof ApiError)) throw error
-    if (error.code === "ORDER_ON_HOLD" && money.length > 0) {
-      // The deposit is a fact of the chain: recorded now. The move waits until the hold is lifted,
-      // when the next check moves it with the fund's own time (FR-023).
+    const waits = ["ORDER_ON_HOLD", "SETTLEMENT_PENDING"].includes(error.code)
+    if (waits && money.length > 0) {
+      // The deposit is a fact of the chain: recorded now. On hold, the move waits until the hold is
+      // lifted, when the next check moves it with the fund's own time (FR-023). Settling (F-06), it
+      // never moves: the settlement returns the whole balance, and the rows keep Σ in = Σ out.
       await db.moneyMovement.createMany({ data: money, skipDuplicates: true })
     }
     log.warn("deposit.not_moved", { orderId, code: error.code })

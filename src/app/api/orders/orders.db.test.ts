@@ -665,6 +665,117 @@ describe("the result and the hold", () => {
     expect((await detailOf(taker, order.id)).result).toBeNull()
   })
 
+  it("F-06: a cancelled order's return, kept apart from a later one; not settling once final", async () => {
+    const order = await ownOrder({
+      state: "CANCELLED",
+      version: 2,
+      settlementIntent: "BUYER_CANCELLATION",
+      settlementIntentAt: new Date(),
+    })
+    const dispute = await createEscrowTransaction(order, {
+      action: "DISPUTE",
+      signerRole: "PLATFORM",
+      status: "CONFIRMED",
+    })
+    const resolve = await createEscrowTransaction(order, {
+      action: "RESOLVE_DISPUTE",
+      signerRole: "PLATFORM",
+      status: "CONFIRMED",
+    })
+    await createTransition(order, {
+      sequence: 2,
+      fromState: "IN_CUSTODY",
+      toState: "CANCELLED",
+      reason: "BUYER_CANCELLATION",
+      escrowTransactionId: resolve.id,
+    })
+    const deposit = await createMovement(order, { amount: "1.2440206" })
+    const row = (kind: string, amount: string, txHash: string) =>
+      db.moneyMovement.create({
+        data: {
+          orderId: order.id,
+          escrowId: deposit.escrowId,
+          kind: kind as "RETURN_TO_SELLER",
+          amount,
+          assetCode: order.assetCode,
+          assetIssuer: order.assetIssuer,
+          fromAddress: deposit.toAddress,
+          toAddress: order.sellerAddress,
+          txHash,
+          ledgerSeq: BigInt(3),
+          occurredAt: new Date(),
+        },
+      })
+
+    // Resolved, its rows not read yet: no figure.
+    expect(await detailOf(taker, order.id)).toMatchObject({
+      isSettling: false,
+      actions: [],
+      result: { gross: null, net: null, excessReturned: "0.0000000" },
+    })
+
+    await row("RETURN_TO_SELLER", "1.2278484", resolve.txHash)
+    await row("PROTOCOL_FEE", "0.003732", resolve.txHash)
+    await row("PLATFORM_FEE", "0.0124402", resolve.txHash)
+    // A late deposit returned by a resolve on the closed order (OD-B26): not the cancellation's.
+    const late = "9".repeat(64)
+    await row("RETURN_TO_SELLER", "0.01974", late)
+    await row("PROTOCOL_FEE", "0.00006", late)
+    expect((await detailOf(taker, order.id)).result).toEqual({
+      gross: "1.2440206",
+      protocolFee: "0.0037320",
+      platformFee: "0.0124402",
+      net: "1.2278484",
+      excessReturned: "0.0197400",
+      transactions: [
+        { action: "DISPUTE", txHash: dispute.txHash },
+        { action: "RESOLVE_DISPUTE", txHash: resolve.txHash },
+        { action: "RESOLVE_DISPUTE", txHash: late },
+      ],
+    })
+  })
+
+  it("F-06: a cancellation with no return has no amounts", async () => {
+    const order = await ownOrder({
+      state: "CANCELLED",
+      version: 1,
+      settlementIntent: "SELLER_CANCELLATION",
+      settlementIntentAt: new Date(),
+    })
+    await createTransition(order, {
+      sequence: 1,
+      fromState: "CREATED",
+      toState: "CANCELLED",
+      reason: "SELLER_CANCELLATION",
+    })
+    expect(await detailOf(taker, order.id)).toMatchObject({
+      isSettling: false,
+      result: {
+        gross: null,
+        protocolFee: null,
+        platformFee: null,
+        net: null,
+        excessReturned: "0.0000000",
+        transactions: [],
+      },
+    })
+  })
+
+  it("F-06: settling while not final", async () => {
+    const order = await ownOrder({
+      state: "IN_CUSTODY",
+      version: 1,
+      paymentDeadlineAt: new Date(Date.now() + 600_000),
+      settlementIntent: "BUYER_CANCELLATION",
+      settlementIntentAt: new Date(),
+    })
+    expect(await detailOf(taker, order.id)).toMatchObject({
+      isSettling: true,
+      actions: [],
+      result: null,
+    })
+  })
+
   it("OD-B19: a held order offers no action, and says it is held", async () => {
     const order = await ownOrder({
       state: "IN_CUSTODY",

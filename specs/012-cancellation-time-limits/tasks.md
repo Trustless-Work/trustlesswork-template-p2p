@@ -21,96 +21,96 @@ One PR. Files: `src/lib/trustless-work/client.ts`, `schemas.ts`, `fixtures/`, `s
 `src/server/platform-signer.ts`, `src/server/escrow-transactions.ts`, `src/server/settlement-intent.ts`,
 `src/server/scheduler.ts`.
 
-- [ ] T001 [P] Adapter `buildDispute` and `buildResolveDispute`, single-release v2 REST paths, zod schemas, fixture tests
+- [x] T001 [P] Adapter `buildDispute` and `buildResolveDispute`, single-release v2 REST paths, zod schemas, fixture tests
   incl. the six dispute codes of research §4 mapped to `EscrowServiceError`, an empty distributions list refused before
   the call (FR-013, FR-014, FR-040)
-- [ ] T002 [P] `src/domain/settlement.ts`: `disputeReason`, `isPlatformDisputeInvocation`, `isResolveToSellerInvocation`
+- [x] T002 [P] `src/domain/settlement.ts`: `disputeReason`, `isPlatformDisputeInvocation`, `isResolveToSellerInvocation`
   (argument 1 pinned to `TRUSTLESS_WORK_FEE_ADDRESS`); unit tests on decoded calls of the real E1/E5 transactions: refuses
   another address, amount, function, signer, contract, reason, a second entry (FR-015, FR-016, SC-005, #77 Done when 2)
-- [ ] T003 [P] `nextSettlementStep(facts)` pure, in the same file: one test per row of plan #77 steps 1–7 (held, open
+- [x] T003 [P] `nextSettlementStep(facts)` pure, in the same file: one test per row of plan #77 steps 1–7 (held, open
   row, live build, released, party dispute before intent, balance < 0.01, not disputed, disputed, resolve confirmed)
   (FR-006, FR-007, FR-017, FR-020, `OD-B26`)
-- [ ] T004 [P] `platform-signer.ts`: `PLATFORM_KEYS` adds `PLATFORM_WALLET_SECRET_KEY`; `hasSettlementKeys()`; tests: a
+- [x] T004 [P] `platform-signer.ts`: `PLATFORM_KEYS` adds `PLATFORM_WALLET_SECRET_KEY`; `hasSettlementKeys()`; tests: a
   platform-wallet row is signed, a party row refused (`NOT_PLATFORM`), an unknown address `NO_KEY`, the key never in a
   log line (FR-039)
-- [ ] T005 [P] State machine: time rule per state; `PARTY_DISPUTE` "before deadline" in `IN_CUSTODY` only;
+- [x] T005 [P] State machine: time rule per state; `PARTY_DISPUTE` "before deadline" in `IN_CUSTODY` only;
   `BUYER_CANCELLATION` and `SELLER_CANCELLATION` "before deadline"; `actionsOf` hides them from the deadline on; tests at
   deadline −1 ms, =, +1 ms; `PARTY_DISPUTE` in `PAYMENT_MARKED` still allowed after the confirmation deadline (FR-028,
   BR-09, BR-13, `OD-B25`)
-- [ ] T006 `escrow-transactions.ts` effects of platform rows: cancellation `DISPUTE` → no move and no `Dispute` row;
+- [x] T006 `escrow-transactions.ts` effects of platform rows: cancellation `DISPUTE` → no move and no `Dispute` row;
   confirmation `DISPUTE` → `moveOrder(CONFIRMATION_TIMEOUT)` + one `Dispute` row (`PLATFORM`); `RESOLVE_DISPUTE` proven by
-  its hash and a chain read `resolved` → `movementsOf` rows, then `moveOrder(<intent>)` when not final (actor platform,
-  reason = intent); db tests: rows add up to the balance with E1's
+  its hash and a chain read `resolved` → `movementsOf` rows, then `moveOrder(<intent>)` when not final (actor: the
+  intent's starter, reason = intent); db tests: rows add up to the balance with E1's
   1.2440206 (0.0037320 / 0.0124402 / 1.2278484); a late resolve on a `CANCELLED` order writes rows only; history never has
   `IN_DISPUTE` for a cancellation; a resolve landed but the read not `resolved` yet stays pending (FR-018, FR-019,
   FR-026, FR-038, #77 Done when 3)
-- [ ] T007 `settlement-intent.ts` `acceptSettlement`: db tests per action × actor × state; declaration row (buyer, `v1`, time) in
+- [x] T007 `settlement-intent.ts` `acceptSettlement`: db tests per action × actor × state; declaration row (buyer, `v1`, time) in
   the same transaction (FR-003); `TRANSACTION_IN_FLIGHT` with a `SUBMITTED` row; `ORDER_ON_HOLD`; same action twice → one intent, one
   declaration; another action while set → `SETTLEMENT_PENDING` (FR-009, FR-011, #76 Done when 3)
-- [ ] T008 `scheduler.ts`: `limits` step (share `LIMITS_CALLS` 15, own cursor, one step per order per visit, start only
+- [x] T008 `scheduler.ts`: `limits` step (share `LIMITS_CALLS` 15, own cursor, one step per order per visit, start only
   with ≥ 5 left in share and run); closed share moved right after it; `TickOperations.advanceLimit` and `dueLimits`;
   unit tests with fakes: worst-case run uses 27 of 30 in the order of research §7; closed share and its return (7) always
   run; a 429 stops `limits` too; missing keys log `cron.limits_off` once per run (FR-029, FR-030)
-- [ ] T009 Concurrency test: two `runTick` at once on the same db with a fake Trustless Work → one `DISPUTE`, one
+- [x] T009 Concurrency test: two `runTick` at once on the same db with a fake Trustless Work → one `DISPUTE`, one
   `RESOLVE_DISPUTE`, one transition per order (partial unique index) (FR-037)
-- [ ] T010 Gate
+- [x] T010 Gate
 
 ## #75 Cancel before deposit
 
 Depends on Shared. Files: `src/server/cancellation.ts`, `src/app/api/orders/[id]/cancel/route.ts`,
 `src/domain/cancellation.ts`.
 
-- [ ] T011 [P] `src/domain/cancellation.ts`: `DECLARATION_TEXT`, `DECLARATION_VERSION`, body schema (strict, version
+- [x] T011 [P] `src/domain/cancellation.ts`: `DECLARATION_TEXT`, `DECLARATION_VERSION`, body schema (strict, version
   `v1`); unit tests (FR-031)
-- [ ] T012 `cancelOrder` in `CREATED`: seller without declaration, buyer with it; no escrow and no live build →
+- [x] T012 `cancelOrder` in `CREATED`: seller without declaration, buyer with it; no escrow and no live build →
   `CANCELLED` at once and the offer's amount back; otherwise `202` settling; db tests per actor, buyer without
   declaration refused (FR-001–FR-005, #75 Done when 1)
-- [ ] T013 Cancel against deposit (FR-004): a `SUBMITTED` `FUND` → `409 TRANSACTION_IN_FLIGHT`; a `BUILT` one → accepted, the
+- [x] T013 Cancel against deposit (FR-004): a `SUBMITTED` `FUND` → `409 TRANSACTION_IN_FLIGHT`; a `BUILT` one → accepted, the
   seller's send refused with `SETTLEMENT_PENDING`; db test racing cancel and `claimAndSend` in parallel: exactly one wins
   (`IN_CUSTODY` without intent, or intent set and the fund refused) (FR-006, FR-008, #75 Done when 2)
-- [ ] T014 Route `POST …/cancel` with `no-store`; route tests per actor and per code of contract §1; the declaration
+- [x] T014 Route `POST …/cancel` with `no-store`; route tests per actor and per code of contract §1; the declaration
   stored only from the body, never from a header or query (SC-006, #75 Done when 1)
-- [ ] T015 Gate (#75 Done when 3)
+- [x] T015 Gate (#75 Done when 3)
 
 ## #76 Cancel in custody with declaration
 
 Depends on Shared and #75 (same files, same developer). Files: `src/server/cancellation.ts`, route,
 `src/domain/buyer-pause.ts`, `src/server/orders.ts`, `src/app/api/me/route.ts`.
 
-- [ ] T016 `cancelOrder` in `IN_CUSTODY`: buyer only, declaration, before the payment deadline; seller → `403`; db tests
+- [x] T016 `cancelOrder` in `IN_CUSTODY`: buyer only, declaration, before the payment deadline; seller → `403`; db tests
   (FR-009, #76 Done when 1 and 2)
-- [ ] T017 `confirmOpenSteps(orderId, "MARK_PAID")` first; a notice `SUBMITTED` or `CONFIRMED` without its move →
+- [x] T017 `confirmOpenSteps(orderId, "MARK_PAID")` first; a notice `SUBMITTED` or `CONFIRMED` without its move →
   `409`; db tests (FR-010)
-- [ ] T018 While it settles every other action is refused: notice prepare, release prepare, deposit, another cancel, a
+- [x] T018 While it settles every other action is refused: notice prepare, release prepare, deposit, another cancel, a
   wallet notice (alert, no hold); db tests (FR-011, #76 Done when 3)
-- [ ] T019 Missing settlement keys → `503 SETTLEMENT_UNAVAILABLE`, nothing written; test (FR-029)
-- [ ] T020 [P] `buyer-pause.ts` `pausedUntil(rows, now)` pure (OD-B24): 3 counted in 24 h → third + 24 h; 2 → null; 3
+- [x] T019 Missing settlement keys → `503 SETTLEMENT_UNAVAILABLE`, nothing written; test (FR-029)
+- [x] T020 [P] `buyer-pause.ts` `pausedUntil(rows, now)` pure (OD-B24): 3 counted in 24 h → third + 24 h; 2 → null; 3
   over 24 h + 1 ms → null; `CREATED`, seller and `DEPOSIT_TIMEOUT` cancellations never counted; unit tests (FR-012)
-- [ ] T021 `takeOffer` refuses `409 BUYER_PAUSED` before taking liquidity; `GET /api/me` adds `buyerPausedUntil`; db
+- [x] T021 `takeOffer` refuses `409 BUYER_PAUSED` before taking liquidity; `GET /api/me` adds `buyerPausedUntil`; db
   tests with a fixed clock: refused at end −1 s, accepted at the end; selling not paused (FR-012, SC-008, OD-B24)
-- [ ] T022 Gate (#76 Done when 4)
+- [x] T022 Gate (#76 Done when 4)
 
 ## #77 Return funds through the settlement resolver
 
 Depends on Shared. Files: `src/server/settlement.ts`, `src/domain/excess.ts`, `src/server/excess.ts`,
 `src/features/custody/utils/deposit-text.ts`.
 
-- [ ] T023 `advanceSettlement`: one step per call from `nextSettlementStep`; dispute with `storeBuilt(DISPUTE, serves)`
+- [x] T023 `advanceSettlement`: one step per call from `nextSettlementStep`; dispute with `storeBuilt(DISPUTE, serves)`
   + `platformSubmit(isPlatformDisputeInvocation)`; resolve for the balance just read + `platformSubmit(
   isResolveToSellerInvocation)`; db tests with a fake client: full path to `CANCELLED`; ≤ 5 calls per visit (FR-013–FR-017)
-- [ ] T024 Already disputed by a party after the intent → no second dispute, resolve pays the seller; party dispute
+- [x] T024 Already disputed by a party after the intent → no second dispute, resolve pays the seller; party dispute
   before the intent → `reconcileOrder` applies `PARTY_DISPUTE`, intent cleared, no funds move; db tests (FR-020, E2)
-- [ ] T025 Balance changed after the build: the resolve fails (`#17`) → next visit builds for the new balance; balance
+- [x] T025 Balance changed after the build: the resolve fails (`#17`) → next visit builds for the new balance; balance
   < 0.01 and never disputed → `CANCELLED` without on-chain step; db tests (FR-007, FR-017, `OD-B26`)
-- [ ] T026 Crash tests: stop after intent, dispute `BUILT`, `SUBMITTED`, `CONFIRMED`, resolve `BUILT`, `SUBMITTED`,
+- [x] T026 Crash tests: stop after intent, dispute `BUILT`, `SUBMITTED`, `CONFIRMED`, resolve `BUILT`, `SUBMITTED`,
   `CONFIRMED` without move; each resumes to `CANCELLED` with one dispute and one resolve landed; a `BUILT` row past
   `expiresAt` is rebuilt, a `SUBMITTED` one only ended by the network (SC-004, #77 Done when 1)
-- [ ] T027 Hold: a held order pauses at its next step and resumes after the lift; db test (FR-027, OD-B20)
-- [ ] T028 [P] `excess.ts` domain: `shouldReturnExcess` accepts `CANCELLED`; tests at 7 days and 7 days + 1 ms, 0.0099999
+- [x] T027 Hold: a held order pauses at its next step and resumes after the lift; db test (FR-027, OD-B20)
+- [x] T028 [P] `excess.ts` domain: `shouldReturnExcess` accepts `CANCELLED`; tests at 7 days and 7 days + 1 ms, 0.0099999
   and 0.01 (FR-041, OD-B26); `excessText` mentions cancelled orders
-- [ ] T029 `returnExcess` on `CANCELLED`: resolved escrow → withdraw; never disputed → dispute, then resolve at the next
+- [x] T029 `returnExcess` on `CANCELLED`: resolved escrow → withdraw; never disputed → dispute, then resolve at the next
   visit; `excessFromRows` counts `RETURN_TO_SELLER`; db tests; the scheduler budget test of T008 still holds (FR-041)
-- [ ] T030 Gate (#77 Done when 4)
+- [x] T030 Gate (#77 Done when 4)
 
 ## #78 Time limits
 

@@ -47,6 +47,8 @@ export interface OrderMove {
   readonly escrowTransactionId?: string
   /** Money rows recorded with the move, or not at all (#57: the verifying deposit). */
   readonly money?: readonly Prisma.MoneyMovementCreateManyInput[]
+  /** The `Dispute` row the move opens, with it or not at all (F-06: the confirmation timeout). */
+  readonly opensDispute?: boolean
 }
 
 interface MovedOrder {
@@ -104,6 +106,23 @@ export async function clearHold(
   await tx.order.update({
     where: { id: orderId },
     data: { holdAt: null, holdCode: null },
+  })
+}
+
+/**
+ * Marks the settlement an order is bound to (F-06, `acceptSettlement`), inside the caller's
+ * transaction, which holds the lock of the order row. A mark, never a state: from then on only
+ * that action's move passes (FR-011), and `moveOrder` keeps it after the move.
+ */
+export async function setSettlementIntent(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  intent: NonNullable<Order["settlementIntent"]>,
+  at: Date
+): Promise<Order> {
+  return tx.order.update({
+    where: { id: orderId },
+    data: { settlementIntent: intent, settlementIntentAt: at },
   })
 }
 
@@ -202,15 +221,26 @@ async function move(
 
   const { to } = result
   const version = order.version + 1
+  // FR-020: a party's dispute sent before the intent won; the intent is dropped with the move, in
+  // the same statement (the guard below still requires the intent this move was judged against).
+  const dropsIntent =
+    order.settlementIntent !== null && action !== order.settlementIntent
   // `holdAt` is checked again in the update itself: a hold set after the read, even one waiting on
-  // this row, stops the move.
+  // this row, stops the move. So is the settlement intent: one accepted after the read (F-06,
+  // `acceptSettlement` under the lock) stops any other move.
   const { count } = await tx.order.updateMany({
-    where: { id, version: order.version, holdAt: null },
+    where: {
+      id,
+      version: order.version,
+      holdAt: null,
+      settlementIntent: order.settlementIntent,
+    },
     data: {
       state: to,
       version,
       ...deadlineOnEntering(to, now, order.paymentWindowMinutes),
       ...(isFinalState(to) && { closedAt: now }),
+      ...(dropsIntent && { settlementIntent: null, settlementIntentAt: null }),
     },
   })
   if (count === 0) return null
@@ -228,6 +258,20 @@ async function move(
       requestId,
     },
   })
+  if (request.opensDispute) {
+    if (action !== "CONFIRMATION_TIMEOUT" && action !== "PARTY_DISPUTE") {
+      throw new Error(`${action} opens no dispute`)
+    }
+    await tx.dispute.create({
+      data: {
+        orderId: id,
+        reason: action,
+        openedByRole: actorRoleOf(actor.role),
+        openedById: actor.role === "platform" ? null : actor.userId,
+        openedAt: now,
+      },
+    })
+  }
   if (request.money && request.money.length > 0) {
     await tx.moneyMovement.createMany({
       data: [...request.money],

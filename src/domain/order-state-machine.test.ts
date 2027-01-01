@@ -17,6 +17,7 @@ import {
   type OrderAction,
   type OrderActor,
   type OrderToMove,
+  isDisputeBeforeIntent,
   roleIn,
 } from "./order-state-machine"
 
@@ -231,10 +232,157 @@ describe("time (BR-08, BR-09, BR-12)", () => {
     expect(at(state, action, "platform", DEADLINE)).toEqual({ to })
   })
 
-  it("BR-13: a party can open a dispute after the deadline", () => {
-    expect(at("IN_CUSTODY", "PARTY_DISPUTE", "buyer", DEADLINE)).toEqual({
+  it("BR-13: after the notice, a party can open a dispute after the deadline", () => {
+    const later = new Date(DEADLINE.getTime() + 3600_000)
+    for (const role of ["buyer", "seller"] as const) {
+      expect(at("PAYMENT_MARKED", "PARTY_DISPUTE", role, later)).toEqual({
+        to: "IN_DISPUTE",
+      })
+    }
+  })
+
+  const AFTER = new Date(DEADLINE.getTime() + 1)
+
+  it.each([
+    ["CREATED", "BUYER_CANCELLATION", "buyer"],
+    ["IN_CUSTODY", "BUYER_CANCELLATION", "buyer"],
+    ["CREATED", "SELLER_CANCELLATION", "seller"],
+    ["IN_CUSTODY", "PARTY_DISPUTE", "buyer"],
+    ["IN_CUSTODY", "PARTY_DISPUTE", "seller"],
+  ] as const)(
+    "FR-028, OD-B25: in %s, %s by the %s is allowed at deadline −1 ms, refused at it and after",
+    (state, action, role) => {
+      expect(at(state, action, role, BEFORE)).toHaveProperty("to")
+      expect(at(state, action, role, DEADLINE)).toEqual({
+        problem: "DEADLINE_PASSED",
+      })
+      expect(at(state, action, role, AFTER)).toEqual({
+        problem: "DEADLINE_PASSED",
+      })
+    }
+  )
+
+  it("a wallet dispute is judged by when it was sent, not when it was seen", () => {
+    // Sent 1 ms before the payment deadline: allowed, whatever time it is now.
+    expect(at("IN_CUSTODY", "PARTY_DISPUTE", "buyer", BEFORE)).toEqual({
       to: "IN_DISPUTE",
     })
+    expect(at("IN_CUSTODY", "PARTY_DISPUTE", "buyer", DEADLINE)).toEqual({
+      problem: "DEADLINE_PASSED",
+    })
+  })
+
+  it("an accepted cancellation still finishes after the deadline: its time was checked on acceptance", () => {
+    const settling = orderIn("IN_CUSTODY", {
+      settlementIntent: "BUYER_CANCELLATION",
+    })
+    expect(
+      checkTransition(settling, {
+        action: "BUYER_CANCELLATION",
+        actor: actorOf("buyer"),
+        at: AFTER,
+        hasDeclaration: true,
+      })
+    ).toEqual({ to: "CANCELLED" })
+  })
+
+  describe("a party's dispute against an accepted intent (FR-020, #77)", () => {
+    const ACCEPTED = new Date(BEFORE.getTime() - 60_000)
+    const settling = (state: OrderState) =>
+      orderIn(state, {
+        settlementIntent: "BUYER_CANCELLATION",
+        settlementIntentAt: ACCEPTED,
+      })
+    const dispute = (order: OrderToMove, at: Date, role: Actor = "buyer") =>
+      checkTransition(order, {
+        action: "PARTY_DISPUTE",
+        actor: actorOf(role),
+        at,
+        hasDeclaration: false,
+      })
+
+    it.each(["buyer", "seller"] as const)(
+      "sent by the %s 1 ms before the intent: judged as without it, it wins",
+      (role) => {
+        const at = new Date(ACCEPTED.getTime() - 1)
+        expect(dispute(settling("IN_CUSTODY"), at, role)).toEqual({
+          to: "IN_DISPUTE",
+        })
+        expect(
+          isDisputeBeforeIntent(settling("IN_CUSTODY"), "PARTY_DISPUTE", at)
+        ).toBe(true)
+      }
+    )
+
+    it("sent at the intent's time or after: refused by the lock", () => {
+      expect(dispute(settling("IN_CUSTODY"), ACCEPTED)).toEqual({
+        problem: "SETTLEMENT_PENDING",
+      })
+      expect(dispute(settling("IN_CUSTODY"), BEFORE)).toEqual({
+        problem: "SETTLEMENT_PENDING",
+      })
+    })
+
+    it("before the intent still keeps the time rule: after the payment deadline it is refused (OD-B25)", () => {
+      const late = orderIn("IN_CUSTODY", {
+        settlementIntent: "PAYMENT_TIMEOUT",
+        settlementIntentAt: new Date(DEADLINE.getTime() + 60_000),
+      })
+      expect(dispute(late, DEADLINE)).toEqual({ problem: "DEADLINE_PASSED" })
+    })
+
+    it("only a party's dispute: no other action passes the lock, whatever its time", () => {
+      const before = new Date(ACCEPTED.getTime() - 1)
+      expect(
+        checkTransition(settling("IN_CUSTODY"), {
+          action: "PAYMENT_NOTICE",
+          actor: actorOf("buyer"),
+          at: before,
+          hasDeclaration: false,
+        })
+      ).toEqual({ problem: "SETTLEMENT_PENDING" })
+      expect(
+        isDisputeBeforeIntent(settling("IN_CUSTODY"), "PAYMENT_NOTICE", before)
+      ).toBe(false)
+    })
+
+    it("without the intent's time the lock holds", () => {
+      const order = orderIn("IN_CUSTODY", {
+        settlementIntent: "BUYER_CANCELLATION",
+      })
+      expect(dispute(order, new Date(0))).toEqual({
+        problem: "SETTLEMENT_PENDING",
+      })
+    })
+  })
+
+  /** What each action gives just after the deadline of each state it leaves: only three changed. */
+  const AFTER_DEADLINE: readonly [OrderAction, OrderState, Actor, string][] = [
+    ["DEPOSIT_VERIFIED", "CREATED", "seller", "DEADLINE_PASSED"],
+    ["PAYMENT_NOTICE", "IN_CUSTODY", "buyer", "DEADLINE_PASSED"],
+    ["SELLER_CONFIRMATION", "PAYMENT_MARKED", "seller", "DEADLINE_PASSED"],
+    ["BUYER_CANCELLATION", "CREATED", "buyer", "DEADLINE_PASSED"],
+    ["BUYER_CANCELLATION", "IN_CUSTODY", "buyer", "DEADLINE_PASSED"],
+    ["SELLER_CANCELLATION", "CREATED", "seller", "DEADLINE_PASSED"],
+    ["DEPOSIT_TIMEOUT", "CREATED", "platform", "CANCELLED"],
+    ["PAYMENT_TIMEOUT", "IN_CUSTODY", "platform", "CANCELLED"],
+    ["CONFIRMATION_TIMEOUT", "PAYMENT_MARKED", "platform", "IN_DISPUTE"],
+    ["PARTY_DISPUTE", "IN_CUSTODY", "buyer", "DEADLINE_PASSED"],
+    ["PARTY_DISPUTE", "PAYMENT_MARKED", "buyer", "IN_DISPUTE"],
+    ["ARBITER_FOR_BUYER", "IN_DISPUTE", "arbiter", "COMPLETED"],
+    ["ARBITER_FOR_SELLER", "IN_DISPUTE", "arbiter", "CANCELLED"],
+  ]
+
+  it("every action just after the deadline: the time rule of each state, nothing else changed", () => {
+    const covered = new Set(AFTER_DEADLINE.map(([action]) => action))
+    expect([...covered].sort()).toEqual([...ORDER_ACTIONS].sort())
+    for (const [action, state, role, expected] of AFTER_DEADLINE) {
+      const result = at(state, action, role, AFTER)
+      expect(
+        "to" in result ? result.to : result.problem,
+        `${action} in ${state}`
+      ).toBe(expected)
+    }
   })
 
   it("OD-B02: gives each waiting state its own deadline", () => {
@@ -348,6 +496,16 @@ describe("what a person can do", () => {
 
   it("takes away what is late, and everything while it settles", () => {
     expect(actions("PAYMENT_MARKED", "seller", DEADLINE)).toEqual([
+      "PARTY_DISPUTE",
+    ])
+    // FR-028, OD-B25: no cancellation and no custody dispute from the deadline on.
+    expect(actions("CREATED", "buyer", DEADLINE)).toEqual([])
+    expect(actions("CREATED", "seller", DEADLINE)).toEqual([])
+    expect(actions("IN_CUSTODY", "buyer", DEADLINE)).toEqual([])
+    expect(actions("IN_CUSTODY", "seller", DEADLINE)).toEqual([])
+    expect(actions("IN_CUSTODY", "buyer")).toEqual([
+      "PAYMENT_NOTICE",
+      "BUYER_CANCELLATION",
       "PARTY_DISPUTE",
     ])
     expect(

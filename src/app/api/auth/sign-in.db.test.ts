@@ -92,7 +92,11 @@ describe("sign-in", () => {
         isArbiter: false,
       })
       const current = await readMe(tokenOf(response))
-      await expect(current.json()).resolves.toEqual(body)
+      // GET /api/me adds the end of the buyer pause (F-06 contract §3).
+      await expect(current.json()).resolves.toEqual({
+        ...(body as object),
+        buyerPausedUntil: null,
+      })
     }
 
     await expect(

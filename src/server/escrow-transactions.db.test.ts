@@ -1,9 +1,12 @@
+import { randomBytes } from "node:crypto"
+
 import {
   Account,
   BASE_FEE,
   Keypair,
   Networks,
   Operation,
+  StrKey,
   Transaction,
   TransactionBuilder,
 } from "@stellar/stellar-sdk"
@@ -12,15 +15,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { POST as confirmRoute } from "@/app/api/orders/[id]/escrow-transactions/[txId]/confirm/route"
 import { POST as submitRoute } from "@/app/api/orders/[id]/escrow-transactions/[txId]/submit/route"
+import { TRUSTLESS_WORK_FEE_ADDRESS } from "@/domain/escrow-config"
 import type { Order } from "@/generated/prisma/client"
+import type { OrderState, SettlementIntent } from "@/generated/prisma/enums"
 import { createSession } from "@/lib/auth/testing/sign-in"
 import { db } from "@/lib/db"
 import { createEscrowTransaction, createOrder } from "@/lib/db/testing/records"
-import { findTransaction } from "@/lib/stellar-network"
+import type { PlatformAddresses } from "@/lib/env/classes/escrow-env"
+import { serverEnv } from "@/lib/env/server"
+import { findTransaction, readTransactionEffects } from "@/lib/stellar-network"
 import type { NetworkSighting } from "@/lib/stellar-transaction"
 import { EscrowServiceError } from "@/lib/trustless-work/errors"
 
 import {
+  applyStepEffect,
   confirmEscrowTransaction,
   type NewBuild,
   storeBuilt,
@@ -29,10 +37,12 @@ import {
 vi.mock("@/lib/stellar-network", () => ({
   findTransaction: vi.fn(),
   readWallet: vi.fn(),
+  readTransactionEffects: vi.fn(),
 }))
 const sendTransaction = vi.fn()
+const readOnChainEscrow = vi.fn()
 vi.mock("@/lib/trustless-work/client", () => ({
-  trustlessWork: vi.fn(() => ({ sendTransaction })),
+  trustlessWork: vi.fn(() => ({ sendTransaction, readOnChainEscrow })),
 }))
 
 interface Person {
@@ -183,7 +193,9 @@ beforeEach(async () => {
 afterEach(() => {
   vi.restoreAllMocks()
   sendTransaction.mockReset()
+  readOnChainEscrow.mockReset()
   vi.mocked(findTransaction).mockReset()
+  vi.mocked(readTransactionEffects).mockReset()
 })
 
 describe("storing a build", () => {
@@ -939,5 +951,367 @@ describe("a held order (#59, FR-023)", () => {
     expect(
       await confirmEscrowTransaction(transaction.id, { requestId: "test" })
     ).toMatchObject({ status: "CONFIRMED", orderState: "CREATED" })
+  })
+})
+
+describe("F-06: the effects of the platform's rows (T006, FR-018, FR-019, FR-026)", () => {
+  const OPTIONS = { requestId: "platform-effects" }
+  const MINUTE = 60_000
+  let wallets: PlatformAddresses
+  let contractId: string
+  let escrowId: string
+
+  beforeEach(() => {
+    wallets = {
+      platform: Keypair.random().publicKey(),
+      settlementResolver: Keypair.random().publicKey(),
+      admin: Keypair.random().publicKey(),
+      arbiter: Keypair.random().publicKey(),
+    } as PlatformAddresses
+    vi.spyOn(serverEnv.escrow, "platformAddresses", "get").mockReturnValue(
+      wallets
+    )
+    readOnChainEscrow.mockResolvedValue({
+      dispute: { isDisputed: false, resolved: true },
+      released: false,
+    })
+  })
+
+  /** An order of the outer parties with its escrow: in `state`, settling `intent`. */
+  async function settling(
+    state: OrderState,
+    intent: SettlementIntent | null,
+    extra: Partial<Parameters<typeof createOrder>[0]> = {}
+  ) {
+    order = await createOrder({
+      sellerId: seller.userId,
+      sellerAddress: seller.keypair.publicKey(),
+      buyerId: buyer.userId,
+      buyerAddress: buyer.keypair.publicKey(),
+      assetAmount: "1.2340206",
+      state,
+      version: 3,
+      settlementIntent: intent,
+      settlementIntentAt: intent ? new Date(Date.now() - 5 * MINUTE) : null,
+      paymentDeadlineAt: new Date(Date.now() + 10 * MINUTE),
+      confirmationDeadlineAt: new Date(Date.now() - MINUTE),
+      ...extra,
+    })
+    // The order took its amount from the offer (a cancellation gives it back).
+    await db.offer.update({
+      where: { id: order.offerId },
+      data: { availableAmount: { decrement: order.assetAmount } },
+    })
+    if (intent === "BUYER_CANCELLATION") {
+      await db.cancellationDeclaration.create({
+        data: { orderId: order.id, buyerId: buyer.userId, textVersion: "v1" },
+      })
+    }
+    contractId = StrKey.encodeContract(randomBytes(32))
+    const escrow = await db.escrow.create({
+      data: {
+        orderId: order.id,
+        contractId,
+        network: "testnet",
+        deployTxHash: randomBytes(32).toString("hex"),
+      },
+    })
+    escrowId = escrow.id
+    return order
+  }
+
+  /** A platform row of the order, signed by `signer` (the platform wallet by default). */
+  function platformRow(
+    action: "DISPUTE" | "RESOLVE_DISPUTE",
+    status: "CONFIRMED" | "SUBMITTED",
+    signer = action === "DISPUTE"
+      ? wallets.platform
+      : wallets.settlementResolver
+  ) {
+    return createEscrowTransaction(order, {
+      action,
+      status,
+      signerRole: "PLATFORM",
+      signerAddress: signer,
+      requestedById: null,
+      escrowId,
+      contractId,
+      submittedAt: new Date(Date.now() - MINUTE),
+      ...(status === "CONFIRMED" && {
+        confirmedAt: new Date(),
+        ledgerSeq: BigInt(6561523),
+      }),
+    })
+  }
+
+  /** The Horizon credits of E1's resolve 604d0e1b…4b46 (research §3): 1.2440206 in all. */
+  function e1Effects() {
+    const credit = (account: string, amount: string, index: number) => ({
+      type: "account_credited",
+      paging_token: `1-${index}`,
+      account,
+      amount,
+      asset_type: "credit_alphanum4",
+      asset_code: order.assetCode,
+      asset_issuer: order.assetIssuer,
+      created_at: new Date(),
+    })
+    return [
+      credit(TRUSTLESS_WORK_FEE_ADDRESS, "0.0037320", 1),
+      credit(wallets.platform, "0.0124402", 2),
+      credit(seller.keypair.publicKey(), "1.2278484", 3),
+    ]
+  }
+
+  /** The resolve lands: found by its hash, its Horizon effects readable. */
+  async function landResolve() {
+    const resolve = await platformRow("RESOLVE_DISPUTE", "SUBMITTED")
+    vi.mocked(findTransaction).mockResolvedValue(
+      sighting({ status: "SUCCESS", ledger: 6561526, closedAt: new Date() })
+    )
+    vi.mocked(readTransactionEffects).mockResolvedValue(
+      e1Effects() as unknown as Awaited<
+        ReturnType<typeof readTransactionEffects>
+      >
+    )
+    return resolve
+  }
+
+  const current = () => db.order.findUniqueOrThrow({ where: { id: order.id } })
+  const history = () =>
+    db.orderTransition.findMany({
+      where: { orderId: order.id },
+      orderBy: { sequence: "asc" },
+    })
+  const rows = async () =>
+    (await db.moneyMovement.findMany({ where: { orderId: order.id } }))
+      .map(({ kind, amount }) => [kind, amount.toFixed(7)])
+      .sort(([a], [b]) => a.localeCompare(b))
+  const disputes = () => db.dispute.findMany({ where: { orderId: order.id } })
+  const E1_ROWS = [
+    ["PLATFORM_FEE", "0.0124402"],
+    ["PROTOCOL_FEE", "0.0037320"],
+    ["RETURN_TO_SELLER", "1.2278484"],
+  ]
+
+  it("a cancellation's resolve: money rows from its Horizon effects add up to E1's balance, then straight to CANCELLED", async () => {
+    await settling("IN_CUSTODY", "BUYER_CANCELLATION")
+    const dispute = await platformRow("DISPUTE", "CONFIRMED")
+    expect(await applyStepEffect(dispute.id, OPTIONS)).toBe("applied")
+    const resolve = await landResolve()
+
+    const status = await confirmEscrowTransaction(resolve.id, OPTIONS)
+
+    expect(status).toMatchObject({
+      status: "CONFIRMED",
+      orderState: "CANCELLED",
+    })
+    expect(await rows()).toEqual(E1_ROWS)
+    const sum = E1_ROWS.reduce(
+      (total, [, amount]) => total + Number(amount) * 1e7,
+      0
+    )
+    expect(sum).toBe(12_440_206)
+    expect(readOnChainEscrow).toHaveBeenCalledTimes(1)
+    const moves = await history()
+    expect(moves.map(({ toState }) => toState)).not.toContain("IN_DISPUTE")
+    expect(moves.at(-1)).toMatchObject({
+      fromState: "IN_CUSTODY",
+      toState: "CANCELLED",
+      reason: "BUYER_CANCELLATION",
+      actorRole: "BUYER",
+      actorId: buyer.userId,
+      escrowTransactionId: resolve.id,
+    })
+    expect(await disputes()).toEqual([])
+    expect((await current()).closedAt).not.toBeNull()
+  })
+
+  it("applying any effect twice, or two at once, changes nothing", async () => {
+    await settling("IN_CUSTODY", "PAYMENT_TIMEOUT")
+    const dispute = await platformRow("DISPUTE", "CONFIRMED")
+    const resolve = await landResolve()
+    await confirmEscrowTransaction(resolve.id, OPTIONS)
+    const before = {
+      order: await current(),
+      history: await history(),
+      rows: await rows(),
+    }
+
+    const outcomes = await Promise.all([
+      applyStepEffect(resolve.id, OPTIONS),
+      applyStepEffect(resolve.id, OPTIONS),
+      applyStepEffect(dispute.id, OPTIONS),
+      confirmEscrowTransaction(resolve.id, OPTIONS),
+    ])
+
+    expect(outcomes.slice(0, 3)).toEqual(["applied", "applied", "applied"])
+    expect(await current()).toEqual(before.order)
+    expect(await history()).toEqual(before.history)
+    expect(await rows()).toEqual(before.rows)
+    // A timeout's return: moved by the platform, with the timeout as its reason.
+    expect(before.history.at(-1)).toMatchObject({
+      reason: "PAYMENT_TIMEOUT",
+      actorRole: "PLATFORM",
+      actorId: null,
+    })
+  })
+
+  it.each([
+    ["IN_CUSTODY", "BUYER_CANCELLATION"],
+    ["IN_CUSTODY", "PAYMENT_TIMEOUT"],
+    ["CREATED", "DEPOSIT_TIMEOUT"],
+    ["CREATED", "SELLER_CANCELLATION"],
+  ] as const)(
+    "the platform's dispute in %s under %s: no move and no Dispute row, also applied twice (FR-019)",
+    async (state, intent) => {
+      await settling(state, intent)
+      const dispute = await platformRow("DISPUTE", "CONFIRMED")
+
+      expect(await applyStepEffect(dispute.id, OPTIONS)).toBe("applied")
+      expect(await applyStepEffect(dispute.id, OPTIONS)).toBe("applied")
+
+      expect((await current()).state).toBe(state)
+      expect(await history()).toEqual([])
+      expect(await disputes()).toEqual([])
+    }
+  )
+
+  it("the confirmation timeout's dispute: IN_DISPUTE with exactly one Dispute row, also applied twice and at once", async () => {
+    await settling("PAYMENT_MARKED", null)
+    const dispute = await platformRow("DISPUTE", "CONFIRMED")
+
+    const outcomes = await Promise.all([
+      applyStepEffect(dispute.id, OPTIONS),
+      applyStepEffect(dispute.id, OPTIONS),
+    ])
+    expect(await applyStepEffect(dispute.id, OPTIONS)).toBe("applied")
+
+    expect(outcomes).toEqual(["applied", "applied"])
+    expect((await current()).state).toBe("IN_DISPUTE")
+    const moves = await history()
+    expect(moves).toHaveLength(1)
+    expect(moves[0]).toMatchObject({
+      fromState: "PAYMENT_MARKED",
+      toState: "IN_DISPUTE",
+      reason: "CONFIRMATION_TIMEOUT",
+      actorRole: "PLATFORM",
+      actorId: null,
+      escrowTransactionId: dispute.id,
+    })
+    expect(await disputes()).toEqual([
+      expect.objectContaining({
+        reason: "CONFIRMATION_TIMEOUT",
+        openedByRole: "PLATFORM",
+        openedById: null,
+      }),
+    ])
+  })
+
+  it("a late resolve on a CANCELLED order writes its rows only: no move, no chain read", async () => {
+    await settling("CANCELLED", "BUYER_CANCELLATION", {
+      closedAt: new Date(Date.now() - MINUTE),
+    })
+    const resolve = await landResolve()
+
+    await confirmEscrowTransaction(resolve.id, OPTIONS)
+    expect(await applyStepEffect(resolve.id, OPTIONS)).toBe("applied")
+
+    expect(await rows()).toEqual(E1_ROWS)
+    expect(await history()).toEqual([])
+    expect((await current()).state).toBe("CANCELLED")
+    expect(readOnChainEscrow).not.toHaveBeenCalled()
+  })
+
+  it("a resolve landed while the chain does not read resolved yet: rows, no move; moved once it does", async () => {
+    await settling("IN_CUSTODY", "BUYER_CANCELLATION")
+    const resolve = await landResolve()
+    readOnChainEscrow.mockResolvedValue({
+      dispute: { isDisputed: true, resolved: false },
+      released: false,
+    })
+
+    await confirmEscrowTransaction(resolve.id, OPTIONS)
+
+    expect((await current()).state).toBe("IN_CUSTODY")
+    expect(await rows()).toEqual(E1_ROWS)
+    expect(await applyStepEffect(resolve.id, OPTIONS)).toBe("waiting")
+
+    readOnChainEscrow.mockRejectedValue(new Error("unreadable"))
+    expect(await applyStepEffect(resolve.id, OPTIONS)).toBe("waiting")
+
+    readOnChainEscrow.mockResolvedValue({
+      dispute: { isDisputed: false, resolved: true },
+      released: false,
+    })
+    expect(await applyStepEffect(resolve.id, OPTIONS)).toBe("applied")
+    expect((await current()).state).toBe("CANCELLED")
+    expect(await rows()).toEqual(E1_ROWS)
+  })
+
+  it("a held order: the resolve's move waits for the lift (OD-B20)", async () => {
+    await settling("IN_CUSTODY", "BUYER_CANCELLATION")
+    await db.order.update({
+      where: { id: order.id },
+      data: { holdAt: new Date(), holdCode: "TEST" },
+    })
+    const resolve = await landResolve()
+    await confirmEscrowTransaction(resolve.id, OPTIONS)
+    expect(await applyStepEffect(resolve.id, OPTIONS)).toBe("held")
+    expect((await current()).state).toBe("IN_CUSTODY")
+
+    await db.order.update({
+      where: { id: order.id },
+      data: { holdAt: null, holdCode: null },
+    })
+    expect(await applyStepEffect(resolve.id, OPTIONS)).toBe("applied")
+    expect((await current()).state).toBe("CANCELLED")
+  })
+
+  it("a platform row signed by another key is refused: the resolver's dispute, the wallet's resolve", async () => {
+    await settling("PAYMENT_MARKED", null)
+    const dispute = await platformRow(
+      "DISPUTE",
+      "CONFIRMED",
+      wallets.settlementResolver
+    )
+    expect(await applyStepEffect(dispute.id, OPTIONS)).toBe("refused")
+    expect((await current()).state).toBe("PAYMENT_MARKED")
+
+    await settling("IN_CUSTODY", "BUYER_CANCELLATION")
+    const resolve = await platformRow(
+      "RESOLVE_DISPUTE",
+      "CONFIRMED",
+      wallets.platform
+    )
+    expect(await applyStepEffect(resolve.id, OPTIONS)).toBe("refused")
+    expect((await current()).state).toBe("IN_CUSTODY")
+    expect(await disputes()).toEqual([])
+  })
+
+  it("a wallet dispute in custody is judged by when it was sent (OD-B25), not when it was seen", async () => {
+    const deadline = new Date(Date.now() - MINUTE)
+    const adopted = (submittedAt: Date) =>
+      createEscrowTransaction(order, {
+        action: "DISPUTE",
+        status: "CONFIRMED",
+        signerRole: "BUYER",
+        signerAddress: buyer.keypair.publicKey(),
+        requestedById: null,
+        escrowId,
+        contractId,
+        submittedAt,
+        confirmedAt: new Date(),
+      })
+
+    await settling("IN_CUSTODY", null, { paymentDeadlineAt: deadline })
+    const inTime = await adopted(new Date(deadline.getTime() - 1))
+    expect(await applyStepEffect(inTime.id, OPTIONS)).toBe("applied")
+    expect((await current()).state).toBe("IN_DISPUTE")
+
+    await settling("IN_CUSTODY", null, { paymentDeadlineAt: deadline })
+    const late = await adopted(deadline)
+    expect(await applyStepEffect(late.id, OPTIONS)).toBe("refused")
+    expect((await current()).state).toBe("IN_CUSTODY")
   })
 })

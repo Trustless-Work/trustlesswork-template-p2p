@@ -38,6 +38,8 @@ interface ActionRule {
   readonly escrowStep: EscrowStep
   /** With respect to the deadline of the state the order is in. */
   readonly time?: "before deadline" | "after deadline"
+  /** The states where `time` applies; every `from` state when absent. */
+  readonly timeIn?: readonly OrderState[]
 }
 
 /** business-context.md §5 and domain-model.md §4. Nothing outside this table can happen. */
@@ -63,17 +65,20 @@ const RULES: Readonly<Record<OrderAction, ActionRule>> = {
     escrowStep: "APPROVE_AND_RELEASE",
     time: "before deadline",
   },
+  // FR-028 (OD-T05): from the deadline on, the timeout decides, not a person.
   BUYER_CANCELLATION: {
     from: ["CREATED", "IN_CUSTODY"],
     to: "CANCELLED",
     by: ["buyer"],
     escrowStep: "RESOLVE_DISPUTE",
+    time: "before deadline",
   },
   SELLER_CANCELLATION: {
     from: ["CREATED"],
     to: "CANCELLED",
     by: ["seller"],
     escrowStep: "RESOLVE_DISPUTE",
+    time: "before deadline",
   },
   DEPOSIT_TIMEOUT: {
     from: ["CREATED"],
@@ -96,11 +101,14 @@ const RULES: Readonly<Record<OrderAction, ActionRule>> = {
     escrowStep: "DISPUTE",
     time: "after deadline",
   },
+  // OD-B25: in custody, no dispute from the payment deadline on; after the notice, any time (BR-13).
   PARTY_DISPUTE: {
     from: ["IN_CUSTODY", "PAYMENT_MARKED"],
     to: "IN_DISPUTE",
     by: ["buyer", "seller"],
     escrowStep: "DISPUTE",
+    time: "before deadline",
+    timeIn: ["IN_CUSTODY"],
   },
   ARBITER_FOR_BUYER: {
     from: ["IN_DISPUTE"],
@@ -132,6 +140,8 @@ export interface OrderToMove extends OrderDeadlines {
   readonly sellerId: string
   /** The accepted cancellation that is still settling on-chain, if any. */
   readonly settlementIntent: OrderAction | null
+  /** When it was accepted: a party's dispute sent before it still wins (FR-020). */
+  readonly settlementIntentAt?: Date | null
 }
 
 export interface TransitionRequest {
@@ -230,12 +240,30 @@ function isActorOf(order: OrderToMove, actor: OrderActor): boolean {
   return actor.role === "arbiter" ? role === null : role === actor.role
 }
 
+/**
+ * FR-020, research §8.3: a party's dispute that was sent (landed, for a wallet) before the
+ * settlement intent was accepted wins in ledger order, judged as if there were no intent; the move
+ * drops the intent. One sent later is refused by the intent's lock.
+ */
+export function isDisputeBeforeIntent(
+  order: Pick<OrderToMove, "settlementIntent" | "settlementIntentAt">,
+  action: OrderAction,
+  at: Date
+): boolean {
+  return (
+    action === "PARTY_DISPUTE" &&
+    order.settlementIntent !== null &&
+    order.settlementIntentAt != null &&
+    at.getTime() < order.settlementIntentAt.getTime()
+  )
+}
+
 /** The new state, or why the order cannot move. */
 export function checkTransition(
   order: OrderToMove,
   { action, actor, at, hasDeclaration }: TransitionRequest
 ): TransitionResult {
-  const { from, to, by, time } = RULES[action]
+  const { from, to, by, time, timeIn = from } = RULES[action]
 
   if (!from.includes(order.state)) return { problem: "TRANSITION_NOT_ALLOWED" }
   if (!by.includes(actor.role) || !isActorOf(order, actor)) {
@@ -246,14 +274,17 @@ export function checkTransition(
     return { problem: "DECLARATION_MISSING" }
   }
 
-  if (order.settlementIntent !== null) {
+  if (
+    order.settlementIntent !== null &&
+    !isDisputeBeforeIntent(order, action, at)
+  ) {
     // Its time limit was checked when it was accepted.
     return order.settlementIntent === action
       ? { to }
       : { problem: "SETTLEMENT_PENDING" }
   }
 
-  if (time) {
+  if (time && timeIn.includes(order.state)) {
     const deadline = deadlineOf(order)
     if (!deadline) throw new Error("An order that waits has no deadline")
     const isOver = at.getTime() >= deadline.getTime()

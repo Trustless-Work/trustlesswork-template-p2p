@@ -50,7 +50,10 @@ describe("PATCH /api/me", () => {
     }
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual(expected)
-    expect(await (await GET(request(token), context)).json()).toEqual(expected)
+    expect(await (await GET(request(token), context)).json()).toEqual({
+      ...expected,
+      buyerPausedUntil: null,
+    })
     const untouched = await db.user.findUniqueOrThrow({
       where: { id: other.session.userId },
     })

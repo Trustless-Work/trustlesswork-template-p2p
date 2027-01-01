@@ -1,0 +1,14 @@
+{
+  "type": "https://docs.trustlesswork.com/trustless-work/v2-en/api-rest/errors/escrow-amounts-to-transfer-should-be-positive",
+  "title": "Validation Error",
+  "status": 422,
+  "code": "ESCROW_AMOUNTS_TO_TRANSFER_SHOULD_BE_POSITIVE",
+  "detail": "Transfer amounts must be positive.",
+  "instance": "/escrow/single-release/v2/resolve-dispute",
+  "traceId": "b484e5f8-fa81-435f-b786-82dc969c1bc2",
+  "extensions": {
+    "contractId": "CAFRUE4YJIFMTOWWL3FLBCKNXWYDCOGUP32EFIGKANTWMSYC4HOQISDM",
+    "type": "single-release",
+    "method": "resolve_dispute"
+  }
+}
