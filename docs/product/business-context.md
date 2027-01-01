@@ -1,6 +1,6 @@
 # P2P: Business Context
 
-> **Status:** Canonical · **Version:** 1.4.0 · **Adopted:** 2026-12-23 · **Last Amended:** 2026-12-25
+> **Status:** Canonical · **Version:** 1.5.0 · **Adopted:** 2026-12-23 · **Last Amended:** 2027-01-01
 >
 > Single source of truth for the P2P domain. Specs, plans, code and tests MUST conform to
 > it (Constitution, principle VI). It changes only through an explicit edit approved by the
@@ -73,7 +73,7 @@ There MUST NOT be any transition outside this table.
 ### Custody and release
 
 1. The buyer MUST NOT pay before the order is `IN_CUSTODY`.
-2. Principal in custody has only two counterparty destinations: the buyer or the seller. Every settlement (release to the buyer or return to the seller) is net of the protocol and platform fees disclosed in the fixed order conditions. An excess above the order amount returns to the seller, net of the same fees, when it is at least 0.01 of the asset and arrives no later than 7 days after the order is completed; the seller MUST be told before depositing.
+2. Principal in custody has only two counterparty destinations: the buyer or the seller. Every settlement (release to the buyer or return to the seller) is net of the protocol and platform fees disclosed in the fixed order conditions. Funds in custody that no settlement pays (an excess above the order amount, or a deposit that reaches the escrow of a cancelled order) return to the seller, net of the same fees, when they are at least 0.01 of the asset and arrive no later than 7 days after the order is completed or cancelled; the seller MUST be told before depositing.
 3. The asset MUST NOT be used or moved outside these rules by anyone, including the platform.
 4. The asset is released to the buyer only by the seller's confirmation or by the arbiter's decision.
 5. The buyer's payment notice is NOT proof of payment and MUST NOT release the asset.
@@ -83,14 +83,14 @@ There MUST NOT be any transition outside this table.
 
 7. The conditions of an order MUST NOT change after it is created.
 8. Every waiting step MUST have a time limit. No time limit acts while an order is on hold for review by an operator.
-9. If the time limit expires without a deposit or without a payment notice, the order is cancelled.
-10. The buyer may cancel before marking the payment, only after explicitly declaring they have not sent any money.
+9. If the time limit expires without a deposit or without a payment notice, the order is cancelled. From the payment time limit on, no party may open a dispute on that order.
+10. The buyer may cancel before marking the payment, only after explicitly declaring they have not sent any money. A user with three orders that reached custody as buyer and were cancelled by them or by the payment time limit within 24 hours cannot be the buyer of a new order for the next 24 hours.
 11. Either party may cancel in `CREATED` before a deposit (subject to rule 10 for the buyer); the seller MUST NOT unilaterally cancel an order that is already `IN_CUSTODY`.
 12. After `PAYMENT_MARKED`, the order MUST NOT be cancelled or released automatically because of time. If the confirmation time limit expires, it moves to dispute.
 
 ### Disputes
 
-13. Both parties MUST be able to open a dispute from `IN_CUSTODY` or `PAYMENT_MARKED`.
+13. Both parties MUST be able to open a dispute from `IN_CUSTODY` before the payment time limit expires, or from `PAYMENT_MARKED`.
 14. While a dispute is open, the asset stays in custody and time limits do not move it.
 15. The arbiter decides based on evidence: release to the buyer or return to the seller.
 
@@ -104,6 +104,7 @@ There MUST NOT be any transition outside this table.
 
 | Version | Date | Change |
 | --- | --- | --- |
+| 1.5.0 | 2027-01-01 | Amended `BR-02`: the 0.01 minimum and 7-day watch also cover deposits on a cancelled order (`OD-B26`). Amended `BR-09` and `BR-13`: no dispute in `IN_CUSTODY` from the payment time limit on (`OD-B25`). Amended `BR-10`: a 24-hour pause for a buyer after three cancellations in custody (`OD-B24`). |
 | 1.4.0 | 2026-12-25 | Amended `BR-02`: an excess returns automatically from 0.01 of the asset (`OD-B22`) and up to 7 days after the order is completed (`OD-B23`). |
 | 1.3.0 | 2026-12-24 | Amended `BR-02`: the disclosed fees also apply to an excess returned to the seller, who is told before depositing (`OD-B17`). Amended `BR-08`: no time limit acts on an order on hold (`OD-B20`). |
 | 1.2.0 | 2026-12-23 | Amended `BR-02`: disclosed fees apply to every settlement, including a return to the seller (`OD-B12`), because Trustless Work charges fees on dispute resolution too. |

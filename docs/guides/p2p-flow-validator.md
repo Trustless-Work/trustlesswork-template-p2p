@@ -57,18 +57,18 @@ shown as pending escrow transactions while the order keeps its state.
 | Id | Rule |
 | --- | --- |
 | BR-01 | Buyer must not pay before `IN_CUSTODY`; payment details hidden until then. Deposit proven on-chain. |
-| BR-02 | Principal goes only to buyer or seller. Every settlement is net of the disclosed fees. |
+| BR-02 | Principal goes only to buyer or seller. Every settlement is net of the disclosed fees. Leftover or late funds (≥ 0.01, ≤ 7 days after completion or cancellation) return to the seller. |
 | BR-03 | Nobody, including the platform, moves the asset outside these rules. |
 | BR-04 | Asset released to buyer only by seller confirmation or arbiter decision. |
 | BR-05 | Payment notice is not proof and never releases the asset. |
 | BR-06 | Release is irreversible. |
 | BR-07 | Order conditions never change after creation (no escrow `update` / `manage-milestones`). |
 | BR-08 | Every waiting step has a time limit. |
-| BR-09 | Deposit or payment-notice timeout → `CANCELLED`. |
-| BR-10 | Buyer may cancel before marking paid only with an explicit "I have not sent money" declaration. |
+| BR-09 | Deposit or payment-notice timeout → `CANCELLED`; no dispute from the payment deadline on. |
+| BR-10 | Buyer may cancel before marking paid only with an explicit "I have not sent money" declaration. Three custody cancellations as buyer in 24 h → 24 h without new buyer orders. |
 | BR-11 | Either party may cancel in `CREATED`; seller may never cancel once `IN_CUSTODY`. |
 | BR-12 | After `PAYMENT_MARKED`, no automatic cancel/release; confirmation timeout → `IN_DISPUTE`. |
-| BR-13 | Both parties can open a dispute from `IN_CUSTODY` or `PAYMENT_MARKED`. |
+| BR-13 | Both parties can open a dispute from `IN_CUSTODY` (before the payment deadline) or `PAYMENT_MARKED`. |
 | BR-14 | During a dispute the asset stays in custody; timers do not move it. |
 | BR-15 | Arbiter decides on evidence: release to buyer or return to seller (no principal split). |
 | BR-16 | Every state change is recorded with actor and time, together with the state. |
