@@ -70,6 +70,14 @@ export const MILESTONE_DESCRIPTION = "Buyer pays seller off-chain"
 /** The buyer's payment notice on milestone 0 (OD-T14): a signal, never an approval (TW-LC-2). */
 export const MILESTONE_STATUS_PAID = "payment_marked"
 
+/**
+ * Where Trustless Work takes its protocol fee: argument 1 of every `resolve_dispute` and
+ * `withdraw_remaining_funds` it builds. Measured on testnet (F-06 research §2); only testnet is
+ * supported (setup.md §7). A build that names another address is never signed.
+ */
+export const TRUSTLESS_WORK_FEE_ADDRESS =
+  "GDDL743M3SOW6GN4HOAKU5ACA7QN36ERFBXNHY5BS7HOR2DPOSGMRCYF"
+
 /** Two roles share a wallet (TW-ROLE-1, TW-ROLE-2, TW-ROLE-3, `OD-B06`). */
 export class EscrowRolesError extends Error {
   constructor() {
