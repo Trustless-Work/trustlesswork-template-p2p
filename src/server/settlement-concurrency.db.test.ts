@@ -210,12 +210,13 @@ describe("T009: two scheduler runs at once (FR-037)", () => {
     const gate = new Promise<void>((resolve) => {
       open = resolve
     })
-    // Run B reads the chain (not disputed) and waits on its build, as a real build takes seconds.
+    // Run B reads the chain (not disputed) and gets its build, which takes seconds to come back.
     const spy = vi
       .spyOn(tw, "buildDispute")
       .mockImplementationOnce(async (args) => {
+        const built = await build(args)
         await gate
-        return build(args)
+        return built
       })
     const options = { requestId: "t009-race", now: new Date() }
     const late = advanceSettlement(orderId, options)
