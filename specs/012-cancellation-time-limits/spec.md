@@ -231,8 +231,8 @@ once closed, who or what cancelled it.
   retried, the order stays *Returning funds*, and the operator is told once per run.
 - The platform keys are removed while orders are in custody: no settlement starts; the buyer's cancellation in custody is
   refused with "cancellation unavailable"; each tick logs it once; cancellations without custody keep working.
-- The buyer cancels after the payment deadline and before the platform acts: allowed; whichever intent is accepted first
-  names the cancellation (`BUYER_CANCELLATION` or `PAYMENT_TIMEOUT`).
+- The buyer cancels after the payment deadline and before the platform acts: refused with `DEADLINE_PASSED` (FR-028);
+  the platform's `PAYMENT_TIMEOUT` names the cancellation.
 - The resolve is sent twice: the network applies it once (research §5).
 - Two tabs cancel at once: one intent; the other gets the same answer.
 
@@ -291,7 +291,10 @@ once closed, who or what cancelled it.
   repeated; only the network ends a transaction (#77 Done when 1, escrow-integration §6).
 - **FR-018**: The order MUST move straight to `CANCELLED` only after the resolve's own transaction landed and a chain read
   shows the escrow resolved; the return and both fees MUST be money rows from its Horizon effects, to the stroop (OD-T11,
-  F-13 FR-015, #77).
+  F-13 FR-015, #77). The move's actor is whoever started the settlement: the buyer, the seller, or the platform for a
+  timeout. Only an order still in `CREATED` may end without a return; in `IN_CUSTODY` a balance below 0.01 or no escrow
+  read, and an escrow resolved without the platform's confirmed resolve, never move the order nor sign: each is one
+  integrity alert and a wait.
 - **FR-019**: The history MUST never show `IN_DISPUTE` for a cancellation, and the platform's cancellation dispute MUST
   NOT create a `Dispute` row (#77 Done when 3, OD-T04).
 - **FR-020**: A party's dispute that landed before the intent was accepted MUST win: the intent is dropped and the order
@@ -327,8 +330,9 @@ once closed, who or what cancelled it.
   refused from the payment deadline on (`DEADLINE_PASSED`, BR-09, BR-13, `OD-B25`); one sent from a wallet after it is
   alerted without a hold and the payment timeout returns the USDC. A dispute whose send time is before the deadline still
   wins. A dispute in `PAYMENT_MARKED` keeps no time rule (BR-13).
-- **FR-029**: A settlement or timeout MUST NOT start when the platform keys are missing; the buyer's cancellation in
-  custody is then refused as unavailable, and each run logs it once. A send refused for lack of XLM MUST be retried after
+- **FR-029**: A settlement or timeout that needs a key MUST NOT start when the platform keys are missing; the buyer's
+  cancellation in custody is then refused as unavailable, and each run that puts one off logs it once. A deposit timeout
+  on an order with no escrow needs no key and no call, and goes on, so the offer's liquidity is freed. A send refused for lack of XLM MUST be retried after
   the network ends it, and logged for the operator.
 - **FR-030**: The scheduler MUST keep its budget of 30 Trustless Work calls per run. The limits step MUST take at most half
   of it, one step per order per visit, in a rotation, so no order starves and the closed share stays. With a tick every

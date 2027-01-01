@@ -39,8 +39,8 @@ One PR. Files: `src/lib/trustless-work/client.ts`, `schemas.ts`, `fixtures/`, `s
   BR-09, BR-13, `OD-B25`)
 - [x] T006 `escrow-transactions.ts` effects of platform rows: cancellation `DISPUTE` → no move and no `Dispute` row;
   confirmation `DISPUTE` → `moveOrder(CONFIRMATION_TIMEOUT)` + one `Dispute` row (`PLATFORM`); `RESOLVE_DISPUTE` proven by
-  its hash and a chain read `resolved` → `movementsOf` rows, then `moveOrder(<intent>)` when not final (actor platform,
-  reason = intent); db tests: rows add up to the balance with E1's
+  its hash and a chain read `resolved` → `movementsOf` rows, then `moveOrder(<intent>)` when not final (actor: the
+  intent's starter, reason = intent); db tests: rows add up to the balance with E1's
   1.2440206 (0.0037320 / 0.0124402 / 1.2278484); a late resolve on a `CANCELLED` order writes rows only; history never has
   `IN_DISPUTE` for a cancellation; a resolve landed but the read not `resolved` yet stays pending (FR-018, FR-019,
   FR-026, FR-038, #77 Done when 3)
