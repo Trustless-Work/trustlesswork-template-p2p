@@ -334,7 +334,7 @@ describe("T033 payment timeout", () => {
     m = await inCustody()
     const { txHash } = await sent(m, "MARK_PAID", m.buyer, at(-MINUTE))
 
-    expect((await visit(MINUTE)).outcome).toBe("waiting")
+    expect(await visit(MINUTE)).toEqual({ outcome: "waiting", calls: 0 })
     expect((await current()).settlementIntent).toBeNull()
 
     // Never landed, and the node is past its time bound: it can never land.
