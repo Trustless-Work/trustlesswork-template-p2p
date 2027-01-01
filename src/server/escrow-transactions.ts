@@ -569,7 +569,7 @@ export async function applyStepEffect(
 }
 
 /** Who started the settlement (`OrderMove.actor`): the party who cancelled, or the platform. */
-function intentActor(
+export function intentActor(
   intent: NonNullable<Order["settlementIntent"]>,
   order: Pick<Order, "buyerId" | "sellerId">
 ): OrderActor {
