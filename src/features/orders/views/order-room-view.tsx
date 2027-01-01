@@ -34,8 +34,10 @@ interface OrderRoomViewProps {
 }
 
 /** Where the payment area goes: the parties after the deposit, and everyone at the end. */
-function paymentTitleOf({ state, role }: OrderDetail): string | null {
+function paymentTitleOf({ state, role, history }: OrderDetail): string | null {
   if (state === "COMPLETED") return "Result"
+  // A cancelled order shows the result of its return, when it had one (F-06).
+  if (state === "CANCELLED") return history.at(-1)?.txHash ? "Result" : null
   const isOpen = DETAILS_STATES.some((allowed) => allowed === state)
   return isOpen && role !== "arbiter" ? "Payment" : null
 }

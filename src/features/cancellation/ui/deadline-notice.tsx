@@ -59,13 +59,21 @@ export const DeadlineNotice = ({
     return null
   }
 
-  // The paying buyer's warning sits above "I have paid" (FR-042): here it is only heard.
+  // FR-042: the paying buyer reads it here, at the top, and again above "I have paid".
   const isPaying = state === "IN_CUSTODY" && role === "buyer"
   return (
     <>
-      {phase === "warning" && !isPaying ? (
+      {phase === "warning" ? (
         <Notice live={false} title={WARNING_TITLE}>
-          {consequence}
+          {isPaying ? (
+            <>
+              If you already paid, press <em>I have paid</em> now. After the
+              limit the {assetCode} returns to the seller and you can no longer
+              open a dispute.
+            </>
+          ) : (
+            consequence
+          )}
         </Notice>
       ) : (
         phase !== "over" && (

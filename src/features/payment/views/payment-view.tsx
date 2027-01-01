@@ -22,6 +22,10 @@ export function showsDetails({ role, state }: PaymentOrder): boolean {
   )
 }
 
+/** A cancelled order whose last move is a transaction: the return of its USDC (F-06). */
+export const hasReturn = ({ history }: PaymentOrder) =>
+  (history.at(-1)?.txHash ?? null) !== null
+
 /** Mirrors the rows of the details (SKELETONS.mdc). */
 const DetailsSkeleton = () => (
   <div className="flex flex-col gap-4" aria-hidden>
@@ -66,6 +70,16 @@ export const PaymentView = ({
   if (!order) return null
   if (order.state === "COMPLETED") {
     return <TradeResult orderId={orderId} assetCode={order.assetCode} />
+  }
+  if (order.state === "CANCELLED") {
+    // Only a cancellation that returned funds has rows to wait for; the others never will.
+    return hasReturn(order) ? (
+      <TradeResult
+        orderId={orderId}
+        assetCode={order.assetCode}
+        kind="return"
+      />
+    ) : null
   }
   if (!isAllowed) return null
 
@@ -125,6 +139,8 @@ export const PaymentView = ({
         clockOffset={order.clockOffset}
         // Not while held (no limit acts) nor while closing: the buyer must not pay then.
         showsTimeLeft={isPaying && isActive}
+        // While funds return or once the time is over, these are only the seller's details.
+        isPayable={!isPaying || (!order.isSettling && isOpen)}
       />
       {isPaying && (isActive || isFollowing("MARK_PAID")) && (
         <div className="border-t pt-6">

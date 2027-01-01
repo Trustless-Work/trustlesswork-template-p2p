@@ -175,20 +175,24 @@ describe("CancelOrderView", () => {
     ]) {
       expect(text).toContain(part)
     }
-    expect(text).not.toContain("No funds move")
+    expect(text).not.toContain("No deposit is in custody")
   })
 
   it.each([
     ["buyer", { actions: ["BUYER_CANCELLATION"] }],
     ["seller", CREATED_SELLER],
   ])(
-    "FR-032: before the deposit the %s reads that no funds move",
+    "FR-032: before the deposit the %s reads only what is always true",
     (_, overrides) => {
       show(overrides)
       open()
       const text = dialog().textContent ?? ""
-      expect(text).toContain("No funds move.")
-      expect(text).not.toMatch(/fee/)
+      // A partial deposit from outside the app cannot be known here (contract §4).
+      expect(text).toContain(
+        "No deposit is in custody. If any USDC reached the escrow, it returns to the seller, minus fees."
+      )
+      expect(text).not.toContain("No funds move")
+      expect(text).not.toContain("Trustless Work fee")
     }
   )
 

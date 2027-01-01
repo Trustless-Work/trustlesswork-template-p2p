@@ -252,6 +252,8 @@ describe("order room", () => {
       "Cancelled by the buyerThe USDC in escrow returned to the seller, minus the Trustless Work fee and the platform fee."
     )
     expect(text).not.toContain("About")
+    // The amounts are the result's, from the money rows, in the payment slot.
+    expect(text).toContain("Resultpayment area")
     expect(
       screen
         .getByRole("link", { name: /View the transaction/ })

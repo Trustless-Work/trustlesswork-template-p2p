@@ -124,7 +124,10 @@ export const CancelDialog = ({ order, onClose }: CancelDialogProps) => {
               {returnsFunds ? (
                 <Return order={order} />
               ) : (
-                <p className="text-sm">No funds move.</p>
+                <p className="text-sm">
+                  No deposit is in custody. If any {order.assetCode} reached the
+                  escrow, it returns to the seller, minus fees.
+                </p>
               )}
             </div>
           </DialogBody>

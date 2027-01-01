@@ -113,7 +113,7 @@ describe("DeadlineNotice", () => {
     expect(heard[0]).toContain("If the buyer does not mark paid in time")
   })
 
-  it("FR-042: the paying buyer hears the plain warning here and sees it above I have paid", async () => {
+  it("FR-042: the paying buyer hears the plain warning once and reads it in the top card", async () => {
     vi.useFakeTimers({ now: NOW })
     show({ state: "IN_CUSTODY", role: "buyer" })
     const { heard, stop } = watchRegion()
@@ -122,8 +122,11 @@ describe("DeadlineNotice", () => {
     expect(heard).toEqual([
       'Time is almost up. If you already paid, press "I have paid" now. After the limit the USDC returns to the seller and you can no longer open a dispute.',
     ])
-    // The box is in the payment area, not twice on the screen.
-    expect(screen.queryByText("Time is almost up")).toBeNull()
+    // Seen at the top too (the payment area repeats it above I have paid), heard only once.
+    expect(document.body.textContent).toContain(
+      "Time is almost upIf you already paid, press I have paid now. After the limit the USDC returns to the seller and you can no longer open a dispute."
+    )
+    expect(document.body.textContent).not.toContain("If you do not mark paid")
   })
 
   it("uses the server's clock", () => {

@@ -25,6 +25,8 @@ export const paymentOrderSchema = z.object({
       action: z.enum(["MARK_PAID", "APPROVE_AND_RELEASE"]),
     })
     .nullable(),
+  /** The last move of a cancelled order names its return transaction, if any (F-06). */
+  history: z.array(z.object({ txHash: z.string().nullable() })),
   /** Added by the room when it reads the order: how far the server's clock is from this one. */
   clockOffset: z.number(),
 })
