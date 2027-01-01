@@ -139,20 +139,20 @@ No dependency to start (against `contracts/cancellation-api.md`); wiring after #
 `src/features/cancellation/**`, `src/features/orders/utils/order-text.ts`, `src/features/orders/ui/next-step.tsx`,
 `src/features/orders/views/accept-offer-view.tsx`, `src/features/payment/ui/mark-paid-flow.tsx`.
 
-- [ ] T038 [P] `CancelDialog`: buyer's unchecked box with the `v1` text, send disabled until ticked; seller without it;
+- [x] T038 [P] `CancelDialog`: buyer's unchecked box with the `v1` text, send disabled until ticked; seller without it;
   fee lines and estimates, "No funds move." with nothing deposited; component tests + axe (FR-031, FR-032)
-- [ ] T039 [P] `DeadlineNotice` on `TimeLeft`: consequence text per state and role; warning from 5:00; one live region
+- [x] T039 [P] `DeadlineNotice` on `TimeLeft`: consequence text per state and role; warning from 5:00; one live region
   that changes at most twice per deadline; tests with fake timers (FR-033, FR-034, SC-007, #79 Done when 1 and 2)
-- [ ] T040 [P] Buyer warning in `mark-paid-flow.tsx`: shown at 5:00 and 4:59, not at 5:01, not for the seller, not held,
+- [x] T040 [P] Buyer warning in `mark-paid-flow.tsx`: shown at 5:00 and 4:59, not at 5:01, not for the seller, not held,
   not settling, not after the deadline; test (FR-042, SC-008, OD-B25)
 - [ ] T041 `describeStep`: *Returning funds* while settling with the buyer's do-not-pay warning; cancelled texts per
   reason and actor; "In dispute: not confirmed in time"; amounts, fees and `CopyRows` hashes; `ACTIONS` cancel wired to
   the dialog; tests per text (FR-035, FR-036)
 - [ ] T042 Accept page: `buyerPausedUntil` → text in local time, button disabled; `BUYER_PAUSED` answer shown the same
   way; tests (FR-012)
-- [ ] T043 Review against `DESIGN_SYSTEM`, `web-design-guidelines`, `vercel-react-best-practices`; screenshots 1280/390,
+- [x] T043 Review against `DESIGN_SYSTEM`, `web-design-guidelines`, `vercel-react-best-practices`; screenshots 1280/390,
   light/dark (quickstart Part B)
-- [ ] T044 Gate (#79 Done when 3)
+- [x] T044 Gate (#79 Done when 3)
 
 ## #74 Epic checks
 
