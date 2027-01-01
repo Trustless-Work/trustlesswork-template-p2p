@@ -119,6 +119,8 @@ describe("excessText (OD-B17)", () => {
       platformFeePercent: "1",
     })
     expect(text).toContain("at least 0.01 USDC")
-    expect(text).toContain("within 7 days after the order is completed")
+    expect(text).toContain(
+      "within 7 days after the order is completed or cancelled"
+    )
   })
 })

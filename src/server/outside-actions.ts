@@ -113,6 +113,7 @@ function currentOrder(orderId: string): Promise<OutsideContext["order"]> {
       buyerId: true,
       sellerId: true,
       settlementIntent: true,
+      settlementIntentAt: true,
       depositDeadlineAt: true,
       paymentDeadlineAt: true,
       confirmationDeadlineAt: true,

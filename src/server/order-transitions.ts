@@ -221,6 +221,10 @@ async function move(
 
   const { to } = result
   const version = order.version + 1
+  // FR-020: a party's dispute sent before the intent won; the intent is dropped with the move, in
+  // the same statement (the guard below still requires the intent this move was judged against).
+  const dropsIntent =
+    order.settlementIntent !== null && action !== order.settlementIntent
   // `holdAt` is checked again in the update itself: a hold set after the read, even one waiting on
   // this row, stops the move. So is the settlement intent: one accepted after the read (F-06,
   // `acceptSettlement` under the lock) stops any other move.
@@ -236,6 +240,7 @@ async function move(
       version,
       ...deadlineOnEntering(to, now, order.paymentWindowMinutes),
       ...(isFinalState(to) && { closedAt: now }),
+      ...(dropsIntent && { settlementIntent: null, settlementIntentAt: null }),
     },
   })
   if (count === 0) return null

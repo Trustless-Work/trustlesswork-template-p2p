@@ -135,7 +135,7 @@ Rules that apply across rows:
 - **Excess return (F-05 #71).** No transition. In the scheduler's hourly visit of a closed
   order (watched `EXCESS_WATCH_DAYS` = 7 days after `closedAt`, `OD-B23`), right after a
   complete `reconcileOrder`: `returnExcess` acts only on a `COMPLETED` order whose confirmed
-  release is applied, not held, with no open transaction, and whose money rows show at least
+  release is applied (or a `CANCELLED` one, below), not held, with no open transaction, and whose money rows show at least
   `MIN_EXCESS` = 0.01 (`OD-B22`). Until then it makes no Trustless Work call. Then: the balance
   (≥ 0.01 again), a chain read (released with the seller's approval), the build of
   `withdraw-remaining-funds` with the whole balance to `order.sellerAddress`, and the send: 4

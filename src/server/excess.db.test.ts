@@ -449,7 +449,14 @@ describe("returnExcess (T024, FR-017–FR-020)", () => {
           data: { status: "SUBMITTED", submittedAt: new Date() },
         }),
     ],
-    ["a CANCELLED order", async () => setOrder({ state: "CANCELLED" })],
+    [
+      "a CANCELLED order closed 7 days and 1 ms ago",
+      async () =>
+        setOrder({
+          state: "CANCELLED",
+          closedAt: new Date(Date.now() - 7 * DAY - 1),
+        }),
+    ],
     [
       "closed 7 days and 1 ms ago",
       async () => setOrder({ closedAt: new Date(Date.now() - 7 * DAY - 1) }),

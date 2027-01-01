@@ -95,22 +95,22 @@ Depends on Shared and #75 (same files, same developer). Files: `src/server/cance
 Depends on Shared. Files: `src/server/settlement.ts`, `src/domain/excess.ts`, `src/server/excess.ts`,
 `src/features/custody/utils/deposit-text.ts`.
 
-- [ ] T023 `advanceSettlement`: one step per call from `nextSettlementStep`; dispute with `storeBuilt(DISPUTE, serves)`
+- [x] T023 `advanceSettlement`: one step per call from `nextSettlementStep`; dispute with `storeBuilt(DISPUTE, serves)`
   + `platformSubmit(isPlatformDisputeInvocation)`; resolve for the balance just read + `platformSubmit(
   isResolveToSellerInvocation)`; db tests with a fake client: full path to `CANCELLED`; ≤ 5 calls per visit (FR-013–FR-017)
-- [ ] T024 Already disputed by a party after the intent → no second dispute, resolve pays the seller; party dispute
+- [x] T024 Already disputed by a party after the intent → no second dispute, resolve pays the seller; party dispute
   before the intent → `reconcileOrder` applies `PARTY_DISPUTE`, intent cleared, no funds move; db tests (FR-020, E2)
-- [ ] T025 Balance changed after the build: the resolve fails (`#17`) → next visit builds for the new balance; balance
+- [x] T025 Balance changed after the build: the resolve fails (`#17`) → next visit builds for the new balance; balance
   < 0.01 and never disputed → `CANCELLED` without on-chain step; db tests (FR-007, FR-017, `OD-B26`)
-- [ ] T026 Crash tests: stop after intent, dispute `BUILT`, `SUBMITTED`, `CONFIRMED`, resolve `BUILT`, `SUBMITTED`,
+- [x] T026 Crash tests: stop after intent, dispute `BUILT`, `SUBMITTED`, `CONFIRMED`, resolve `BUILT`, `SUBMITTED`,
   `CONFIRMED` without move; each resumes to `CANCELLED` with one dispute and one resolve landed; a `BUILT` row past
   `expiresAt` is rebuilt, a `SUBMITTED` one only ended by the network (SC-004, #77 Done when 1)
-- [ ] T027 Hold: a held order pauses at its next step and resumes after the lift; db test (FR-027, OD-B20)
-- [ ] T028 [P] `excess.ts` domain: `shouldReturnExcess` accepts `CANCELLED`; tests at 7 days and 7 days + 1 ms, 0.0099999
+- [x] T027 Hold: a held order pauses at its next step and resumes after the lift; db test (FR-027, OD-B20)
+- [x] T028 [P] `excess.ts` domain: `shouldReturnExcess` accepts `CANCELLED`; tests at 7 days and 7 days + 1 ms, 0.0099999
   and 0.01 (FR-041, OD-B26); `excessText` mentions cancelled orders
-- [ ] T029 `returnExcess` on `CANCELLED`: resolved escrow → withdraw; never disputed → dispute, then resolve at the next
+- [x] T029 `returnExcess` on `CANCELLED`: resolved escrow → withdraw; never disputed → dispute, then resolve at the next
   visit; `excessFromRows` counts `RETURN_TO_SELLER`; db tests; the scheduler budget test of T008 still holds (FR-041)
-- [ ] T030 Gate (#77 Done when 4)
+- [x] T030 Gate (#77 Done when 4)
 
 ## #78 Time limits
 
