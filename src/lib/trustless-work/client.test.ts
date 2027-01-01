@@ -537,7 +537,10 @@ describe("F-06: buildDispute and buildResolveDispute (FR-013, FR-014)", () => {
       dispute(recorded({ status: 200, body: { unsignedXdr: "AAAA" } }))
     )
 
-    expect(error).toMatchObject({ kind: "unexpected", operation: "buildDispute" })
+    expect(error).toMatchObject({
+      kind: "unexpected",
+      operation: "buildDispute",
+    })
   })
 
   it("without an API key: nothing is built", async () => {
