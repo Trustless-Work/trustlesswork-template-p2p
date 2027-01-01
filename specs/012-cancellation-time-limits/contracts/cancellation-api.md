@@ -47,8 +47,21 @@ Adds `buyerPausedUntil: string | null` (ISO 8601, UTC). The screen formats it in
 
 ## 4. `GET /api/orders/[id]` (existing, #79)
 
-No new field. The screen uses `isSettling`, `actions` (`BUYER_CANCELLATION` or `SELLER_CANCELLATION` when allowed, now hidden from the deadline on), `deadlineAt`, `history`
-(reason and actor of the last transition) and the money rows already returned for final orders.
+The screen uses `isSettling`, `actions` (`BUYER_CANCELLATION` or `SELLER_CANCELLATION` when allowed, now hidden from the deadline on), `deadlineAt` and `history`
+(reason, actor and `txHash` of the last transition; the `txHash` of a cancellation is its return, the resolve).
+
+Changes (#76):
+
+- `result` is also returned for `CANCELLED` orders, with the same shape as for `COMPLETED` (`tradeResultSchema`), from the
+  money rows only: `gross` = what left the escrow, `protocolFee`, `platformFee`, `net` = what the seller received,
+  `excessReturned`, `transactions` (every confirmed one of the order, such as `DEPLOY`, `FUND`, `DISPUTE`, then the return
+  `RESOLVE_DISPUTE`, with `txHash`). The amounts are `null` when nothing was returned or the rows do not add up: a
+  cancellation with no return also gets a `result`, with `null` amounts. Before this, `result` was returned only for
+  `COMPLETED`.
+- `isSettling` is `false` on a final order, even when `settlementIntent` is kept.
+
+The screen shows the result only when the move to `CANCELLED` has a `txHash` (the return), and asks again while the amounts
+are `null`, as for a completed order. A cancellation without a return shows no result area and never waits for rows.
 
 ## 5. Scheduler (`GET /api/cron/tick`, existing)
 

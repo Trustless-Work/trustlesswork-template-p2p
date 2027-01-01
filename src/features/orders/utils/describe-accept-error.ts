@@ -20,6 +20,11 @@ const BY_CODE: Readonly<Record<string, ErrorText>> = {
   OFFER_WITHDRAWN: GONE,
   OFFER_UNAVAILABLE: GONE,
   PAYMENT_METHOD_UNAVAILABLE: GONE,
+  BUYER_PAUSED: {
+    title: "You cannot buy for now",
+    description:
+      "You cancelled or let time run out on 3 orders in 24 hours. You can buy again later.",
+  },
   OWN_OFFER: {
     title: "This offer is yours",
     description: "Somebody else has to accept it.",
