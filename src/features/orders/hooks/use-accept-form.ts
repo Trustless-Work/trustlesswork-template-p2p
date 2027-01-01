@@ -17,6 +17,7 @@ import {
   type AcceptFormValues,
 } from "../schemas/accept-form.schema"
 import { createOrder } from "../services/orders.service"
+import { buyerPauseKey } from "./use-buyer-pause"
 import {
   type AmountUnit,
   type OfferToAccept,
@@ -68,6 +69,10 @@ export function useAcceptForm(offer: OfferToAccept, fees: FeePercents) {
       ) {
         setValue("accountId", null)
         await queryClient.invalidateQueries(paymentAccountsOptions)
+      }
+      // The pause's end time comes with the user: the dialog shows it in place of the form.
+      if (failure instanceof HttpError && failure.code === "BUYER_PAUSED") {
+        await queryClient.invalidateQueries({ queryKey: buyerPauseKey })
       }
     },
   })
