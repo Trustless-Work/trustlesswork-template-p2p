@@ -7,7 +7,11 @@ import { ApiError } from "@/lib/api/api-error"
 import { db } from "@/lib/db"
 import { createLogger } from "@/lib/logger"
 
-import { onHoldError, transitionError } from "./order-transitions"
+import {
+  onHoldError,
+  setSettlementIntent,
+  transitionError,
+} from "./order-transitions"
 
 /** The four ways an order is cancelled with funds that may have to go back (FR-011). */
 export type SettlementAction = SettlementIntent
@@ -83,10 +87,7 @@ export async function acceptSettlement(
       )
     }
 
-    const updated = await tx.order.update({
-      where: { id: orderId },
-      data: { settlementIntent: action, settlementIntentAt: now },
-    })
+    const updated = await setSettlementIntent(tx, orderId, action, now)
     if (buyerDeclaration !== null && actor.role === "buyer") {
       await tx.cancellationDeclaration.create({
         data: {

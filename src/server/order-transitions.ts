@@ -109,6 +109,23 @@ export async function clearHold(
   })
 }
 
+/**
+ * Marks the settlement an order is bound to (F-06, `acceptSettlement`), inside the caller's
+ * transaction, which holds the lock of the order row. A mark, never a state: from then on only
+ * that action's move passes (FR-011), and `moveOrder` keeps it after the move.
+ */
+export async function setSettlementIntent(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  intent: NonNullable<Order["settlementIntent"]>,
+  at: Date
+): Promise<Order> {
+  return tx.order.update({
+    where: { id: orderId },
+    data: { settlementIntent: intent, settlementIntentAt: at },
+  })
+}
+
 /** The answer for a transition that `checkTransition` refuses. */
 export function transitionError(problem: TransitionProblem): ApiError {
   const { status, text } = PROBLEMS[problem]
