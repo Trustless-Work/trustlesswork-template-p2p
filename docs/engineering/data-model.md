@@ -110,7 +110,9 @@ Route handlers get all this from `withRequest` (`src/lib/api/with-request.ts`).
   `WHERE availableAmount >= amount`.
 - `settlementIntent` marks an accepted cancellation or timeout whose on-chain steps are
   unfinished. It locks the order and lets the scheduler resume. **It is not a state** (§5
-  of the business context stays closed).
+  of the business context stays closed). It stays on the order after `CANCELLED`, and `settlementIntentAt` is when the
+  cancellation was accepted: the buyer pause of `OD-B24` counts from it. It is cleared only when a party step that
+  landed before it wins (F-06).
 - Bank details, bank references and notes are encrypted (AES-256-GCM, `DATA_ENCRYPTION_KEY`) with
   `src/lib/encryption.ts`. Each value is bound to its table, field and owner: copying one to another
   row means decrypting it and encrypting it again.

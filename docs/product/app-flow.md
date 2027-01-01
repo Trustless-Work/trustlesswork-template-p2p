@@ -102,6 +102,14 @@ user, conditions, chat, escrow panel and history.
   return ran (F-05 #71), what was returned to the seller above the order. Until the payout is read on the network
   and adds up, it says the amounts are being recorded, with no figures. Below, one link per transaction of the order
   (escrow created, deposit, payment notice, release, excess returned). A deposit sent outside the page is not listed.
+- **Time limits and cancellation (F-06).** Each waiting state shows a countdown from the server's clock and what
+  happens at zero; it warns in the last 5 minutes and screen readers hear the warning once and the end once. In the
+  last 5 minutes of `IN_CUSTODY` the buyer reads: if you already paid, press *I have paid* now; when time ends the USDC
+  returns to the seller and you can no longer open a dispute (`OD-B25`). *Cancel* opens a dialog; the buyer's has an
+  unchecked box "I have not sent any money to the seller for this order." and says the fees the seller bears when USDC
+  returns. While funds return, both see *Returning funds* and no action. A `CANCELLED` order says who or what cancelled
+  it (the buyer, the seller, no deposit in time, not paid in time, the arbiter) with the returned amount, both fees and
+  the transactions. A buyer in the 24-hour pause (`OD-B24`) is told until when when accepting an offer.
 - The **Chat** is for the buyer and the seller, and the arbiter while the order is `IN_DISPUTE` (read only). Text
   only, 1–1 000 characters, at most 10 messages per person in 60 s; shown as plain text, never as HTML. New messages
   arrive every 5 s while the page is visible. Once the order is `COMPLETED` or `CANCELLED` it is read-only and keeps

@@ -60,13 +60,13 @@ signer, and the rules it implements. The server enforces every precondition
 
 | # | Action | From → to | On-chain (signer) | Rules |
 | --- | --- | --- | --- | --- |
-| B-1 | Accept a sell offer | — → `CREATED` | — | §4.2, BR-07 |
+| B-1 | Accept a sell offer (refused during a buyer pause, `OD-B24`) | — → `CREATED` | — | §4.2, BR-07, BR-10 |
 | B-2 | Publish or withdraw a buy offer | (offer) | — | §2, `OD-B10` |
 | B-3 | Cancel before deposit, with no-payment declaration | `CREATED` → `CANCELLED` | — (return to seller via platform if a partial deposit exists) | BR-10, BR-11 |
 | B-4 | View seller payment details | `IN_CUSTODY`, `PAYMENT_MARKED`, `IN_DISPUTE` | — | `OD-B09` |
 | B-5 | Mark paid, with an optional receipt | `IN_CUSTODY` → `PAYMENT_MARKED` | `change-milestone-status` (buyer) | BR-01, BR-05, `OD-B14` |
 | B-6 | Cancel before marking paid, with no-payment declaration | `IN_CUSTODY` → `CANCELLED` | `dispute` (platform wallet) → `resolve-dispute` to seller (settlement resolver) | BR-10, `OD-T04` |
-| B-7 | Open dispute | `IN_CUSTODY` / `PAYMENT_MARKED` → `IN_DISPUTE` | `dispute` (buyer) | BR-13 |
+| B-7 | Open dispute | `IN_CUSTODY` (before the payment deadline) / `PAYMENT_MARKED` → `IN_DISPUTE` | `dispute` (buyer) | BR-13, `OD-B25` |
 | B-8 | Submit evidence | `IN_DISPUTE` | — | BR-15, `OD-B07` |
 | B-9 | Send chat message | any non-final state | — | `OD-B11` |
 
@@ -79,7 +79,7 @@ signer, and the rules it implements. The server enforces every precondition
 | S-3 | Cancel before deposit | `CREATED` → `CANCELLED` | — (return via platform if a partial deposit exists) | BR-11, `OD-B01` |
 | S-4 | Deposit | `CREATED` → `IN_CUSTODY` | `deploy` then `fund` (seller); platform verifies | §4.3, BR-01, BR-03 |
 | S-5 | Confirm payment received | `PAYMENT_MARKED` → `COMPLETED` | `approve-and-release-milestones` (seller) | BR-04, BR-06 |
-| S-6 | Open dispute | `IN_CUSTODY` / `PAYMENT_MARKED` → `IN_DISPUTE` | `dispute` (seller) | BR-13 |
+| S-6 | Open dispute | `IN_CUSTODY` (before the payment deadline) / `PAYMENT_MARKED` → `IN_DISPUTE` | `dispute` (seller) | BR-13, `OD-B25` |
 | S-7 | Submit evidence | `IN_DISPUTE` | — | BR-15, `OD-B07` |
 | S-8 | Send chat message | any non-final state | — | `OD-B11` |
 
@@ -108,7 +108,7 @@ an order where it is a party (never possible by §2 of `engineering/escrow-integ
 | P-5 | Payment-window timeout (offer window) | `IN_CUSTODY` → `CANCELLED` | `dispute` (platform wallet) → `resolve-dispute` to seller (settlement resolver) | BR-09, `OD-T04` |
 | P-6 | Confirmation timeout (60 min) | `PAYMENT_MARKED` → `IN_DISPUTE` | `dispute` (platform wallet) | BR-12, `OD-T15` |
 | P-7 | Execute an accepted buyer cancellation (B-6) | `IN_CUSTODY` → `CANCELLED` | same as P-5 | BR-10 |
-| P-8 | Return excess funds after settlement | final states | `withdraw-remaining-funds` to seller (settlement resolver) | BR-02 |
+| P-8 | Return excess or late funds after settlement (from 0.01, up to 7 days after closing) | final states | `withdraw-remaining-funds` to seller (settlement resolver); on a cancelled escrow never resolved, `dispute` (platform wallet) → `resolve-dispute` to seller | BR-02, `OD-B22`, `OD-B23`, `OD-B26` |
 | P-9 | Ingest webhooks and reconcile | confirms pending transitions | reads | BR-16 |
 | P-10 | Dispute SLA alert (48 h) | none — alert only | — | BR-14, `OD-B03` |
 
@@ -122,6 +122,6 @@ Who may start which transition. Anything not listed is forbidden.
 | From \ To | `IN_CUSTODY` | `PAYMENT_MARKED` | `IN_DISPUTE` | `COMPLETED` | `CANCELLED` |
 | --- | --- | --- | --- | --- | --- |
 | `CREATED` | Seller (deposit), confirmed by platform | — | — | — | Buyer (with declaration), seller, platform (timeout) |
-| `IN_CUSTODY` | — | Buyer | Buyer, seller | — | Buyer (with declaration), platform (timeout) |
+| `IN_CUSTODY` | — | Buyer | Buyer, seller (before the payment deadline) | — | Buyer (with declaration), platform (timeout) |
 | `PAYMENT_MARKED` | — | — | Buyer, seller, platform (timeout) | Seller | — |
 | `IN_DISPUTE` | — | — | — | Arbiter | Arbiter |

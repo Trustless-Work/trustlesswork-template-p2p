@@ -119,6 +119,7 @@ used by this app.
 | TW-LC-4 | There is **no refund to the funder without a dispute**: returning funds before settlement means `dispute` → `resolve-dispute`. |
 | TW-LC-5 | Over-funding is possible. A normal release pays the configured `amount`; the excess is recovered after settlement with `withdraw-remaining-funds`. |
 | TW-LC-6 | Approvals are not reset by a dispute or its resolution. |
+| TW-LC-7 | After `resolve-dispute` the on-chain escrow reads `dispute.isDisputed: false` and `dispute.resolved: true` for good; `released` stays `false`. `fund` is accepted on a disputed and on a resolved escrow. A resolve whose distribution no longer equals the balance lands as a failed transaction (contract error `#17`, `STELLAR_TX_OPERATION_FAILED`) and still costs its network fee. The built call is `resolve_dispute(dispute_resolver, trustless_work_address, distributions)`; `dispute` builds `dispute_escrow(signer, reason)`. Measured on testnet 2027-01-01 (`specs/012-cancellation-time-limits/research.md`). |
 
 ## 6. Reads
 
@@ -271,5 +272,9 @@ Source: [Getting started](https://docs.trustlesswork.com/trustless-work/v2-en/es
 | `STELLAR_TX_INSUFFICIENT_BALANCE` / `STELLAR_TX_NO_SOURCE_ACCOUNT` | — | Signer has no XLM or no account. |
 | `STELLAR_STATE_ARCHIVED` | 409 | Restore with `restoreXdr`, then retry. |
 | `STELLAR_SIMULATION_FAILED` | 503 | The contract refused the call in simulation (`contractCode` in the body); seen for a status change on a settled escrow. |
+| `ESCROW_NOT_IN_DISPUTE` | 409 | Resolve built on an escrow not disputed (also after a resolve or a release). Measured 2027-01-01. |
+| `ESCROW_ALREADY_RESOLVED` | 409 | Dispute built on a resolved escrow. Measured 2027-01-01. |
+| `ESCROW_OPENED_FOR_DISPUTE_RESOLUTION` | 409 | Approve-and-release built on a disputed escrow. Measured 2027-01-01. |
+| `ESCROW_AMOUNTS_TO_TRANSFER_SHOULD_BE_POSITIVE` | 422 | A distribution of 0 (a resolve at balance 0); an empty list is `400 BAD_REQUEST`. Measured 2027-01-01. |
 
 The full catalog lives in the [errors reference](https://docs.trustlesswork.com/trustless-work/v2-en/api-rest/errors).

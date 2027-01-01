@@ -101,7 +101,7 @@ and "Submit" happen on the server; "Sign" happens in the actor's wallet.
 | `CREATED` → `IN_CUSTODY` | Deposit (seller) | `deploy` (seller) → `fund` for the order amount (seller). | Deposit verification (§7) passes. | §4.3, BR-01, BR-03 |
 | `IN_CUSTODY` → `PAYMENT_MARKED` | Mark paid (buyer) | `change-milestone-status` index 0 → `payment_marked` (buyer). Evidence: `p2p-evidence:<id>` of the buyer's latest `PAYMENT_RECEIPT`, or none; never a file, a bank reference or a name. The build is checked to be exactly this call before it is stored. | The notice's own transaction found successful by its hash; no status read (it can change later). From a wallet: its landed call, decoded. | BR-05 |
 | `IN_CUSTODY` → `CANCELLED` | Buyer cancels with declaration, or payment-window timeout (platform) | `dispute` with reason `CANCELLATION` (platform wallet) → `resolve-dispute` 100 % of balance to seller (settlement resolver). | `escrow.dispute_resolved` and a chain read show the seller distribution. | BR-09, BR-10, `OD-T04` |
-| `IN_CUSTODY` / `PAYMENT_MARKED` → `IN_DISPUTE` | Open dispute (buyer or seller) | `dispute` with reason `PARTY_DISPUTE` (that party). | Escrow reads as disputed. | BR-13, BR-14 |
+| `IN_CUSTODY` / `PAYMENT_MARKED` → `IN_DISPUTE` | Open dispute (buyer or seller); from `IN_CUSTODY` only before the payment deadline (`OD-B25`: a later one from a wallet is alerted without a hold) | `dispute` with reason `PARTY_DISPUTE` (that party). | Escrow reads as disputed. | BR-13, BR-14 |
 | `PAYMENT_MARKED` → `IN_DISPUTE` | Confirmation timeout (platform) | `dispute` with reason `CONFIRMATION_TIMEOUT` (platform wallet). | Escrow reads as disputed. | BR-12 |
 | `PAYMENT_MARKED` → `COMPLETED` | Confirm payment (seller) | `approve-and-release-milestones` `[0]` (seller), one atomic transaction (`OD-T03`). The server decodes what Trustless Work built and stores it only if it is exactly that call on the order's escrow, by its seller. | Its own transaction landed, a chain read shows released with the seller's approval, and the Horizon effects pay exactly the order amount: payout + both fees, to the stroop. Otherwise `MONEY_MISMATCH`, no money rows, and the order still ends as the chain shows. | BR-04, BR-06 |
 | `IN_DISPUTE` → `COMPLETED` | Decide for buyer (arbiter) | `resolve-dispute`: order amount to buyer, excess (if any) to seller (arbiter wallet). | Chain read shows resolved with that distribution. | BR-15 |
@@ -150,6 +150,17 @@ Rules that apply across rows:
   visit, at most hourly. Without the key the app runs, and each tick logs `cron.excess_off`
   once. Each run visits one due closed order before the open ones (`CLOSED_SHARE`), so `N`
   closed orders due at once are all visited within `N` runs, whatever the open load.
+- **Cancellation with custody, measured on testnet (F-06, `specs/012-cancellation-time-limits/research.md` §2–§5).**
+  `dispute_escrow(platform, "CANCELLATION <orderId>")` by the platform wallet, then
+  `resolve_dispute(resolver, <Trustless Work fee address>, { seller: balance })` by the settlement resolver. Both fees are
+  taken on the whole balance, rounded down like a release. After the resolve the escrow reads `isDisputed: false`,
+  `resolved: true`, balance 0. A deposit can land on a disputed escrow; a resolve built for an older balance fails on the
+  network (contract error `#17`) and is built again. The resolver can resolve a dispute a party opened. After a resolve,
+  `withdraw-remaining-funds` returns a late deposit. The settlement is locked by `settlementIntent`; a party step that
+  landed before the intent was accepted wins in ledger order and drops the intent.
+- **Late deposits on a cancelled order (`OD-B26`).** The excess return above also runs on a `CANCELLED` order, with the
+  same minimum and window: `withdraw-remaining-funds` when the escrow reads resolved or released; otherwise the platform's
+  `dispute` then the resolver's `resolve-dispute`, one step per hourly visit.
 - **Dispute reasons on-chain** are fixed codes (`PARTY_DISPUTE`, `CONFIRMATION_TIMEOUT`,
   `CANCELLATION`) plus the order id. User text stays in the app (`OD-B07`).
 
@@ -401,6 +412,6 @@ an order is re-checked when no confirmation arrived in time and after any webhoo
 | G-11 | `withdraw-remaining-funds` charges **both fees** (measured on testnet 2026-12-24, TW-FEE-3): returning an excess to the seller costs them 0.3 % + the platform fee of that excess, rounded down like a release (again on 2026-12-25, F-05 #71: an excess of 0.05 USDC gave the seller 0.0493500, protocol 0.0001500, platform 0.0005000, escrow 0). Both fees are recorded as `PROTOCOL_FEE` and `PLATFORM_FEE` rows of the withdraw (F-13 #57): without them the ledger is short by those fees, and the balance check of §8 step 5 (`isBalanced`) raises `MONEY_MISMATCH`. | The seller bears them and is told before depositing (BR-02 v1.3.0, `OD-B17`). | F-04 research §3, F-05 |
 | G-13 | Users have no XLM for network fees (TW-TX-6, CV-11). | Friendbot during onboarding on testnet; mainnet pending. | `OD-T16`, `OD-T17` |
 | G-14 | A user can sign and submit a role action directly on Stellar, outside the app (for example, a seller releasing before the payment notice). | Reconciliation compares chain and order. An allowed and verified action is adopted as a confirmed transaction. Anything else raises an integrity alert for the operator, and a hold only if it moved money, changed a role or the configuration, or came from the platform's keys (`OD-B19`). A stranger causes neither. A hold refuses every build, send and move (`409 ORDER_ON_HOLD`), never sets a state, and is lifted with `pnpm orders:lift-hold` (`OD-B20`, [`operations.md`](../guides/operations.md)). | F-13 (#59) |
-| G-15 | A buyer who accepts and cancels repeatedly makes the seller pay fees on each return (`OD-B12`). | Fees shown before the deposit. Review limits in the F-06 spec. | F-06 |
+| G-15 | A buyer who accepts and cancels repeatedly makes the seller pay fees on each return (`OD-B12`). | Fees shown before the deposit; a 24-hour buyer pause after three cancellations in custody (their own or by the payment time limit) within 24 hours (`OD-B24`, BR-10). A new wallet escapes it. | F-06 |
 | G-16 | The page's confirm route applies the app's own step at once, but it cannot know a party's wallet step that landed earlier and is not adopted yet (FR-036). | It defers behind every earlier step the database knows; reconciliation adopts a wallet step later and judges it against the state then. A move already applied is not reordered. | F-05 (#67) |
 | G-12 | v2 is beta: endpoints and fields may change. | Re-verify `platforms/trustless-work.md` before each plan; Zod-validate every response. | Every plan |
