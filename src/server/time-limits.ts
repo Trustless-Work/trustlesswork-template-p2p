@@ -238,7 +238,7 @@ async function depositTimeout(
   }
   if (!isStill(await loadOrder(order.id), "CREATED")) return "waiting"
   for (const status of statuses) {
-    if (status.status === "SUBMITTED") return "waiting"
+    // One still sent is refused by `acceptSettlement` (in flight): it waits there.
     if (status.action !== "FUND" || status.status !== "CONFIRMED") continue
     const fund = await db.escrowTransaction.findUniqueOrThrow({
       where: { id: status.id },

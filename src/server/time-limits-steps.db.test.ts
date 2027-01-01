@@ -489,20 +489,13 @@ describe("T034 confirmation timeout", () => {
     expect(await disputes()).toEqual([])
   })
 
-  it("a release sent in time, still not seen, holds the dispute back", async () => {
+  it("a release sent in time, not landed yet, holds the dispute back: not even built", async () => {
     m = await paymentMarked()
-    const { xdr, txHash } = await sent(
-      m,
-      "APPROVE_AND_RELEASE",
-      m.seller,
-      at(-MINUTE)
-    )
-    lands(xdr, at(-MINUTE))
-    chain.unseen.add(txHash)
+    const { xdr } = await sent(m, "APPROVE_AND_RELEASE", m.seller, at(-MINUTE))
 
-    expect((await visit(MINUTE)).outcome).toBe("waiting")
+    expect(await visit(MINUTE)).toEqual({ outcome: "waiting", calls: 0 })
     expect(chain.calls).not.toContain("buildDispute")
-    chain.unseen.delete(txHash)
+    lands(xdr, at(-MINUTE + 5000))
     await visit(2 * MINUTE)
     expect((await current()).state).toBe("COMPLETED")
   })
