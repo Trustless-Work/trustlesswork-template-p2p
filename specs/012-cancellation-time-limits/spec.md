@@ -273,7 +273,8 @@ once closed, who or what cancelled it.
   counted cancellations fall within 24 hours, the pause runs from the third's time until 24 hours after it. Accepting an
   offer during the pause is refused with `BUYER_PAUSED` and the end time, and the screen says "You cancelled or let time
   run out on 3 orders in 24 hours. You can buy again after <date and time>." in the user's local time. Selling is never
-  paused.
+  paused. A paused user's buy offers stay listed and they may still publish them; whoever takes one gets
+  `OFFER_UNAVAILABLE`, never a word about the pause.
 
 ### Return funds through the settlement resolver (#77)
 
