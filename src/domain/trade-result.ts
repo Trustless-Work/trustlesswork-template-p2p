@@ -15,9 +15,9 @@ export interface ResultTransaction {
 }
 
 /**
- * What a completed trade paid (contract §5), only from the money rows. The amounts are null while
- * the rows of the release are missing or do not add up to the order amount: never a figure that
- * the rows do not support.
+ * What a completed trade paid (contract §5), or what a cancelled one returned to the seller (F-06
+ * contract §4), only from the money rows. The amounts are null while the rows of the release or
+ * the return are missing or do not add up: never a figure that the rows do not support.
  */
 export interface TradeResult {
   readonly gross: DecimalAmount | null
@@ -60,6 +60,20 @@ function releaseAmounts(
     : null
 }
 
+/** The confirmed transactions, then each one the rows prove and the app did not send, once. */
+function withProven(
+  confirmed: readonly ResultTransaction[],
+  proven: readonly ResultTransaction[]
+): ResultTransaction[] {
+  const transactions = [...confirmed]
+  for (const { action, txHash } of proven) {
+    if (!transactions.some((known) => known.txHash === txHash)) {
+      transactions.push({ action, txHash })
+    }
+  }
+  return transactions
+}
+
 /**
  * The result of a completed order from its rows. The release is the one transaction that paid
  * the buyer; its proof and the excess returns are listed even when they were done outside the
@@ -87,16 +101,12 @@ export function tradeResultOf(
       : null
   const excess = rows.filter(({ kind }) => kind === "EXCESS_TO_SELLER")
 
-  const transactions = [...confirmed]
-  const add = (action: string, txHash: string) => {
-    if (!transactions.some((known) => known.txHash === txHash)) {
-      transactions.push({ action, txHash })
-    }
-  }
-  if (releaseHash && releaseHashes.length === 1) {
-    add("APPROVE_AND_RELEASE", releaseHash)
-  }
-  for (const { txHash } of excess) add("WITHDRAW_EXCESS", txHash)
+  const transactions = withProven(confirmed, [
+    ...(releaseHash && releaseHashes.length === 1
+      ? [{ action: "APPROVE_AND_RELEASE", txHash: releaseHash }]
+      : []),
+    ...excess.map(({ txHash }) => ({ action: "WITHDRAW_EXCESS", txHash })),
+  ])
 
   return {
     gross: amounts?.gross ?? null,
@@ -105,5 +115,83 @@ export function tradeResultOf(
     net: amounts?.net ?? null,
     excessReturned: sumOf(excess),
     transactions,
+  }
+}
+
+const NOTHING = "0" as DecimalAmount
+const RETURN_KINDS: readonly MovementKind[] = [
+  "RETURN_TO_SELLER",
+  "PROTOCOL_FEE",
+  "PLATFORM_FEE",
+]
+
+/**
+ * What left the escrow for the seller in one return, or null when its rows are not one: exactly one
+ * return to the seller above 0, at most one row of each fee, and nothing else in that transaction.
+ */
+function returnAmounts(rows: readonly ResultRow[]): Amounts | null {
+  const of = (kind: MovementKind) => rows.filter((row) => row.kind === kind)
+  const [returned, ...more] = of("RETURN_TO_SELLER")
+  const protocol = of("PROTOCOL_FEE")
+  const platform = of("PLATFORM_FEE")
+  if (
+    !returned ||
+    more.length > 0 ||
+    protocol.length > 1 ||
+    platform.length > 1 ||
+    rows.some(({ kind }) => !RETURN_KINDS.includes(kind)) ||
+    compareAmounts(returned.amount, NOTHING) <= 0
+  ) {
+    return null
+  }
+  const net = sumOf([returned])
+  const protocolFee = sumOf(protocol)
+  const platformFee = sumOf(platform)
+  return {
+    gross: sumAmounts([net, protocolFee, platformFee]),
+    protocolFee,
+    platformFee,
+    net,
+  }
+}
+
+/**
+ * The result of a cancelled order (contract §4), in the shape of a completed one, from its rows. The
+ * return is the one transaction that moved the order to `CANCELLED` (`returnHash`, null when it
+ * moved with no return): `gross` is what left the escrow, `net` what the seller received. A later
+ * return on the closed order (a resolve or a withdraw of funds that arrived after, OD-B26) is never
+ * the cancellation's: it counts in `excessReturned`, net of its fees, like a completed order's.
+ */
+export function cancelResultOf(
+  returnHash: string | null,
+  rows: readonly ResultRow[],
+  confirmed: readonly ResultTransaction[]
+): TradeResult {
+  const amounts =
+    returnHash === null
+      ? null
+      : returnAmounts(rows.filter(({ txHash }) => txHash === returnHash))
+  const late = rows.filter(
+    ({ kind, txHash }) =>
+      (kind === "RETURN_TO_SELLER" && txHash !== returnHash) ||
+      kind === "EXCESS_TO_SELLER"
+  )
+
+  return {
+    gross: amounts?.gross ?? null,
+    protocolFee: amounts?.protocolFee ?? null,
+    platformFee: amounts?.platformFee ?? null,
+    net: amounts?.net ?? null,
+    excessReturned: sumOf(late),
+    transactions: withProven(confirmed, [
+      ...(amounts && returnHash !== null
+        ? [{ action: "RESOLVE_DISPUTE", txHash: returnHash }]
+        : []),
+      ...late.map(({ kind, txHash }) => ({
+        action:
+          kind === "EXCESS_TO_SELLER" ? "WITHDRAW_EXCESS" : "RESOLVE_DISPUTE",
+        txHash,
+      })),
+    ]),
   }
 }

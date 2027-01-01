@@ -121,8 +121,8 @@ action while it settles.
 5. **Given** the buyer's notice was sent and not confirmed, **Then** the cancellation is refused.
 6. **Given** `PAYMENT_MARKED`, **Then** the buyer cannot cancel.
 7. **Given** a user whose third counted cancellation (FR-012) was accepted at 10:00, **When** they accept an offer as
-   buyer at 09:59 the next day, **Then** it is refused (`BUYER_PAUSED`) with the time they can buy again; at 10:00 it is
-   accepted.
+   buyer at 09:59 the next day, **Then** it is refused (`BUYER_PAUSED`) and the screen says when they can buy again
+   (`buyerPausedUntil` of `GET /api/me`); at 10:00 it is accepted.
 
 ---
 
@@ -271,9 +271,10 @@ once closed, who or what cancelled it.
   `BUYER_CANCELLATION` or `PAYMENT_TIMEOUT`; its time is when the cancellation was accepted or the timeout decided
   (`settlementIntentAt`). A cancellation in `CREATED`, by the seller, or by the deposit timeout never counts. When 3
   counted cancellations fall within 24 hours, the pause runs from the third's time until 24 hours after it. Accepting an
-  offer during the pause is refused with `BUYER_PAUSED` and the end time, and the screen says "You cancelled or let time
+  offer during the pause is refused with `BUYER_PAUSED`; the screen reads the end time from `GET /api/me` and says "You cancelled or let time
   run out on 3 orders in 24 hours. You can buy again after <date and time>." in the user's local time. Selling is never
-  paused.
+  paused. A paused user's buy offers stay listed and they may still publish them; whoever takes one gets
+  `OFFER_UNAVAILABLE`, never a word about the pause.
 
 ### Return funds through the settlement resolver (#77)
 

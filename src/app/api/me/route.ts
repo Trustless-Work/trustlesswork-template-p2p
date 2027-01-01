@@ -7,13 +7,21 @@ import { requireSession } from "@/lib/auth/session"
 import { toUserResponse } from "@/lib/auth/user-response"
 import { db } from "@/lib/db"
 import { displayNameSchema } from "@/lib/schemas/display-name.schema"
+import { buyerPausedUntil } from "@/server/orders"
 
 type Context = RouteContext<"/api/me">
 
+/** The user of the session and, for the accept page, the end of their buyer pause (OD-B24). */
 export const GET = withRequest<Context, NextRequest>(
   { action: "user.read", entityType: "User" },
-  async (request) =>
-    Response.json(toUserResponse(await requireSession(request)))
+  async (request) => {
+    const session = await requireSession(request)
+    const pausedUntil = await buyerPausedUntil(session.userId, new Date())
+    return Response.json({
+      ...toUserResponse(session),
+      buyerPausedUntil: pausedUntil?.toISOString() ?? null,
+    })
+  }
 )
 
 export const PATCH = withRequest<Context, NextRequest>(

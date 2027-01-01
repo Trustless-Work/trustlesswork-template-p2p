@@ -1,12 +1,14 @@
 import "server-only"
 
+import { mayNoticeStillMove } from "@/domain/cancellation-rules"
 import { checkTransition, type OrderActor } from "@/domain/order-state-machine"
-import type { Order } from "@/generated/prisma/client"
+import type { Order, Prisma } from "@/generated/prisma/client"
 import type { SettlementIntent } from "@/generated/prisma/enums"
 import { ApiError } from "@/lib/api/api-error"
 import { db } from "@/lib/db"
 import { createLogger } from "@/lib/logger"
 
+import { custodyLedgerOf } from "./custody"
 import {
   onHoldError,
   setSettlementIntent,
@@ -36,10 +38,63 @@ export interface AcceptedSettlement {
   readonly isNew: boolean
 }
 
+const inFlightError = () =>
+  new ApiError(
+    409,
+    "TRANSACTION_IN_FLIGHT",
+    "A transaction of this order is being confirmed"
+  )
+
+/**
+ * Whether a payment notice of this order in `IN_CUSTODY` may still move it (FR-010): one sent, or one
+ * confirmed whose move is still pending and may still apply (`mayNoticeStillMove`). A confirmed one
+ * refused for good (sent before custody, by someone else, or after the deadline) does not count, or
+ * it would block the order forever. Read under the order's lock by `acceptSettlement`, and before it
+ * by the cancel route, so both answer the same.
+ */
+export async function hasOpenNotice(
+  client: Prisma.TransactionClient,
+  order: Order,
+  now: Date
+): Promise<boolean> {
+  const notices = await client.escrowTransaction.findMany({
+    where: {
+      orderId: order.id,
+      action: "MARK_PAID",
+      OR: [
+        { status: "SUBMITTED" },
+        { status: "CONFIRMED", transitions: { none: {} } },
+      ],
+    },
+    select: {
+      status: true,
+      signerRole: true,
+      submittedAt: true,
+      ledgerSeq: true,
+    },
+  })
+  if (notices.some(({ status }) => status === "SUBMITTED")) return true
+  if (notices.length === 0) return false
+  const custodyLedgerSeq = await custodyLedgerOf(order.id)
+  return notices.some(({ signerRole, submittedAt, ledgerSeq }) =>
+    mayNoticeStillMove(
+      order,
+      {
+        signerRole,
+        submittedAt,
+        ledgerSeq: ledgerSeq === null ? null : Number(ledgerSeq),
+      },
+      custodyLedgerSeq,
+      now
+    )
+  )
+}
+
 /**
  * Accepts a cancellation or a timeout that may return funds (#75, #76, #78), under the lock of the
  * order and in one database transaction: the order's rule (`checkTransition`, with its deadline and
- * the declaration), the hold, no transaction in flight, then `settlementIntent`, `settlementIntentAt`
+ * the declaration), the hold, no transaction in flight (in `IN_CUSTODY` also a confirmed notice whose
+ * move may still apply, `hasOpenNotice`), then `settlementIntent`, `settlementIntentAt`
  * and, for the buyer, the `CancellationDeclaration` (FR-003). From then on only the intent's own move
  * passes (FR-011). The same action again gives the same settlement; another one is refused
  * (`SETTLEMENT_PENDING`). The state does not change here: `moveOrder` does it once the funds are
@@ -79,12 +134,10 @@ export async function acceptSettlement(
       where: { orderId, status: "SUBMITTED" },
       select: { id: true },
     })
-    if (inFlight) {
-      throw new ApiError(
-        409,
-        "TRANSACTION_IN_FLIGHT",
-        "A transaction of this order is being confirmed"
-      )
+    if (inFlight) throw inFlightError()
+    // A notice that landed while the caller looked elsewhere: its move wins (FR-010).
+    if (order.state === "IN_CUSTODY" && (await hasOpenNotice(tx, order, now))) {
+      throw inFlightError()
     }
 
     const updated = await setSettlementIntent(tx, orderId, action, now)
