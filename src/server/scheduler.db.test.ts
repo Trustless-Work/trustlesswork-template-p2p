@@ -370,7 +370,8 @@ describe("runTick with the real server functions", () => {
 /**
  * Fakes behind the steps: each reconciliation spends `calls` real requests on the adapter, and each
  * excess return `excessCalls` (when `excess` says one is sent). F-06: `due` is the limits queue
- * (by id, rotated after the cursor like the real one), each visit spends `limitCalls`.
+ * (by id, rotated after the cursor like the real one), each visit spends `limitCalls`; the orders in
+ * `noEscrow` need no key, every other one does.
  */
 function fakes({
   calls = 0,
@@ -381,6 +382,7 @@ function fakes({
   hasExcessSigner = true,
   onReconcile = async () => {},
   due = [],
+  noEscrow = [],
   limitCalls = 5,
   advance = () => "waiting",
   hasSettlementKeys = true,
@@ -393,6 +395,7 @@ function fakes({
   hasExcessSigner?: boolean
   onReconcile?: (orderId: string) => Promise<void>
   due?: readonly string[]
+  noEscrow?: readonly string[]
   limitCalls?: number
   advance?: (orderId: string) => LimitOutcome
   hasSettlementKeys?: boolean
@@ -446,13 +449,17 @@ function fakes({
       return outcome
     }),
     hasExcessSigner: () => hasExcessSigner,
-    dueLimits: vi.fn(async (_now: Date, { take, after }) => {
-      const sorted = [...due].sort()
+    dueLimits: vi.fn(async (_now: Date, { take, after, hasKeys }) => {
+      const mayStart = (id: string) => hasKeys || noEscrow.includes(id)
+      const sorted = [...due].sort().filter(mayStart)
       const next = sorted.filter((id) => after === undefined || id > after)
-      return [...next, ...sorted.filter((id) => !next.includes(id))].slice(
-        0,
-        take
-      )
+      return {
+        due: [...next, ...sorted.filter((id) => !next.includes(id))].slice(
+          0,
+          take
+        ),
+        needKeys: due.filter((id) => !mayStart(id)).length,
+      }
     }),
     advanceLimit: vi.fn(async (orderId: string) => {
       advanced.push(orderId)
@@ -998,7 +1005,7 @@ describe("runTick: the time limits step (F-06 T008, research §7)", () => {
     })
   })
 
-  it("without both platform keys: nothing starts, the rest of the run goes on, logged once per run (FR-029)", async () => {
+  it("without both platform keys: no order with an escrow starts, the rest of the run goes on, logged once per run (FR-029)", async () => {
     const open = await openOrder()
     const { operations, advanced, reconciled } = fakes({
       due: ids(4),
@@ -1014,7 +1021,57 @@ describe("runTick: the time limits step (F-06 T008, research §7)", () => {
     expect(offs).toHaveLength(1)
   })
 
-  it("nothing due: no key check, no log line, nothing spent", async () => {
+  it("without the keys, a deposit timeout with no escrow still goes on; the others are put off, logged once", async () => {
+    const [bare, other, funded] = ids(3)
+    const { operations, advanced } = fakes({
+      due: [bare, other, funded],
+      noEscrow: [bare, other],
+      limitCalls: 0,
+      hasSettlementKeys: false,
+    })
+
+    const summary = await tick({ operations })
+
+    expect(advanced.sort()).toEqual([bare, other].sort())
+    expect(summary.limits).toMatchObject({ visited: 2, deferred: 1 })
+    expect(operations.dueLimits).toHaveBeenCalledWith(
+      expect.any(Date),
+      expect.objectContaining({ hasKeys: false })
+    )
+    expect(
+      lines.filter((line) => line.includes('"cron.limits_off"'))
+    ).toHaveLength(1)
+  })
+
+  it("without the keys and only orders with no escrow due: no cron.limits_off", async () => {
+    const due = ids(2)
+    const { operations, advanced } = fakes({
+      due,
+      noEscrow: due,
+      limitCalls: 0,
+      hasSettlementKeys: false,
+    })
+
+    await tick({ operations })
+
+    expect(advanced).toEqual(due)
+    expect(lines.some((line) => line.includes("cron.limits_off"))).toBe(false)
+  })
+
+  it("with the keys, every due order goes on and dueLimits is told so", async () => {
+    const due = ids(2)
+    const { operations, advanced } = fakes({ due, limitCalls: 0 })
+
+    await tick({ operations })
+
+    expect(advanced).toEqual(due)
+    expect(operations.dueLimits).toHaveBeenCalledWith(
+      expect.any(Date),
+      expect.objectContaining({ hasKeys: true })
+    )
+  })
+
+  it("nothing due: no log line, nothing spent", async () => {
     const { operations } = fakes({ hasSettlementKeys: false })
 
     const summary = await tick({ operations })

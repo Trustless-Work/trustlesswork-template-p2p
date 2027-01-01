@@ -72,14 +72,21 @@ export interface TickOperations {
   /** Whether the excess return can be signed (the settlement resolver key). */
   hasExcessSigner(): boolean
   /**
-   * F-06 (#78): up to `take` orders whose time limit or settlement needs a step (not held, not
-   * final; an intent set, or past the deadline of their state), by id, starting after `after` and
-   * wrapping around. Database only: no Trustless Work call.
+   * F-06 (#78 implements it): up to `take` orders whose time limit or settlement needs a step (not
+   * held, not final; an intent set, or past the deadline of their state), by id, starting after
+   * `after` and wrapping around. Database only: no Trustless Work call. Without the platform keys
+   * (`hasKeys` false) only orders with no escrow are due (a deposit timeout needs no key and no
+   * call, and frees the offer's liquidity); `needKeys` counts the due orders left out for that
+   * (0 with the keys).
    */
   dueLimits(
     now: Date,
-    options: { readonly take: number; readonly after?: string }
-  ): Promise<string[]>
+    options: {
+      readonly take: number
+      readonly after?: string
+      readonly hasKeys: boolean
+    }
+  ): Promise<{ due: string[]; needKeys: number }>
   /** F-06 (#77, #78): one step of a due order, at most `MIN_CALLS_TO_START` Trustless Work calls. */
   advanceLimit(
     orderId: string,
@@ -116,7 +123,7 @@ export const realOperations: TickOperations = {
   hasExcessSigner: hasSettlementResolverKey,
   // F-06 Shared: the limits step runs, but nothing is due until #78 wires `dueLimits` and
   // `advanceLimit` to `src/server/time-limits.ts` here. Until then no order is ever visited.
-  dueLimits: async () => [],
+  dueLimits: async () => ({ due: [], needKeys: 0 }),
   advanceLimit: async () => "waiting",
   hasSettlementKeys,
 }
@@ -258,19 +265,19 @@ async function transactionsStep(run: Run): Promise<number> {
  * Step 2 (F-06, research §7): the time limits and the settlements, with their own share
  * (`LIMITS_CALLS`) and their own rotation. One step per order per visit; a visit starts only with at
  * least `MIN_CALLS_TO_START` calls left in the share and in the run, so a visit of 0 calls (a
- * deposit timeout without an escrow) never stops the others. Without both platform keys nothing
- * starts, logged once per run (FR-029). An error is counted and the next order goes on.
+ * deposit timeout without an escrow) never stops the others. Without both platform keys only those
+ * start; the others are put off, logged once per run (FR-029). An error is counted and the next
+ * order goes on.
  */
 async function limitsStep(run: Run): Promise<void> {
-  const due = await run.operations.dueLimits(run.now, {
+  const { due, needKeys } = await run.operations.dueLimits(run.now, {
     take: run.batch,
     after: run.memory.cursors.limits,
+    hasKeys: run.operations.hasSettlementKeys(),
   })
-  if (due.length === 0) return
-  if (!run.operations.hasSettlementKeys()) {
-    run.limits.deferred += due.length
+  if (needKeys > 0) {
+    run.limits.deferred += needKeys
     run.log.warn("cron.limits_off", { reason: "NO_SETTLEMENT_KEYS" })
-    return
   }
   const start = run.meter.calls
   for (const [index, orderId] of due.entries()) {

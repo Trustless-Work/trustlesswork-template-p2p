@@ -406,8 +406,8 @@ describe("T009: two scheduler runs at once (FR-037)", () => {
       reconcile: async () => "confirmed",
       returnExcess: async () => "none",
       hasExcessSigner: () => false,
-      dueLimits: async (_now, { take }) =>
-        (
+      dueLimits: async (_now, { take }) => ({
+        due: (
           await db.order.findMany({
             where: { id: { in: orders }, closedAt: null },
             select: { id: true },
@@ -416,6 +416,8 @@ describe("T009: two scheduler runs at once (FR-037)", () => {
         )
           .map(({ id }) => id)
           .slice(0, take),
+        needKeys: 0,
+      }),
       advanceLimit: settle,
       hasSettlementKeys: () => true,
     }
