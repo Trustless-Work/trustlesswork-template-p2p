@@ -5,18 +5,26 @@ import {
   calculateSettlement,
   PROTOCOL_FEE_PERCENT,
 } from "@/domain/money"
+import { PAUSE_LOOKBACK_MS, pausedUntil } from "@/domain/buyer-pause"
+import type { MovementKind } from "@/domain/money-movements"
 import { findTakeProblem, type TakeProblem } from "@/domain/offer"
 import type { Actor, OrderRole, OrderState } from "@/domain/order"
 import {
   actionsOf,
   areWalletsDistinct,
   deadlineOf,
+  isFinalState,
   needsActionOf,
   NEXT_STEPS,
   type OrderAction,
   roleIn,
 } from "@/domain/order-state-machine"
-import { type TradeResult, tradeResultOf } from "@/domain/trade-result"
+import {
+  cancelResultOf,
+  type ResultTransaction,
+  type TradeResult,
+  tradeResultOf,
+} from "@/domain/trade-result"
 import type { Offer, Order, Prisma } from "@/generated/prisma/client"
 import type { ActorRole, TransitionReason } from "@/generated/prisma/enums"
 import { toDecimalAmount } from "@/helpers/decimal.helper"
@@ -81,7 +89,7 @@ export interface OrderDetail extends OrderConditions {
   readonly protocolFee: DecimalAmount
   readonly platformFee: DecimalAmount
   readonly estimatedNetAmount: DecimalAmount
-  /** An accepted cancellation is returning the funds. */
+  /** An accepted cancellation is returning the funds; false once the order is final. */
   readonly isSettling: boolean
   /** An operator reviews it (OD-B19, OD-B20): no action is offered meanwhile. */
   readonly isHeld: boolean
@@ -94,7 +102,7 @@ export interface OrderDetail extends OrderConditions {
     readonly createdAt: string
     readonly txHash: string | null
   }[]
-  /** Only for `COMPLETED`, from the money rows (contract §5). */
+  /** For `COMPLETED` and `CANCELLED`, from the money rows (contract §5, F-06 contract §4). */
   readonly result: TradeResult | null
   /** The caller's own notice or release on its way (contract §5): the page follows it after a reload. */
   readonly inFlight: InFlight | null
@@ -124,6 +132,69 @@ const TAKE_PROBLEMS: Readonly<Record<TakeProblem, string>> = {
 
 const conflict = (code: string, message: string) =>
   new ApiError(409, code, message)
+
+/** Never said to the other party of an offer: that a person is paused stays theirs (OD-B24). */
+const OFFER_UNAVAILABLE = "This offer cannot take orders"
+
+type Client = Prisma.TransactionClient | typeof db
+
+/**
+ * Until when the user cannot be the buyer of a new order (OD-B24, BR-10, FR-012), or null. From the
+ * cancelled orders where they were the buyer, closed with a settlement time in the last 48 hours:
+ * one query on indexed columns.
+ */
+export async function buyerPausedUntil(
+  userId: string,
+  now: Date,
+  client: Client = db
+): Promise<Date | null> {
+  const cancelled = await client.order.findMany({
+    where: {
+      buyerId: userId,
+      state: "CANCELLED",
+      settlementIntentAt: { gt: new Date(now.getTime() - PAUSE_LOOKBACK_MS) },
+    },
+    select: {
+      settlementIntentAt: true,
+      transitions: {
+        where: { toState: { in: ["IN_CUSTODY", "CANCELLED"] } },
+        select: { toState: true, reason: true },
+      },
+    },
+  })
+  return pausedUntil(
+    cancelled.map(({ settlementIntentAt, transitions }) => ({
+      role: "buyer",
+      reachedCustody: transitions.some(
+        ({ toState }) => toState === "IN_CUSTODY"
+      ),
+      reason:
+        transitions.find(({ toState }) => toState === "CANCELLED")?.reason ??
+        "",
+      settlementIntentAt,
+    })),
+    now
+  )
+}
+
+/**
+ * FR-012: nobody becomes the buyer of a new order while paused, whoever published the offer. The
+ * taker who would be the buyer is told (`BUYER_PAUSED`); the taker of a paused person's buy offer
+ * is told only that the offer cannot take orders.
+ */
+async function assertBuyerNotPaused(
+  tx: Prisma.TransactionClient,
+  buyerId: string,
+  isTaker: boolean
+): Promise<void> {
+  if ((await buyerPausedUntil(buyerId, new Date(), tx)) === null) return
+  throw isTaker
+    ? conflict(
+        "BUYER_PAUSED",
+        "You cancelled or let time run out on 3 orders in 24 hours. You can buy again later."
+      )
+    : conflict("OFFER_UNAVAILABLE", OFFER_UNAVAILABLE)
+}
 
 /** The same answer for one that does not exist and one that this person cannot see. */
 function notFound(): ApiError {
@@ -281,7 +352,7 @@ async function takeOffer(
       platformAddresses: platformWallets,
     })
   ) {
-    throw conflict("OFFER_UNAVAILABLE", "This offer cannot take orders")
+    throw conflict("OFFER_UNAVAILABLE", OFFER_UNAVAILABLE)
   }
   await assertCanReceive(buyer.address, platformAddresses?.platform, offer)
 
@@ -289,6 +360,8 @@ async function takeOffer(
   const fees = { protocolFeePercent: PROTOCOL_FEE_PERCENT, platformFeePercent }
 
   return db.$transaction(async (tx) => {
+    // Before anything is taken (OD-B24).
+    await assertBuyerNotPaused(tx, buyer.id, isSale)
     // The account first, and then the offer: the same order as publishing and archiving.
     const paymentDetailsCiphertext =
       accountId &&
@@ -493,7 +566,7 @@ export async function findOrder(
     protocolFee,
     platformFee,
     estimatedNetAmount: toDecimalAmount(order.estimatedNetAmount),
-    isSettling: order.settlementIntent !== null,
+    isSettling: order.settlementIntent !== null && !isFinalState(order.state),
     isHeld,
     actions: isHeld ? [] : actionsOf(order, { role, userId }, now),
     history: order.transitions.map(({ escrowTransaction, ...entry }) => ({
@@ -504,10 +577,7 @@ export async function findOrder(
       createdAt: entry.createdAt.toISOString(),
       txHash: escrowTransaction?.txHash ?? null,
     })),
-    result:
-      order.state === "COMPLETED"
-        ? await readResult(order.id, conditions.assetAmount)
-        : null,
+    result: await readResult(order, conditions.assetAmount),
     inFlight: await readInFlight(order, role, userId),
     now: now.toISOString(),
   }
@@ -550,11 +620,45 @@ async function readInFlight(
   return transaction && { id: transaction.id, action }
 }
 
-/** From the rows only, never from Trustless Work: what the chain was proven to pay. */
+/**
+ * From the rows only, never from Trustless Work: what the chain was proven to pay, for a completed
+ * order, or to return, for a cancelled one. The return is the transaction of the move to
+ * `CANCELLED`: a later resolve on the closed order is not it.
+ */
 async function readResult(
-  orderId: string,
+  order: {
+    readonly id: string
+    readonly state: OrderState
+    readonly transitions: readonly {
+      readonly toState: OrderState
+      readonly escrowTransaction: { readonly txHash: string } | null
+    }[]
+  },
   assetAmount: DecimalAmount
-): Promise<TradeResult> {
+): Promise<TradeResult | null> {
+  if (order.state !== "COMPLETED" && order.state !== "CANCELLED") return null
+  const { rows, confirmed } = await readRows(order.id)
+  if (order.state === "COMPLETED") {
+    return tradeResultOf(assetAmount, rows, confirmed)
+  }
+  const cancel = order.transitions.find(
+    ({ toState }) => toState === "CANCELLED"
+  )
+  return cancelResultOf(
+    cancel?.escrowTransaction?.txHash ?? null,
+    rows,
+    confirmed
+  )
+}
+
+async function readRows(orderId: string): Promise<{
+  rows: {
+    kind: MovementKind
+    amount: DecimalAmount
+    txHash: string
+  }[]
+  confirmed: ResultTransaction[]
+}> {
   const [rows, confirmed] = await Promise.all([
     db.moneyMovement.findMany({
       where: { orderId },
@@ -567,15 +671,14 @@ async function readResult(
       select: { action: true, txHash: true },
     }),
   ])
-  return tradeResultOf(
-    assetAmount,
-    rows.map(({ kind, amount, txHash }) => ({
+  return {
+    rows: rows.map(({ kind, amount, txHash }) => ({
       kind,
       amount: toDecimalAmount(amount),
       txHash,
     })),
-    confirmed
-  )
+    confirmed,
+  }
 }
 
 /** The id of the URL, or the same 404 when it cannot be one. */
