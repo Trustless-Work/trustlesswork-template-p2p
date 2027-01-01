@@ -789,7 +789,7 @@ describe("advanceSettlement: a crash after every step resumes (T026, SC-004, FR-
   })
 })
 
-describe("advanceSettlement: hold and lock (T027, FR-027, OD-B20, T009)", () => {
+describe("advanceSettlement: hold and lock (T027, FR-027, OD-B20; the race is T009's)", () => {
   it("a held order pauses at its next step, spending nothing, and goes on after the lift", async () => {
     await settling()
     await visit()
@@ -807,42 +807,6 @@ describe("advanceSettlement: hold and lock (T027, FR-027, OD-B20, T009)", () => 
     })
     expect(await settle()).toBe(2)
     expect((await current()).state).toBe("CANCELLED")
-  })
-
-  it("a visit that read the chain before another's dispute landed sends no second one (the re-check under the lock)", async () => {
-    await settling()
-    const build = tw.buildDispute
-    let open = () => {}
-    const gate = new Promise<void>((resolve) => {
-      open = resolve
-    })
-    const spy = vi
-      .spyOn(tw, "buildDispute")
-      .mockImplementationOnce(async (args) => {
-        await gate
-        return build(args)
-      })
-    const late = advance()
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1))
-
-    // Another visit sends its dispute, and it is confirmed, meanwhile.
-    await advance()
-    const [dispute] = await platformRows()
-    await confirmEscrowTransaction(dispute!.id, {
-      ...OPTIONS,
-      deferSteps: true,
-    })
-    open()
-
-    expect(await late).toBe("waiting")
-    const disputes = (await platformRows()).filter(
-      ({ action, status }) => action === "DISPUTE" && status !== "BUILT"
-    )
-    expect(disputes).toHaveLength(1)
-    expect(landed("dispute_escrow")).toBe(1)
-    expect(
-      chain.calls.filter((call) => call === "sendTransaction")
-    ).toHaveLength(1)
   })
 
   it("two visits at once, at every step: one dispute, one resolve, one move", async () => {
