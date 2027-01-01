@@ -97,14 +97,43 @@ describe("shouldReturnExcess (FR-017, FR-018, FR-020)", () => {
     ).toBe(expected)
   })
 
-  it.each(ORDER_STATES.filter((state) => state !== "COMPLETED"))(
-    "never from %s",
-    (state) => {
+  describe("a cancelled order (FR-041, OD-B26)", () => {
+    const cancelled = { state: "CANCELLED" as const, closedAt: CLOSED }
+    it.each([
+      ["0.0099999", 0, false],
+      ["0.01", 0, true],
+      ["0.02", 7 * DAY, true],
+      ["0.02", 7 * DAY + 1, false],
+    ])("%s at %s ms after the close → %s", (excess, elapsed, expected) => {
       expect(
-        shouldReturnExcess(amount("1"), { state, closedAt: CLOSED }, now)
+        shouldReturnExcess(
+          amount(excess),
+          cancelled,
+          new Date(CLOSED.getTime() + elapsed)
+        )
+      ).toBe(expected)
+    })
+
+    it("never without a close time", () => {
+      expect(
+        shouldReturnExcess(
+          amount("1"),
+          { state: "CANCELLED", closedAt: null },
+          now
+        )
       ).toBe(false)
-    }
-  )
+    })
+  })
+
+  it.each(
+    ORDER_STATES.filter(
+      (state) => state !== "COMPLETED" && state !== "CANCELLED"
+    )
+  )("never from %s", (state) => {
+    expect(
+      shouldReturnExcess(amount("1"), { state, closedAt: CLOSED }, now)
+    ).toBe(false)
+  })
 
   it("never without a close time", () => {
     expect(
