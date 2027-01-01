@@ -4,8 +4,8 @@
 
 **Created**: 2027-01-01
 
-**Status**: Draft. Three owner decisions are open: `OD-B24`, `OD-B25`, `OD-B26` (marked `[NEEDS CLARIFICATION]`). They
-block `/speckit.plan`.
+**Status**: Ready for implementation. The owner decided `OD-B24`, `OD-B25` and `OD-B26` on 2027-01-01
+(`docs/product/decisions.md`). Plan: [`plan.md`](plan.md), tasks: [`tasks.md`](tasks.md).
 
 **Input**: Epic #74 "[Epic F-06] Cancellation and time limits" and its sub-issues #75–#79: close orders fairly when
 someone cancels or time runs out. Facts and measurements: [`research.md`](research.md).
@@ -50,6 +50,20 @@ The gaps below had a technical answer, taken without asking. They are open to co
   every step to the end, also after a crash. How late a limit can act is in FR-030.
 - Q: Does the buyer still see the payment details while a cancellation settles? → A: Yes, the order is still
   `IN_CUSTODY` (OD-B21), under a warning not to pay.
+### Session 2027-01-01 (owner)
+
+- Q: Can a party open a dispute in `IN_CUSTODY` after the payment deadline, before the platform acts? → A: No (`OD-B25`
+  = A). From the deadline on it is refused; one sent from a wallet raises an alert without a hold, and the payment
+  timeout returns the USDC. A dispute sent before the deadline still wins. Accepted risk: a buyer who paid and did not
+  mark it loses the arbiter, so the screen tells the buyer plainly in the last 5 minutes (FR-042).
+- Q: Do we limit buyers who accept, wait for the deposit and cancel or let time run out? → A: Yes, a 24-hour pause
+  (`OD-B24` = B, FR-012).
+- Q: A tiny partial deposit at cancellation, or money that reaches the escrow after `CANCELLED`? → A: The same rule as a
+  completed order (`OD-B26` = A): returned to the seller minus fees from 0.01 and up to 7 days after the order closes;
+  smaller or later needs an operator (FR-007, FR-041).
+
+### Session 2027-01-01 (technical, continued)
+
 - Q: Is a migration needed? → A: No. `settlementIntent`, `settlementIntentAt`, `CancellationDeclaration`, the dispute and
   resolve actions, the money kind `RETURN_TO_SELLER` and the history reasons exist (research §1).
 
@@ -79,6 +93,8 @@ a deposit is being sent; cancel with a partial deposit on testnet.
    `IN_CUSTODY` with no cancellation, or `CANCELLED` with every deposited stroop returned to the seller, minus fees.
 6. **Given** 0.03 USDC in the escrow from a partial deposit, **When** anyone cancels, **Then** the seller gets it back
    minus fees before the order is `CANCELLED`, and the return and its fees are money rows.
+7. **Given** 0.005 USDC in the escrow (below 0.01), **When** anyone cancels, **Then** the order is `CANCELLED` with no
+   on-chain step, and the balance stays for an operator (`OD-B26`).
 
 ---
 
@@ -104,6 +120,9 @@ action while it settles.
    cancellation, a deposit, and the same action sent again returns the same settlement.
 5. **Given** the buyer's notice was sent and not confirmed, **Then** the cancellation is refused.
 6. **Given** `PAYMENT_MARKED`, **Then** the buyer cannot cancel.
+7. **Given** a user whose third counted cancellation (FR-012) was accepted at 10:00, **When** they accept an offer as
+   buyer at 09:59 the next day, **Then** it is refused (`BUYER_PAUSED`) with the time they can buy again; at 10:00 it is
+   accepted.
 
 ---
 
@@ -160,6 +179,9 @@ pass with no page open.
 7. **Given** `PAYMENT_MARKED`, **Then** time never moves it to `COMPLETED` or `CANCELLED`; **given** `IN_DISPUTE` or a
    held order, **Then** time moves nothing.
 8. **Given** every timeout, **Then** the history's actor is `platform`.
+9. **Given** `IN_CUSTODY` at or after the payment deadline, **When** a party asks to dispute, **Then** it is refused
+   (`DEADLINE_PASSED`); a dispute sent from a wallet after the deadline is alerted without a hold and the order still
+   ends `CANCELLED` with the USDC returned; a dispute sent before the deadline ends `IN_DISPUTE`.
 
 ---
 
@@ -176,6 +198,8 @@ once closed, who or what cancelled it.
 
 1. **Given** each waiting state, **Then** the countdown names the step, the time left, and the consequence (FR-033).
 2. **Given** the last 5 minutes, **Then** the countdown shows a warning; screen readers hear it once, not every second.
+   In `IN_CUSTODY` the buyer's warning says: if you already paid, press *I have paid* now; after the limit the USDC
+   returns to the seller and you can no longer open a dispute (FR-042).
 3. **Given** the buyer opens *Cancel*, **Then** the dialog has an unchecked declaration box, says the fees the seller
    bears when USDC returns, and cannot be sent until the box is ticked.
 4. **Given** a settlement in progress, **Then** both see *Returning funds* and no action.
@@ -188,9 +212,10 @@ once closed, who or what cancelled it.
   means `CANCELLED` at once (research §5, E3).
 - A stranger sends dust to the escrow of a cancelling order: the resolve pays the balance it reads; a race costs one failed
   resolve (research §5).
-- A deposit that reaches the escrow after the order is `CANCELLED`: `[NEEDS CLARIFICATION: OD-B26]`.
-- A party's dispute in `IN_CUSTODY` after the payment deadline, before the platform acts:
-  `[NEEDS CLARIFICATION: OD-B25]`.
+- A deposit that reaches the escrow after the order is `CANCELLED`: returned to the seller minus fees when it is at
+  least 0.01 and arrives within 7 days after the order closed; smaller or later needs an operator (FR-041, `OD-B26`).
+- A party's dispute in `IN_CUSTODY` after the payment deadline, before the platform acts: refused; from a wallet, an
+  alert without a hold, and the payment timeout returns the USDC (FR-028, `OD-B25`).
 - A party's dispute that landed before a cancellation was accepted but was not seen yet: the dispute wins; the intent is
   dropped and the order goes `IN_DISPUTE`; no funds move.
 - The buyer marks paid from their wallet after their own cancellation was accepted: refused by the lock, integrity alert
@@ -228,8 +253,8 @@ once closed, who or what cancelled it.
 - **FR-006**: With a deposit prepared and not sent, the cancellation MUST be accepted and lock the order; the seller's
   send is refused; the platform reads the balance only after that prepared deposit can no longer land.
 - **FR-007**: With a positive balance, the order MUST be returned through US3 before it moves to `CANCELLED` (#75
-  "return it first", escrow-integration §5). Which minimum applies to a tiny partial deposit:
-  `[NEEDS CLARIFICATION: OD-B26]`.
+  "return it first", escrow-integration §5). A balance below 0.01 is not returned: the order moves
+  to `CANCELLED` with no on-chain step and the balance is left for an operator (`OD-B26`, BR-02).
 - **FR-008**: A cancellation and a deposit at the same time MUST end in one consistent result (#75 Done when 2).
 
 ### Cancel in custody with declaration (#76)
@@ -241,7 +266,14 @@ once closed, who or what cancelled it.
 - **FR-011**: Accepting it MUST set the settlement intent (`settlementIntent`, `settlementIntentAt`), which refuses every
   other build, send and move of the order until the order is `CANCELLED` (#76 Done when 3). Asking again returns the same
   settlement.
-- **FR-012**: Repeated cancellations that cost the seller fees (G-15): `[NEEDS CLARIFICATION: OD-B24]`.
+- **FR-012**: A user MUST NOT be the buyer of a new order while paused (G-15, `OD-B24`, BR-10). A cancellation counts when
+  the user was the order's buyer, the order reached `IN_CUSTODY`, and it moved to `CANCELLED` with reason
+  `BUYER_CANCELLATION` or `PAYMENT_TIMEOUT`; its time is when the cancellation was accepted or the timeout decided
+  (`settlementIntentAt`). A cancellation in `CREATED`, by the seller, or by the deposit timeout never counts. When 3
+  counted cancellations fall within 24 hours, the pause runs from the third's time until 24 hours after it. Accepting an
+  offer during the pause is refused with `BUYER_PAUSED` and the end time, and the screen says "You cancelled or let time
+  run out on 3 orders in 24 hours. You can buy again after <date and time>." in the user's local time. Selling is never
+  paused.
 
 ### Return funds through the settlement resolver (#77)
 
@@ -265,6 +297,11 @@ once closed, who or what cancelled it.
 - **FR-020**: A party's dispute that landed before the intent was accepted MUST win: the intent is dropped and the order
   goes `IN_DISPUTE` (`PARTY_DISPUTE`). One that landed after MUST be refused by the lock and alerted without a hold
   (OD-B19).
+- **FR-041**: Funds that reach the escrow of a `CANCELLED` order, or that no settlement paid, MUST return to the seller
+  minus both fees, the same way as a completed order's excess: from 0.01 and up to 7 days after `closedAt`, in the hourly
+  visit of closed orders; through `withdraw-remaining-funds` when the escrow reads resolved, or the platform's dispute and
+  the resolver's resolve when it was never disputed. Smaller or later needs an operator (BR-02, `OD-B22`, `OD-B23`,
+  `OD-B26`).
 
 ### Time limits (#78)
 
@@ -286,16 +323,20 @@ once closed, who or what cancelled it.
   the platform, reason `CONFIRMATION_TIMEOUT`.
 - **FR-027**: `PAYMENT_MARKED` MUST never move to `COMPLETED` or `CANCELLED` by time; nothing moves an order in
   `IN_DISPUTE` by time; no time limit starts on a held order (BR-12, BR-14, BR-08, OD-B20, #78 Done when 2 and 3).
-- **FR-028**: Every action MUST be refused from its deadline on (OD-T05). A party's dispute in `IN_CUSTODY` after the
-  payment deadline: `[NEEDS CLARIFICATION: OD-B25]`.
+- **FR-028**: Every action MUST be refused from its deadline on (OD-T05). A party's dispute in `IN_CUSTODY` MUST be
+  refused from the payment deadline on (`DEADLINE_PASSED`, BR-09, BR-13, `OD-B25`); one sent from a wallet after it is
+  alerted without a hold and the payment timeout returns the USDC. A dispute whose send time is before the deadline still
+  wins. A dispute in `PAYMENT_MARKED` keeps no time rule (BR-13).
 - **FR-029**: A settlement or timeout MUST NOT start when the platform keys are missing; the buyer's cancellation in
   custody is then refused as unavailable, and each run logs it once. A send refused for lack of XLM MUST be retried after
   the network ends it, and logged for the operator.
 - **FR-030**: The scheduler MUST keep its budget of 30 Trustless Work calls per run. The limits step MUST take at most half
   of it, one step per order per visit, in a rotation, so no order starves and the closed share stays. With a tick every
   minute, at most 3 orders with an escrow due together and Trustless Work answering, a limit MUST be decided at the first
-  tick after its deadline, and the order MUST reach `CANCELLED` within 3 more ticks (`IN_DISPUTE` within 2). Each further
-  3 due orders may add one tick (research §7).
+  tick after its deadline, and the order MUST reach `CANCELLED` within 3 more ticks (`IN_DISPUTE` within 2), plus one tick
+  of slack for a hash not yet readable. Each further 3 due orders may add one tick. This MUST hold together with the
+  closed share of #71 and the late returns of FR-041, both placed before the events step; one run of 30 calls uses at
+  most 27 (research §7).
 
 ### Screens (#79)
 
@@ -319,6 +360,11 @@ once closed, who or what cancelled it.
   "Cancelled: no deposit in time", "Cancelled: not paid in time", or "Cancelled by the arbiter" (F-07); and show the
   returned amount and both fees from the money rows, with transaction links. An order in dispute by time says "In
   dispute: not confirmed in time" (#79, app-flow §5).
+- **FR-042**: In `IN_CUSTODY`, during the last 5 minutes before the payment deadline, the buyer MUST see, above the
+  *I have paid* action: "Time is almost up. If you already paid, press *I have paid* now. After the limit the USDC returns
+  to the seller and you can no longer open a dispute." Screen readers hear it once (FR-034). It is not shown to the
+  seller, on a held or settling order, or after the deadline (`OD-B25`). A test renders it at 5:00 and 4:59 left and
+  checks its absence at 5:01 and for the seller.
 
 ### Shared
 
@@ -342,38 +388,15 @@ once closed, who or what cancelled it.
 - **OrderTransition**: existing reasons `BUYER_CANCELLATION`, `SELLER_CANCELLATION`, `DEPOSIT_TIMEOUT`, `PAYMENT_TIMEOUT`,
   `CONFIRMATION_TIMEOUT`.
 
-## Owner decisions
+## Owner decisions (decided 2027-01-01)
 
-### OD-B24: Repeated cancellations that cost the seller fees (G-15)
+| Id | Choice | Where |
+| --- | --- | --- |
+| `OD-B24` | B: 24-hour buyer pause after 3 counted cancellations within 24 hours | FR-012, BR-10 |
+| `OD-B25` | A: no party dispute in `IN_CUSTODY` from the payment deadline on; the buyer is warned in the last 5 minutes | FR-028, FR-042, BR-09, BR-13 |
+| `OD-B26` | A: leftover and late funds on a cancelled order follow the completed-order rule (0.01, 7 days) | FR-007, FR-041, BR-02 |
 
-Each cancellation with custody and each payment timeout costs the seller 0.3 % + the platform fee (1.3 % today) plus
-about 0.06 XLM of deposit fees (research §9). A buyer can repeat it at no cost.
-
-- A. Disclosure only (today). No code. Nothing limits repeats.
-- B. **Recommended.** A user whose custody orders were cancelled by them or by a payment timeout 3 times in 24 hours
-  cannot be the buyer of a new order for 24 hours. Small change, no migration. A new wallet escapes it.
-- C. The platform refunds its own fee to the seller. Medium change, amends BR-02. The platform pays for abuse.
-
-### OD-B25: A party's dispute in `IN_CUSTODY` after the payment deadline
-
-Between the deadline and the platform's action (up to a few minutes), the code still lets a party open a dispute, and
-then the seller's USDC waits for the arbiter instead of returning.
-
-- A. **Recommended.** From the payment deadline on, a dispute in `IN_CUSTODY` is refused; one from a wallet is alerted
-  without a hold, and the payment timeout returns the USDC. Deterministic, matches BR-09. A buyer who paid and did not mark
-  paid in time loses the arbiter.
-- B. A dispute stays allowed until the platform's own dispute lands (today's code). Whoever is faster wins.
-
-### OD-B26: Deposits on a cancelled or cancelling order
-
-A partial deposit at cancellation, or a deposit that arrives after the order is `CANCELLED`. BR-02's minimum (0.01) and
-7-day watch speak only of completed orders.
-
-- A. **Recommended.** The same rule as a completed order: returned to the seller, minus fees, when it is at least 0.01
-  and arrives within 7 days after the order is closed; a smaller or later one needs an operator. After a resolve the return
-  is one `withdraw-remaining-funds`; on an escrow never disputed it takes a dispute and a resolve. Amends BR-02.
-- B. Return any positive balance found at cancellation; anything that arrives after `CANCELLED` needs an operator.
-- C. Nothing automatic after `CANCELLED`, and the 0.01 minimum also at cancellation.
+The options weighed are in `research.md` §8.2, §8.5 and §9.
 
 ## Success Criteria *(mandatory)*
 
@@ -389,6 +412,8 @@ A partial deposit at cancellation, or a deposit that arrives after the order is 
 - **SC-006**: No request without the declaration cancels as the buyer; no request cancels as the seller in custody.
 - **SC-007**: axe reports no violation on the cancel dialog and the countdown at 1280 and 390 px, light and dark; the
   countdown's live region fires at most twice per deadline.
+- **SC-008**: A test with a fixed clock refuses a buyer order 1 second before the pause ends and accepts it at the end;
+  the buyer warning of FR-042 shows from 5:00 left and never to the seller.
 
 ## Assumptions
 
