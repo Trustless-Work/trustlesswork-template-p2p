@@ -78,7 +78,11 @@ function show(overrides: Record<string, unknown>) {
   setOrder(overrides)
   render(
     <QueryClientProvider client={client}>
-      <PaymentView orderId="o1" receipts={<p>receipts slot</p>} />
+      <PaymentView
+        orderId="o1"
+        receipts={<p>receipts slot</p>}
+        warning={<p>warning slot</p>}
+      />
     </QueryClientProvider>
   )
   return { invalidate }
@@ -343,6 +347,51 @@ describe("I have paid (#69)", () => {
     show({ ...PAYING, ...overrides })
     await screen.findByText("Pay by SEPA transfer")
     expect(screen.queryByRole("button", { name: "I have paid" })).toBeNull()
+  })
+})
+
+describe("last minutes to pay (F-06)", () => {
+  it("FR-042: the warning sits right above I have paid", async () => {
+    show(PAYING)
+    const paid = await screen.findByRole("button", { name: "I have paid" })
+    expect(paid.previousElementSibling?.textContent).toBe("warning slot")
+  })
+
+  it.each([
+    ["the order is held", { isHeld: true, actions: [] }],
+    ["the order is being cancelled", { isSettling: true, actions: [] }],
+    [
+      "the notice is on its way",
+      { inFlight: { id: "tx-1", action: "MARK_PAID" } },
+    ],
+  ])("FR-042: no warning when %s", async (_, overrides) => {
+    post.mockImplementation(async (path) =>
+      path === CONFIRM ? transactionStatus() : null
+    )
+    show({ ...PAYING, ...overrides })
+    await screen.findByText("Pay by SEPA transfer")
+    expect(text()).not.toContain("warning slot")
+  })
+
+  it("FR-035: while funds return the seller is not told to wait for the payment", async () => {
+    show({ state: "IN_CUSTODY", role: "seller", isSettling: true, actions: [] })
+    await screen.findByText("DE89370400440532013000")
+    expect(text()).not.toContain("The buyer pays you outside this app")
+    cleanup()
+    show({ state: "IN_CUSTODY", role: "seller", actions: [] })
+    await screen.findByText("DE89370400440532013000")
+    expect(text()).toContain("The buyer pays you outside this app")
+  })
+
+  it("FR-035: while funds return the buyer sees no time left to pay", async () => {
+    show({ ...PAYING, isSettling: true, actions: [] })
+    await screen.findByText("Pay by SEPA transfer")
+    expect(text()).not.toContain("Time left to pay")
+    expect(screen.queryByRole("timer")).toBeNull()
+    cleanup()
+    show(PAYING)
+    await screen.findByText("Pay by SEPA transfer")
+    expect(text()).toContain("Time left to pay")
   })
 })
 

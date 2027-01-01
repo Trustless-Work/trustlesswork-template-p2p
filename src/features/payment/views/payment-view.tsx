@@ -41,6 +41,8 @@ interface PaymentViewProps {
   orderId: string
   /** The payment receipts of the evidence feature: the page composes them. */
   receipts: React.ReactNode
+  /** The last-minutes warning of the cancellation feature (FR-042), above *I have paid*. */
+  warning?: React.ReactNode
 }
 
 /**
@@ -48,7 +50,11 @@ interface PaymentViewProps {
  * and releases, and the result at the end. It follows the order the room reads; the state changes
  * only when the server answers it.
  */
-export const PaymentView = ({ orderId, receipts }: PaymentViewProps) => {
+export const PaymentView = ({
+  orderId,
+  receipts,
+  warning,
+}: PaymentViewProps) => {
   const order = usePaymentOrder(orderId)
   const isAllowed = order !== null && showsDetails(order)
   const details = usePaymentDetails(orderId, isAllowed)
@@ -103,7 +109,8 @@ export const PaymentView = ({ orderId, receipts }: PaymentViewProps) => {
   }
   if (!details.data) return account
   if (!isBuyer) {
-    return order.state === "IN_CUSTODY" ? (
+    // While funds return the buyer no longer pays: only where the money would have arrived.
+    return order.state === "IN_CUSTODY" && !order.isSettling ? (
       <SellerWaiting details={details.data} />
     ) : (
       account
@@ -116,7 +123,8 @@ export const PaymentView = ({ orderId, receipts }: PaymentViewProps) => {
       <PaymentDetailsCard
         details={details.data}
         clockOffset={order.clockOffset}
-        showsTimeLeft={isPaying && !order.isHeld}
+        // Not while held (no limit acts) nor while closing: the buyer must not pay then.
+        showsTimeLeft={isPaying && isActive}
       />
       {isPaying && (isActive || isFollowing("MARK_PAID")) && (
         <div className="border-t pt-6">
@@ -126,6 +134,7 @@ export const PaymentView = ({ orderId, receipts }: PaymentViewProps) => {
             canMark={can("PAYMENT_NOTICE")}
             inFlightId={inFlightId}
             receipts={receipts}
+            warning={warning}
           />
         </div>
       )}

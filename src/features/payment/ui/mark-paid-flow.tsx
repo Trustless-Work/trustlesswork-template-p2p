@@ -16,6 +16,8 @@ interface MarkPaidFlowProps {
   inFlightId: string | null
   /** The receipt uploader and list, of the evidence feature: the page puts it here. */
   receipts: React.ReactNode
+  /** The last-minutes warning (FR-042), of the cancellation feature: shown above the button. */
+  warning?: React.ReactNode
 }
 
 /**
@@ -29,6 +31,7 @@ export const MarkPaidFlow = ({
   canMark,
   inFlightId,
   receipts,
+  warning,
 }: MarkPaidFlowProps) => {
   const signature = usePaymentSignature(orderId, "MARK_PAID", inFlightId)
   const { phase, isWorking, isFollowing } = signature
@@ -58,9 +61,12 @@ export const MarkPaidFlow = ({
       >
         <SignatureNotices signature={signature} />
         {canMark && !isFollowing && (
-          <Button onClick={() => signature.approve()} disabled={isWorking}>
-            I have paid
-          </Button>
+          <>
+            {warning}
+            <Button onClick={() => signature.approve()} disabled={isWorking}>
+              I have paid
+            </Button>
+          </>
         )}
       </Step>
     </ol>

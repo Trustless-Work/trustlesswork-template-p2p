@@ -28,6 +28,9 @@ interface OrderRoomViewProps {
   chat: React.ReactNode
   escrow: React.ReactNode
   evidence: React.ReactNode
+  /** Of the cancellation feature: what happens when the time ends, and *Cancel*. */
+  deadline?: React.ReactNode
+  cancel?: React.ReactNode
 }
 
 /** Where the payment area goes: the parties after the deposit, and everyone at the end. */
@@ -57,6 +60,8 @@ export const OrderRoomView = ({
   chat,
   escrow,
   evidence,
+  deadline,
+  cancel,
 }: OrderRoomViewProps) => {
   const router = useRouter()
   const { data: order, error, isFetching, refetch } = useOrder(id)
@@ -109,10 +114,11 @@ export const OrderRoomView = ({
       )}
       <div className="grid items-start gap-6 lg:grid-cols-5">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-3">
-          <NextStep order={order} />
-          {order.state === "CREATED" && order.role !== "arbiter" && (
-            <Area title="Deposit">{custody}</Area>
-          )}
+          <NextStep order={order} deadline={deadline} cancel={cancel} />
+          {/* No deposit once a cancellation is accepted (FR-011). */}
+          {order.state === "CREATED" &&
+            order.role !== "arbiter" &&
+            !order.isSettling && <Area title="Deposit">{custody}</Area>}
           {paymentTitle && <Area title={paymentTitle}>{payment}</Area>}
           <Area title="Chat">{chat}</Area>
           <Area title="Evidence">{evidence}</Area>
