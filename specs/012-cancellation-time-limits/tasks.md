@@ -158,10 +158,12 @@ No dependency to start (against `contracts/cancellation-api.md`); wiring after #
 
 Depends on all issues.
 
-- [ ] T045 Testnet run of every ending (quickstart Part A 1–13), every hash in the report (#74 Done when 1 and 2,
-  SC-001)
-- [ ] T046 Two-person run (quickstart Part B) with screenshots
-- [ ] T047 Docs pass: `escrow-integration.md` §5/§6, `app-flow.md` §5, `data-model.md` match the final code (FR-040);
+- [x] T045 Testnet run of every ending (quickstart Part A 1–13), every hash in the report (#74 Done when 1 and 2,
+  SC-001). Run against the app on `localhost:3000` and `pnpm jobs:dev --interval 60` on a database of its own, with
+  0.1 USDC orders and deadlines and the hourly mark moved in that database; step 13 on one order stopped four times
+- [x] T046 Two-person run (quickstart Part B) with screenshots. Test wallets in place of the Cavos sign-in; the screen
+  reader checked through the page's live regions, not with a screen reader
+- [x] T047 Docs pass: `escrow-integration.md` §5/§6, `app-flow.md` §5, `data-model.md` match the final code (FR-040);
   full gate
 
 ## Done-when map
