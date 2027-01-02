@@ -107,9 +107,13 @@ user, conditions, chat, escrow panel and history.
   last 5 minutes of `IN_CUSTODY` the buyer reads: if you already paid, press *I have paid* now; when time ends the USDC
   returns to the seller and you can no longer open a dispute (`OD-B25`). *Cancel* opens a dialog; the buyer's has an
   unchecked box "I have not sent any money to the seller for this order." and says the fees the seller bears when USDC
-  returns. While funds return, both see *Returning funds* and no action. A `CANCELLED` order says who or what cancelled
-  it (the buyer, the seller, no deposit in time, not paid in time, the arbiter) with the returned amount, both fees and
-  the transactions. A buyer in the 24-hour pause (`OD-B24`) is told until when when accepting an offer.
+  returns; with no deposit in custody it says that anything that reached the escrow returns to the seller, minus fees.
+  At zero the step says the time is over and the platform is closing the order; *Cancel* and its open dialog go away.
+  While funds return, both see *Returning funds* and no action, and the buyer a warning not to pay. A `CANCELLED` order
+  says who or what cancelled it (the buyer, the seller, no deposit in time, not paid in time, the arbiter) with the
+  returned amount, both fees and the transactions; an order sent to dispute by time says "In dispute: not confirmed in
+  time". Each change shows without a reload. A buyer in the 24-hour pause (`OD-B24`) is told until when, in local time,
+  when accepting an offer, and cannot confirm; selling is not paused.
 - The **Chat** is for the buyer and the seller, and the arbiter while the order is `IN_DISPUTE` (read only). Text
   only, 1–1 000 characters, at most 10 messages per person in 60 s; shown as plain text, never as HTML. New messages
   arrive every 5 s while the page is visible. Once the order is `COMPLETED` or `CANCELLED` it is read-only and keeps

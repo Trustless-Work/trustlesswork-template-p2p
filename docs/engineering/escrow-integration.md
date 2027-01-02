@@ -97,10 +97,10 @@ and "Submit" happen on the server; "Sign" happens in the actor's wallet.
 | Transition | Trigger (actor) | On-chain steps (signer) | Confirmed when | Rules |
 | --- | --- | --- | --- | --- |
 | — → `CREATED` | Accept an offer (buyer or seller) | None. No escrow exists yet (`OD-T03`). | Order row written. | §4.2, BR-07 |
-| `CREATED` → `CANCELLED` | Cancel (buyer with declaration, or seller), or deposit timeout (platform) | None if balance is 0. If a partial deposit exists: `dispute` (platform wallet) → `resolve-dispute` 100 % to seller (settlement resolver). | Balance 0, or `escrow.dispute_resolved` confirmed. | BR-09, BR-10, BR-11 |
+| `CREATED` → `CANCELLED` | Cancel (buyer with declaration, or seller), or deposit timeout (platform) | None with no escrow, a balance of 0, or a balance below 0.01 (left for an operator, `OD-B26`). A partial deposit from 0.01: `dispute` (platform wallet) → `resolve-dispute` 100 % to seller (settlement resolver). A deposit build still alive is waited out first. | No escrow: at once (`200`). Otherwise the scheduler: the balance read below 0.01, or the resolve's own transaction landed and a chain read shows resolved. | BR-09, BR-10, BR-11 |
 | `CREATED` → `IN_CUSTODY` | Deposit (seller) | `deploy` (seller) → `fund` for the order amount (seller). | Deposit verification (§7) passes. | §4.3, BR-01, BR-03 |
 | `IN_CUSTODY` → `PAYMENT_MARKED` | Mark paid (buyer) | `change-milestone-status` index 0 → `payment_marked` (buyer). Evidence: `p2p-evidence:<id>` of the buyer's latest `PAYMENT_RECEIPT`, or none; never a file, a bank reference or a name. The build is checked to be exactly this call before it is stored. | The notice's own transaction found successful by its hash; no status read (it can change later). From a wallet: its landed call, decoded. | BR-05 |
-| `IN_CUSTODY` → `CANCELLED` | Buyer cancels with declaration, or payment-window timeout (platform) | `dispute` with reason `CANCELLATION` (platform wallet) → `resolve-dispute` 100 % of balance to seller (settlement resolver). | `escrow.dispute_resolved` and a chain read show the seller distribution. | BR-09, BR-10, `OD-T04` |
+| `IN_CUSTODY` → `CANCELLED` | Buyer cancels with declaration, or payment-window timeout (platform) | `dispute` with reason `CANCELLATION` (platform wallet; skipped when the escrow already reads disputed) → `resolve-dispute` 100 % of balance to seller (settlement resolver). | The resolve's own transaction landed and a chain read shows resolved; its Horizon effects give the money rows. A balance below 0.01 never moves the order: one integrity alert and a wait. | BR-09, BR-10, `OD-T04` |
 | `IN_CUSTODY` / `PAYMENT_MARKED` → `IN_DISPUTE` | Open dispute (buyer or seller); from `IN_CUSTODY` only before the payment deadline (`OD-B25`: a later one from a wallet is alerted without a hold) | `dispute` with reason `PARTY_DISPUTE` (that party). | Escrow reads as disputed. | BR-13, BR-14 |
 | `PAYMENT_MARKED` → `IN_DISPUTE` | Confirmation timeout (platform) | `dispute` with reason `CONFIRMATION_TIMEOUT` (platform wallet). | Escrow reads as disputed. | BR-12 |
 | `PAYMENT_MARKED` → `COMPLETED` | Confirm payment (seller) | `approve-and-release-milestones` `[0]` (seller), one atomic transaction (`OD-T03`). The server decodes what Trustless Work built and stores it only if it is exactly that call on the order's escrow, by its seller. | Its own transaction landed, a chain read shows released with the seller's approval, and the Horizon effects pay exactly the order amount: payout + both fees, to the stroop. Otherwise `MONEY_MISMATCH`, no money rows, and the order still ends as the chain shows. | BR-04, BR-06 |
@@ -119,6 +119,25 @@ effects of each transaction were compared with the money rows:
   (excess minus both fees on it), recorded as `EXCESS_TO_SELLER` plus two fee rows.
 - A reload while a notice or a release was still confirming resumed the confirmation; the transaction was never
   signed twice.
+
+**Verified on testnet with the real scheduler (F-06 T045, epic #74).** The app on `localhost:3000` and `pnpm jobs:dev
+--interval 60` calling `GET /api/cron/tick`, nothing filtered, on a database of its own; no webhook arrived, so the
+scheduler's reads alone ended every order. Orders of 0.1 USDC, deadlines moved in that database:
+
+- Every ending closed: seller and buyer cancel in `CREATED` (at once, offer amount back), a partial deposit of 0.03
+  returned (0.0296100 to the seller, fees 0.0000900 and 0.0003000), one of 0.005 left in the escrow, a buyer cancel in
+  custody (0.0987000, fees 0.0003000 and 0.0010000), the three deposit timeouts (no escrow, deployed never funded,
+  0.03 funded), the payment timeout (also a natural 30-minute one), a buyer's wallet dispute after the payment
+  deadline (alert without a hold, no second dispute, resolved to the seller), the confirmation timeout (`IN_DISPUTE`,
+  one `Dispute` by `PLATFORM`; the seller's release build then fails with `ESCROW_OPENED_FOR_DISPUTE_RESOLUTION`).
+- Eight limits and settlements due in the same run: the timeouts decided at the first run after the deadline (the
+  confirmation timeout at the second, put off by the step's budget), every one `CANCELLED` by the 4th run after that
+  first run and `IN_DISPUTE` at the 2nd; no run made more than 26 Trustless Work calls.
+- The app killed after the intent, the dispute sent, the dispute confirmed and the resolve sent, and started again: one
+  `DISPUTE` and one `RESOLVE_DISPUTE`, each confirmed once.
+- Late deposits of 0.02 on cancelled orders (the hourly mark moved back): `withdraw-remaining-funds` on a resolved
+  escrow, dispute then resolve on one never disputed, each 0.0197400 to the seller.
+- Money rows equal the Horizon effects to the stroop, and Σ in − Σ out equals every escrow's balance.
 
 Rules that apply across rows:
 
