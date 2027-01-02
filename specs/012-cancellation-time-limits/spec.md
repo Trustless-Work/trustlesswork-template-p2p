@@ -349,8 +349,9 @@ once closed, who or what cancelled it.
   "I have not sent any money to the seller for this order." (version `v1`); the send button stays disabled until it is
   ticked. The seller's dialog in `CREATED` has no declaration (#79).
 - **FR-032**: When USDC will return, the dialog MUST say that the seller gets it back minus the Trustless Work fee and the
-  platform fee, with the order's percentages and the estimated amounts (BR-02, OD-B12, #79). With nothing deposited it says
-  no funds move.
+  platform fee, with the order's percentages and the estimated amounts (BR-02, OD-B12, #79). In `CREATED`,
+  where a partial deposit can already be in the escrow, it says "No deposit is in custody. If any USDC reached the escrow,
+  it returns to the seller, minus fees."
 - **FR-033**: Each waiting state MUST show a countdown to its deadline, from the server's clock, and say what happens at
   the end: `CREATED` "If the USDC is not deposited in time, the order is cancelled."; `IN_CUSTODY` "If you do not mark
   paid in time, the order is cancelled and the USDC returns to the seller, minus fees." (buyer) / "If the buyer does not
