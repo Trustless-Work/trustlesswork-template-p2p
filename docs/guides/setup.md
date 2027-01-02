@@ -189,16 +189,22 @@ What brings the app back in line:
 
 - **Each delivery.** The event is stored before the answer and processed right after it: the app
   reads the escrow's history and the network, then confirms what they show.
-- **The scheduler.** `GET /api/cron/tick`, called every minute by the host's cron (§7), or every
-  30 seconds by `pnpm jobs:dev` locally. Each run:
+- **The scheduler.** `GET /api/cron/tick`, called every minute by the host's cron (§7), or by
+  `pnpm jobs:dev` locally, 30 seconds after each run ends (`--interval 60` is closer to a host's
+  cron). Each run:
   1. confirms by hash the transactions still open (`BUILT` past their expiry, `SUBMITTED` for more
      than 30 seconds). Only the network ends a transaction, never the clock;
-  2. retries the events not finished (after 30 seconds, up to 10 attempts; an event out of attempts
+  2. applies the time limits and carries every accepted cancellation one step further (F-06): a
+     deposit or payment timeout cancels the order, a confirmation timeout opens a dispute, and the
+     USDC in custody returns to the seller through the platform wallet's dispute and the settlement
+     resolver's resolve. At most half the run's calls, one step per order, in turn;
+  3. visits one closed order due, before the rest, so late deposits on closed orders are returned;
+  4. retries the events not finished (after 30 seconds, up to 10 attempts; an event out of attempts
      is alerted and no longer holds its order back);
-  3. reconciles the open orders in turn, then those closed in the last 7 days, at most hourly, from
+  5. reconciles the open orders in turn, then those closed in the last 7 days, at most hourly, from
      the escrow's history in Trustless Work. Every open order gets its turn, also when nothing
      arrived for it, so a missed webhook is caught within a few runs with no page open;
-  4. deletes sign-in challenges expired for more than a day.
+  6. deletes sign-in challenges expired for more than a day.
 
   A run stops after 25 seconds and makes at most 30 Trustless Work calls. After a `429`, the steps
   that use the API key pause until its `Retry-After` ends (60 seconds without one).
@@ -233,7 +239,7 @@ With Docker, put `docker compose exec app` before each one.
 | `pnpm wallets:create` | Create and fund the platform wallets (testnet only) | now |
 | `pnpm orders:lift-hold <orderId> --reason <text> [--apply]` | Lift an integrity hold after checking the chain ([`operations.md`](operations.md#lift-a-hold)) | now |
 | `pnpm webhooks:test [--type …] [--contract C…] [--duplicate] [--bad-signature] [--old-timestamp] [--url …]` | Send a signed test webhook to the local app; prints status codes only (§5) | now |
-| `pnpm jobs:dev [--once] [--interval <s>] [--url …]` | Local scheduler: calls the local `/api/cron/tick` every 30 s with `CRON_SECRET`; prints the counts of each run (§5) | now |
+| `pnpm jobs:dev [--once] [--interval <s>] [--url …]` | Local scheduler: calls the local `/api/cron/tick` with `CRON_SECRET`, waiting 30 s (`--interval`) after each run; prints the counts of each run (§5) | now |
 
 ## 7. Deploy
 

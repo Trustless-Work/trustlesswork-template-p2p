@@ -76,7 +76,10 @@ counts; any other token is never a row.
   from any sender, one row per escrow and `txHash` (entries summed). The verifying deposit's rows are written with the
   `DEPOSIT_VERIFIED` move, or on their own when a hold refuses that move (F-13 #59). That read stops once the seller is
   covered, so the last ledger read is left out when pages remain (a transaction can continue on the next page, and
-  `skipDuplicates` would keep a partial sum for good); a later full read records it.
+  `skipDuplicates` would keep a partial sum for good); a later full read records it. While an order is `CREATED` only the
+  deposit check reads the trail, so a deposit that never gave custody (a partial one sent outside the app) gets its row at
+  the first reconciliation after the order left `CREATED`: for a cancelled order, its hourly closed visit. Until then
+  its `RETURN_TO_SELLER` and fee rows have no `DEPOSIT` to balance them.
 - **Payouts sent outside the app** (F-13 #59): an alerted release, resolve or withdraw gets its rows from the same Horizon
   effects, once, on its own (the transaction is not adopted). Effects not readable yet → read again by the next run.
 - **Balance check** (F-13 #57, step 5 of reconciliation): a final order with its whole trail read and 0 of its asset left
@@ -111,8 +114,8 @@ Route handlers get all this from `withRequest` (`src/lib/api/with-request.ts`).
 - `settlementIntent` marks an accepted cancellation or timeout whose on-chain steps are
   unfinished. It locks the order and lets the scheduler resume. **It is not a state** (§5
   of the business context stays closed). It stays on the order after `CANCELLED`, and `settlementIntentAt` is when the
-  cancellation was accepted: the buyer pause of `OD-B24` counts from it. It is cleared only when a party step that
-  landed before it wins (F-06).
+  cancellation was accepted: the buyer pause of `OD-B24` counts from it, once the order is `CANCELLED` (a cancellation
+  still returning funds does not count yet). It is cleared only when a party step that landed before it wins (F-06).
 - Bank details, bank references and notes are encrypted (AES-256-GCM, `DATA_ENCRYPTION_KEY`) with
   `src/lib/encryption.ts`. Each value is bound to its table, field and owner: copying one to another
   row means decrypting it and encrypting it again.
