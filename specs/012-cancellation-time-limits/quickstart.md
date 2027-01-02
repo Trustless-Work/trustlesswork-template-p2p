@@ -37,7 +37,7 @@ harness). Take the database lock (`mkdir /home/user/.tw-locks/db`) before writin
 11. **Late deposits on `CANCELLED`.** On the order of step 6, fund 0.02 → at the next hourly closed visit:
     `withdraw-remaining-funds`, `EXCESS_TO_SELLER` 0.0197400 (E1 withdraw numbers). On order 7b (escrow never
     disputed), fund 0.02 → dispute at the next hourly visit, resolve at the one after, `RETURN_TO_SELLER` 0.0197400.
-12. **Buyer pause.** With steps 6 and 8 as B, one more custody cancellation as B → B's next order is refused with
+12. **Buyer pause.** With steps 6 and 8 as B, one more custody cancellation as B, once it is `CANCELLED` → B's next order is refused with
     `409 BUYER_PAUSED`; `GET /api/me` returns `buyerPausedUntil` = third `settlementIntentAt` + 24 h. B can still sell.
 13. **Crash.** Repeat step 6 and stop the app after each of: intent, dispute sent, dispute confirmed, resolve sent.
     Start it again: it finishes without a second dispute or resolve (count the rows).
@@ -49,7 +49,8 @@ Real Cavos sign-in in two browsers, desktop and 390 px, light and dark. One scre
 1. `CREATED`: both see the countdown and "If the USDC is not deposited in time, the order is cancelled."; the seller
    cancels from the dialog (no declaration).
 2. Buyer's dialog in `CREATED` and in custody: unchecked box with the `v1` text; send disabled until ticked; the fee
-   lines with the order's percentages; "No funds move." when nothing was deposited.
+   lines with the order's percentages; in `CREATED`, "No deposit is in custody. If any USDC reached the
+   escrow, it returns to the seller, minus fees."
 3. *Returning funds* on both screens while the settlement runs, with the buyer's warning not to pay.
 4. `IN_CUSTODY` at 5:00 left: the buyer reads "Time is almost up. If you already paid, press *I have paid* now. After
    the limit the USDC returns to the seller and you can no longer open a dispute."; the seller does not. A screen reader
