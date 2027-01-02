@@ -104,7 +104,7 @@ an order where it is a party (never possible by §2 of `engineering/escrow-integ
 | P-1 | Freeze conditions and fees into the order | at creation | — | BR-07, `OD-B13` |
 | P-2 | Build, verify and submit escrow transactions | — | relays user-signed XDR | `engineering/escrow-integration.md` §6 |
 | P-3 | Verify deposit | `CREATED` → `IN_CUSTODY` | reads | BR-01 |
-| P-4 | Deposit timeout (15 min) | `CREATED` → `CANCELLED` | return partial deposit if any | BR-08, BR-09, `OD-B02` |
+| P-4 | Deposit timeout (15 min) | `CREATED` → `CANCELLED` | return partial deposit if any, from 0.01 (`OD-B26`) | BR-08, BR-09, `OD-B02` |
 | P-5 | Payment-window timeout (offer window) | `IN_CUSTODY` → `CANCELLED` | `dispute` (platform wallet) → `resolve-dispute` to seller (settlement resolver) | BR-09, `OD-T04` |
 | P-6 | Confirmation timeout (60 min) | `PAYMENT_MARKED` → `IN_DISPUTE` | `dispute` (platform wallet) | BR-12, `OD-T15` |
 | P-7 | Execute an accepted buyer cancellation (B-6) | `IN_CUSTODY` → `CANCELLED` | same as P-5 | BR-10 |

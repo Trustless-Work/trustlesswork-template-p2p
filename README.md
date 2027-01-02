@@ -104,14 +104,17 @@ screen is described in [App flow](docs/product/app-flow.md).
 | Preparing the wallet on the test network: XLM, USDC, passkey | ✅ Works |
 | Profile: name, wallet, and encrypted accounts where sellers are paid | ✅ Works |
 | Offers: publish, find with filters, and withdraw | ✅ Works |
-| Orders: accept an offer with fixed conditions, order list, and a room with the status, the time left and the history | ✅ Works up to the deposit in escrow |
+| Orders: accept an offer with fixed conditions, order list, and a room with the status, the time left and the history | ✅ Works |
 | Escrow deposit: the seller creates and funds the order's Trustless Work escrow with two approvals, the platform checks it, and the order page shows the escrow | 🧪 Built on testnet. The full run with two real Cavos accounts is still to do |
 | App sections: dashboard, disputes | ✅ Navigation only: each one says that it is not built yet |
 | Database: tables, history that cannot be edited, audit log, encryption of personal data | ✅ Ready. Sign-in, the profile, offers and orders already use it |
 | Business rules and technical plan | ✅ Written in [`docs/`](docs/README.md) |
-| Paying and releasing the escrow, order chat, cancellations and time limits, disputes, dashboard | 🚧 Not built yet |
+| Paying and releasing the escrow: "I have paid" with an optional receipt, the seller's release, the result with fees | 🧪 Built on testnet. The full run with two real Cavos accounts is still to do |
+| Order chat and evidence files | 🧪 Built |
+| Cancellations and time limits: cancel before the deposit or, for the buyer, in custody with a declaration; the USDC returned to the seller; deposit, payment and confirmation time limits run by the scheduler with no page open; a 24-hour buyer pause after three cancellations | 🧪 Built on testnet, with test wallets in the browser. The full run with two real Cavos accounts is still to do |
+| Disputes decided by the arbiter, dashboard | 🚧 Not built yet |
 
-No screen uses the file storage yet. The build order is in the [feature map](docs/product/feature-map.md), and progress is in
+The build order is in the [feature map](docs/product/feature-map.md), and progress is in
 the [issues](https://github.com/Trustless-Work/trustlesswork-template-p2p/issues).
 
 ---
